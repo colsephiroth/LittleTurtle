@@ -2,7 +2,7 @@
 
 **Summary:** A better out-of-the-box setup for WoW: Forever. One install brings recommended addons and a short setup window for layout, keybindings and settings.
 
-# Little Turtle Forever
+# LittleTurtle Forever
 
 A better out-of-the-box experience for World of Warcraft: Forever.
 
