@@ -18,7 +18,7 @@ addons as dependencies, and builds on them rather than repeating what they do.
 
 ## Install
 
-Install LittleTurtle with the CurseForge app (or WowUp): it installs OneForAll, Spoken: English,
+Install LittleTurtle with the CurseForge app: it installs OneForAll, Spoken: English,
 Auctionator, Questie and QuestieDB automatically. A manual zip download does not; in that case install those yourself
 (LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
