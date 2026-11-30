@@ -89,7 +89,7 @@ local function CreateWindow()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(40, 40)
     f.icon:SetPoint("TOPLEFT", 22, -40)
-    f.icon:SetTexture("Interface\\Icons\\Ability_Hunter_Pet_Turtle")
+    f.icon:SetTexture("Interface\\AddOns\\LittleTurtle\\Media\\Logo")
 
     f.heading = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     f.heading:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 12, -2)

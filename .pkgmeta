@@ -9,3 +9,4 @@ ignore:
   - README.md
   - docs
   - .github
+  - Media/Logo.png

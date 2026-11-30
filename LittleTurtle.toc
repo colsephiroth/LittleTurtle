@@ -7,7 +7,7 @@
 ## X-Website: https://github.com/colsephiroth/LittleTurtle
 ## SavedVariables: LittleTurtleDB
 ## Dependencies: OneForAll, SpokenAll
-## IconTexture: Interface\Icons\Ability_Hunter_Pet_Turtle
+## IconTexture: Interface\AddOns\LittleTurtle\Media\Logo
 
 # Core (order matters)
 Core\Init.lua

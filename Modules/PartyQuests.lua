@@ -20,7 +20,7 @@ local M = ns:NewModule("PartyQuests", {
     },
 })
 
-local ICON = "Interface\\Icons\\Ability_Hunter_Pet_Turtle"
+local ICON = "Interface\\AddOns\\LittleTurtle\\Media\\LogoRound"
 local PENDING_LIFETIME = 300 -- seconds a queued quest waits for a click before it is dropped
 
 local pending = {} -- { { id = questID, at = time }, ... } oldest first
@@ -232,7 +232,6 @@ local function CreateMinimapButton()
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(18, 18)
     b.icon:SetTexture(ICON)
-    b.icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
     b.icon:SetPoint("TOPLEFT", 7, -6)
 
     local border = b:CreateTexture(nil, "OVERLAY")
