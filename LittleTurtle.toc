@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: LittleTurtle
+## Notes: All-in-one quality-of-life addon for WoW: Forever.
+## Author: LittleTurtle
+## Version: 0.1.0
+## SavedVariables: LittleTurtleDB
+## Dependencies: OneForAll, SpokenAll
+## IconTexture: Interface\Icons\Ability_Hunter_Pet_Turtle
+
+# Core (order matters)
+Core\Init.lua
+Core\Events.lua
+Core\Database.lua
+Core\OneForAll.lua
+Core\Modules.lua
+Core\Settings.lua
+Core\Slash.lua
+
+# Feature modules go here, one file each under Modules\ (order does not matter)
+Modules\LayoutData.lua
+Modules\Layout.lua
+Modules\KeybindData.lua
+Modules\Keybinds.lua
+
+# Must be last: starts everything once all files above are loaded
+Core\Boot.lua
