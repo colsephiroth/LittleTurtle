@@ -1,0 +1,45 @@
+<svg role="img" aria-label="Little Turtle Forever: an armoured turtle seen from above, its shell carved with glowing green runes, in a gold frame" width="400" height="400" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#fbe9a0"></stop><stop offset="0.3" stop-color="#d9a93a"></stop><stop offset="0.62" stop-color="#8a5f14"></stop><stop offset="0.85" stop-color="#e4bd55"></stop><stop offset="1" stop-color="#a87a22"></stop>
+</linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"></feGaussianBlur></filter>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"></feGaussianBlur></filter>
+<radialGradient id="bg" cx="0.5" cy="0.45" r="0.75"><stop offset="0" stop-color="#27705a"></stop><stop offset="0.55" stop-color="#0e3029"></stop><stop offset="1" stop-color="#040d0c"></stop></radialGradient>
+<radialGradient id="shell" cx="0.38" cy="0.3" r="0.85"><stop offset="0" stop-color="#8fb878"></stop><stop offset="0.45" stop-color="#4a7a44"></stop><stop offset="1" stop-color="#18301d"></stop></radialGradient>
+<linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5d68c"></stop><stop offset="1" stop-color="#55804a"></stop></linearGradient>
+</defs>
+<rect x="0" y="0" width="400" height="400" rx="40" fill="url(#gold)"></rect>
+<rect x="7" y="7" width="386" height="386" rx="34" fill="none" stroke="#5a3d0c" stroke-width="3"></rect>
+<rect x="13" y="13" width="374" height="374" rx="30" fill="none" stroke="#fff3c2" stroke-opacity="0.55" stroke-width="2"></rect>
+<rect x="26" y="26" width="348" height="348" rx="22" fill="url(#bg)" stroke="#2e1e05" stroke-width="7"></rect>
+<rect x="33" y="33" width="334" height="334" rx="17" fill="none" stroke="#ffe9a8" stroke-opacity="0.22" stroke-width="2"></rect>
+<g fill="url(#gold)" stroke="#3d2907" stroke-width="2">
+<circle cx="26" cy="26" r="9"></circle><circle cx="374" cy="26" r="9"></circle><circle cx="26" cy="374" r="9"></circle><circle cx="374" cy="374" r="9"></circle>
+</g>
+<ellipse cx="200" cy="215" rx="150" ry="150" fill="#5dffc0" opacity="0.16" filter="url(#glow)"></ellipse>
+<g fill="url(#skin)" stroke="#0b1d12" stroke-width="6" stroke-linejoin="round">
+<ellipse cx="110" cy="132" rx="42" ry="24" transform="rotate(-40 110 132)"></ellipse>
+<ellipse cx="290" cy="132" rx="42" ry="24" transform="rotate(40 290 132)"></ellipse>
+<ellipse cx="122" cy="300" rx="32" ry="20" transform="rotate(40 122 300)"></ellipse>
+<ellipse cx="278" cy="300" rx="32" ry="20" transform="rotate(-40 278 300)"></ellipse>
+<polygon points="200,348 186,318 214,318"></polygon>
+<ellipse cx="200" cy="82" rx="30" ry="34"></ellipse>
+</g>
+<g fill="#b9ffe4"><ellipse cx="188" cy="72" rx="6" ry="4.5"></ellipse><ellipse cx="212" cy="72" rx="6" ry="4.5"></ellipse></g>
+<ellipse cx="200" cy="211" rx="104" ry="120" fill="url(#shell)" stroke="#0b1d12" stroke-width="7"></ellipse>
+<ellipse cx="200" cy="211" rx="92" ry="108" fill="none" stroke="#0b1d12" stroke-opacity="0.55" stroke-width="3"></ellipse>
+<path d="M118 160 C140 112, 205 96, 262 122" fill="none" stroke="#e6ffd6" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"></path>
+<g fill="none" stroke="#3dffb4" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity="0.75" filter="url(#glow)"><line x1="200" y1="166" x2="200" y2="100"></line><line x1="238" y1="188" x2="290" y2="158"></line><line x1="238" y1="234" x2="290" y2="264"></line>
+<line x1="200" y1="256" x2="200" y2="322"></line><line x1="162" y1="234" x2="110" y2="264"></line><line x1="162" y1="188" x2="110" y2="158"></line>
+<polygon points="200,166 238,188 238,234 200,256 162,234 162,188"></polygon>
+<path d="M200 190 L200 236 M185 205 L200 190 L215 205"></path></g>
+<g fill="none" stroke="#0b1d12" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><line x1="200" y1="166" x2="200" y2="100"></line><line x1="238" y1="188" x2="290" y2="158"></line><line x1="238" y1="234" x2="290" y2="264"></line>
+<line x1="200" y1="256" x2="200" y2="322"></line><line x1="162" y1="234" x2="110" y2="264"></line><line x1="162" y1="188" x2="110" y2="158"></line>
+<polygon points="200,166 238,188 238,234 200,256 162,234 162,188"></polygon>
+<path d="M200 190 L200 236 M185 205 L200 190 L215 205"></path></g>
+<g fill="none" stroke="#b4ffe0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><line x1="200" y1="166" x2="200" y2="100"></line><line x1="238" y1="188" x2="290" y2="158"></line><line x1="238" y1="234" x2="290" y2="264"></line>
+<line x1="200" y1="256" x2="200" y2="322"></line><line x1="162" y1="234" x2="110" y2="264"></line><line x1="162" y1="188" x2="110" y2="158"></line>
+<polygon points="200,166 238,188 238,234 200,256 162,234 162,188"></polygon>
+<path d="M200 190 L200 236 M185 205 L200 190 L215 205"></path></g>
+</svg>
