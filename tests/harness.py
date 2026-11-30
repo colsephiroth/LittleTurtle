@@ -31,10 +31,20 @@ securecallfunction = function(fn, ...) return fn(...) end
 SlashCmdList = {}
 C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
 Settings = { VarType = { Boolean = "boolean" } }
-function Settings.RegisterVerticalLayoutCategory(n) return { GetID=function() return 7 end } end
-function Settings.RegisterAddOnSetting() return { SetValueChangedCallback=function() end } end
-function Settings.CreateCheckbox() end
+-- The options panel: what its layout holds, in the order it was added. A header is
+-- { kind="header", name }, a checkbox { kind="checkbox", name, variable, tooltip, setting }.
+panel = {}
+local layout = { AddInitializer = function(_, initializer) panel[#panel+1] = initializer end }
+function Settings.RegisterVerticalLayoutCategory(n) return { GetID=function() return 7 end }, layout end
+function Settings.RegisterAddOnSetting(category, variable, key, tbl, kind, name, default)
+  return { variable=variable, key=key, tbl=tbl, name=name, default=default, SetValueChangedCallback=function(s, fn) s.changed=fn end }
+end
+-- as in the game, a checkbox is added to its category's layout when it is created
+function Settings.CreateCheckbox(category, setting, tooltip)
+  layout:AddInitializer({ kind="checkbox", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting })
+end
 function Settings.RegisterAddOnCategory() end
+function CreateSettingsListSectionHeaderInitializer(name) return { kind="header", name=name } end
 Enum = { EditModeLayoutType = { Account = 1 } }
 saved = { activeLayout = 1, layouts = {} }
 C_EditMode = { ConvertStringToLayoutInfo=function() return {} end, GetLayouts=function() return saved end, SaveLayouts=function(d) saved=d end, SetActiveLayout=function(i) activeSet=i end }
@@ -82,6 +92,115 @@ QuestLogPushQuest = function() pushed[#pushed+1] = selected end
 Minimap = CreateFrame("Frame","Minimap")
 clock = 100; GetTime = function() return clock end
 fire("ADDON_LOADED","LittleTurtle"); fire("PLAYER_LOGIN")
+-- options panel: sections under the game's own headers, a module's checkbox and its options together
+do
+  local function list(...)   -- strings and lists of strings, as one list
+    local out = {}
+    for i = 1, select("#", ...) do
+      local v = select(i, ...)
+      if type(v) == "table" then for _, s in ipairs(v) do out[#out+1] = s end else out[#out+1] = v end
+    end
+    return out
+  end
+  -- the panel's rows in order: "# Header", or "variable=label" for a checkbox
+  local function rows()
+    local out = {}
+    for i, e in ipairs(panel) do out[i] = e.kind == "header" and ("# "..e.name) or (e.variable.."="..e.name) end
+    return out
+  end
+  local function same(expected, what)
+    local got = rows()
+    for i = 1, math.max(#got, #expected) do
+      assert(got[i] == expected[i], what..": row "..i.." is "..tostring(got[i])..", expected "..tostring(expected[i]))
+    end
+  end
+  local function rebuild() panel = {} ns.settingsCategory = nil ns:InitSettings() end
+
+  local layout, keybinds = "LittleTurtle_Layout_enabled=Layout", "LittleTurtle_Keybinds_enabled=Keybinds"
+  local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll setup"
+  local party = { "# Party quest sharing", "LittleTurtle_PartyQuests_enabled=Enable",
+    "LittleTurtle_PartyQuests_active=Share quests while in a party", "LittleTurtle_PartyQuests_minimap=Minimap button" }
+  local advanced = { "# Advanced", "LittleTurtle_debug=Debug messages" }
+  local sectioned = list("# Setup", layout, keybinds, game, oneforall, party, advanced)
+
+  -- as built at load
+  same(sectioned, "the panel built at load")
+  local headers = {}
+  for _, e in ipairs(panel) do if e.kind == "header" then headers[#headers+1] = e.name end end
+  assert(table.concat(headers, " > ") == "Setup > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
+
+  -- every module's checkbox, and each of its options, is on the panel once, under the module's section
+  local under, header, boxes = {}, nil, {}
+  for _, e in ipairs(panel) do
+    if e.kind == "header" then header = e.name else
+      assert(not boxes[e.variable], e.variable.." is on the panel twice")
+      boxes[e.variable] = e; under[e.variable] = header or "(no header)"
+    end
+  end
+  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", PartyQuests = "Party quest sharing" }
+  for _, module in ipairs(ns.moduleOrder) do
+    assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
+    local variable = "LittleTurtle_"..module.name.."_enabled"
+    assert(under[variable] == module.section, variable.." is under "..tostring(under[variable]))
+    assert(boxes[variable].setting.tbl == ns.db.enabled and boxes[variable].setting.key == module.name and boxes[variable].tooltip == module.desc)
+    for _, option in ipairs(module.options) do
+      variable = "LittleTurtle_"..module.name.."_"..option.key
+      assert(under[variable] == module.section, variable.." is under "..tostring(under[variable]))
+      assert(boxes[variable].setting.tbl == module.db and boxes[variable].setting.key == option.key and boxes[variable].tooltip == option.tooltip)
+    end
+  end
+  assert(under.LittleTurtle_debug == "Advanced" and boxes.LittleTurtle_debug.setting.tbl == ns.db)
+
+  -- the checkboxes still do what they did in the flat list
+  local P, K = ns.modules.PartyQuests, ns.modules.Keybinds
+  local switch = boxes.LittleTurtle_PartyQuests_enabled.setting
+  switch.changed(switch, false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "Enable switches the module off")
+  switch.changed(switch, true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again")
+  local changed
+  local realChanged = P.OnOptionChanged
+  P.OnOptionChanged = function(_, key, value) changed = key.."="..tostring(value) end
+  boxes.LittleTurtle_PartyQuests_minimap.setting.changed(nil, false); assert(changed == "minimap=false", "an option tells its module")
+  P.OnOptionChanged = realChanged
+
+  -- a client without the game's header: the flat list as it was, every label naming its module
+  local flatList = list(layout, keybinds, game, oneforall, "LittleTurtle_PartyQuests_enabled=Party quest sharing",
+    "LittleTurtle_PartyQuests_active=Party quest sharing: Share quests while in a party",
+    "LittleTurtle_PartyQuests_minimap=Party quest sharing: Minimap button", "LittleTurtle_debug=Debug messages")
+  local realHeader = CreateSettingsListSectionHeaderInitializer
+  CreateSettingsListSectionHeaderInitializer = nil
+  rebuild(); same(flatList, "without the header function"); assert(ns.settingsCategory, "the panel is still registered")
+  CreateSettingsListSectionHeaderInitializer = realHeader
+  -- the same when the category comes back without a layout to add headers to
+  local realRegister = Settings.RegisterVerticalLayoutCategory
+  Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
+  rebuild(); same(flatList, "without a layout"); assert(ns.settingsCategory)
+  Settings.RegisterVerticalLayoutCategory = realRegister
+
+  -- the order is each module's `order`, not the .toc: a section sits where its first module does
+  P.order, K.order = 5, 45
+  rebuild(); same(list(party, "# Setup", layout, game, oneforall, keybinds, advanced), "party sharing first, keybinds last in Setup")
+  local orders = {}
+  for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
+  rebuild(); same(sectioned, "equal numbers keep the .toc order")
+  for module, order in pairs(orders) do module.order = order end
+  P.order, K.order = 50, 20
+
+  -- modules added later: one naming neither field gets a section of its own after the rest; one
+  -- joining Setup is slotted in by its number, and its option carries its title there
+  local own = ns:NewModule("Scratch", { title = "Scratch feature" })
+  local shared = ns:NewModule("Joiner", { title = "Joiner", section = "Setup", order = 15, options = { { key = "loud", name = "Be loud" } } })
+  shared.db = {}
+  assert(own.section == "Scratch feature" and own.order == math.huge)
+  rebuild()
+  same(list("# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall,
+    party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
+  ns.modules.Scratch, ns.modules.Joiner = nil, nil
+  ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
+  assert(#ns.moduleOrder == 5)
+
+  rebuild(); same(sectioned, "the same panel every time it is built")
+  print("OPTIONS OK")
+end
 -- keybindings: a modifier per section chosen on the setup page, extra bar keys that follow the class
 do
   local K = ns.modules.Keybinds

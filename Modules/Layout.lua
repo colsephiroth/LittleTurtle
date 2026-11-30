@@ -10,6 +10,8 @@ local M = ns:NewModule("Layout", {
     title = "Layout",
     desc = "Adds the /lt layout command, which installs the LittleTurtle Edit Mode layout and switches to it.",
     defaultEnabled = true,
+    section = "Setup",
+    order = 10,
 })
 
 local function AccountType()
