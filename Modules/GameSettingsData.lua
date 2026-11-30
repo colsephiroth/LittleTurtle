@@ -15,7 +15,9 @@ ns.gameSettings = {
     { "showTargetOfTarget", "1", "target of target" },
     { "countdownForCooldowns", "1", "cooldown countdown numbers" },
     { "combinedBags", "1", "combined bags" },
-    { "displayFreeBagSlots", "1", "free bag slot count" },
+    -- Off on purpose: OneForAll draws its own free-slot number on the backpack, and with the
+    -- game's "(13)" count also on, the two overlap.
+    { "displayFreeBagSlots", "0", "game's own free bag slot count (OneForAll shows it instead)" },
     { "showSwingTimer", "1", "swing timer" },
     { "showQuestLevel", "1", "quest levels in the quest log" },
     { "raidFramesDisplayClassColor", "1", "class colours on raid frames" },
