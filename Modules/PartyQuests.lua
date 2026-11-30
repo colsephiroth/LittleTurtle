@@ -5,8 +5,9 @@
 -- directly from a mouse click, never from an event or a timer, and never in combat. So accepted
 -- quests are queued and a small "Share" button appears; each click shares one quest.
 --
--- Minimap button: left-click toggles party sharing, Shift-click queues every shareable quest in
--- your log, right-click opens the options. Commands: /lt party, /lt share.
+-- Sharing is switched on or off in the options (Options > AddOns > LittleTurtle).
+-- Minimap button: left-click offers your quests to the party (shares the next waiting quest, or
+-- queues every shareable quest in your log), right-click opens the options. Command: /lt share.
 local _, ns = ...
 
 local M = ns:NewModule("PartyQuests", {
@@ -14,7 +15,7 @@ local M = ns:NewModule("PartyQuests", {
     desc = "Leveling with friends: offers each quest you accept to your party with one click.",
     defaultEnabled = true,
     options = {
-        { key = "active", name = "Share quests while in a party", tooltip = "Queue every quest you accept for sharing while you are in a party. Also toggled by left-clicking the minimap button.", default = true },
+        { key = "active", name = "Share quests while in a party", tooltip = "Offer every quest you accept to your party with a one-click Share button.", default = true },
         { key = "minimap", name = "Minimap button", tooltip = "Show the LittleTurtle button on the minimap.", default = true },
     },
 })
@@ -191,20 +192,7 @@ function M:OnGroupChanged()
     end
 end
 
-------------------------------------------------------------------------------------------------
--- Toggle
-
 local UpdateMinimapButton -- forward declaration
-
-function M:SetActive(active)
-    self.db.active = not not active
-    if not self.db.active then
-        pending = {}
-        UpdatePrompt()
-    end
-    UpdateMinimapButton()
-    self:Print("party quest sharing " .. (self.db.active and "on." or "off."))
-end
 
 ------------------------------------------------------------------------------------------------
 -- Minimap button (standard round button, same size and border as other addons' buttons)
@@ -220,9 +208,8 @@ local function ShowTooltip(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("LittleTurtle")
-    GameTooltip:AddLine("Party quest sharing: " .. (M.db.active and "|cff40ff40on|r" or "|cffff4040off|r"), 1, 1, 1)
-    GameTooltip:AddLine("Left-click: turn sharing on or off", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Shift-click: offer all my quests to the party", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Share on quest accept: " .. (M.db.active and "|cff40ff40on|r" or "|cffff4040off|r"), 1, 1, 1)
+    GameTooltip:AddLine("Left-click: offer my quests to the party", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Right-click: options", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Drag: move this button", 0.8, 0.8, 0.8)
     GameTooltip:Show()
@@ -256,10 +243,10 @@ local function CreateMinimapButton()
     b:SetScript("OnClick", function(_, mouseButton)
         if mouseButton == "RightButton" then
             ns:OpenSettings()
-        elseif IsShiftKeyDown and IsShiftKeyDown() then
-            M:QueueAll()
+        elseif #pending > 0 then
+            ShareNext() -- a click on this button counts as the click the game requires
         else
-            M:SetActive(not M.db.active)
+            M:QueueAll()
         end
     end)
     b:SetScript("OnEnter", ShowTooltip)
@@ -311,13 +298,11 @@ end
 function M:OnEnable()
     self:RegisterEvent("QUEST_ACCEPTED", "OnQuestAccepted")
     self:RegisterEvent("GROUP_ROSTER_UPDATE", "OnGroupChanged")
-    ns:RegisterCommand("party", function() M:SetActive(not M.db.active) end, "turn party quest sharing on or off")
     ns:RegisterCommand("share", function() M:QueueAll() end, "offer all my quests to the party")
     UpdateMinimapButton()
 end
 
 function M:OnDisable()
-    ns:UnregisterCommand("party")
     ns:UnregisterCommand("share")
     pending = {}
     UpdatePrompt()
