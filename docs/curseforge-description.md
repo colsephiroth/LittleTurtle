@@ -32,6 +32,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
 - **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
+- **Baganator:** one bag window with search and an optional category view.
 
 Use the CurseForge app so these are installed automatically.
 
