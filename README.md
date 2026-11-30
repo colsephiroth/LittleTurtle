@@ -1,8 +1,12 @@
 # LittleTurtle
 
-An all-in-one companion addon for World of Warcraft: Forever. It builds on top of
-OneForAll rather than repeating it, and carries a personal
-UI setup (Edit Mode layout and keybindings) that can be applied with one command each.
+A better out-of-the-box experience for World of Warcraft: Forever: the setup the game arguably
+should have shipped with.
+
+On first login a short setup window offers a sensible interface layout, keybindings and game
+settings, one step at a time, and nothing changes unless you click Apply. LittleTurtle also pulls in
+a small set of recommended addons as dependencies, and builds on them rather than repeating what
+they do.
 
 ## Requirements
 

@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: LittleTurtle
-## Notes: All-in-one quality-of-life addon for WoW: Forever.
+## Notes: A better out-of-the-box experience for WoW: Forever. A short setup window applies a sensible interface layout, keybindings and game settings.
 ## Author: LittleTurtle
 ## Version: 0.1.0
 ## SavedVariables: LittleTurtleDB

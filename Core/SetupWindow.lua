@@ -159,7 +159,7 @@ function Render()
             f.primary:SetScript("OnClick", function() f:Hide() end)
             f.secondary:Hide()
         else
-            f.body:SetText(("This will walk you through %d quick steps to set up your interface. You choose Apply or Skip on each one, and nothing changes until you click Apply.\n\nYou can open this window again at any time with /lt setup."):format(stepCount))
+            f.body:SetText(("LittleTurtle gives you a better starting setup than the game's defaults. This will walk you through %d quick steps. You choose Apply or Skip on each one, and nothing changes until you click Apply.\n\nYou can open this window again at any time with /lt setup."):format(stepCount))
             f.primary:SetText("Start")
             f.primary:SetScript("OnClick", function() GoTo(2) end)
             f.secondary:Show()
