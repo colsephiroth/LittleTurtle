@@ -9,7 +9,7 @@ local defaults = {
     enabled = {}, -- enabled[moduleName] = boolean
     modules = {}, -- modules[moduleName] = that module's own settings
     chars = {},   -- chars["Name-Realm"] = what the setup features did on that character (Core\Setup.lua)
-    account = {}, -- what was there before, for the things every character shares (bindings, settings)
+    account = {}, -- what was there before, for the things every character shares (bindings, settings, other addons' settings)
 }
 
 -- migrations[n] brings a database saved by version n - 1 up to version n.
