@@ -70,7 +70,7 @@ function M:OnEnable()
         key = "settings", order = 3,
         title = "Game settings",
         label = "Apply these game settings",
-        text = "Turns on the two extra bottom action bars, auto-loot, enemy nameplates with class colours, health and mana text, target of target, cooldown numbers, combined bags, the swing timer and quest levels, and turns tutorials off.",
+        text = "Turns on the two extra bottom action bars, auto-loot, enemy nameplates with class colours, health and mana text, experience bar text, target of target, cooldown numbers, combined bags, the swing timer and quest levels, and turns tutorials off.",
         apply = function() return M:Apply() end,
     })
 end

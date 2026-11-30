@@ -29,7 +29,7 @@ Everything passes the stubbed harness in `tests/`. As of this handoff almost not
 Least certain parts, most likely to need fixes:
 
 - `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`, `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to be preset count + position in the saved list.
-- `Modules/GameSettings.lua`: showing action bars 2 and 3 through `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)`, with a CVar fallback. Some CVar names may not exist on Forever; the command reports those.
+- `Modules/GameSettings.lua`: showing action bars 2 and 3 through `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)`, with a CVar fallback. Some CVar names may not exist on Forever; the command reports those. `xpBarText` (the numbers on the experience bar, added 2026-11-30 at the owner's request) is the retail name and has not been checked on Forever.
 - `Core/SetupWindow.lua`: appearance (template `BasicFrameTemplateWithInset`, spacing, text fit), the step checkbox (`UICheckButtonTemplate`, its `.Text` label, clickable label via hit-rect insets) and the secure reload button.
 - `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default). The section headers (added 2026-11-30, harness only): `CreateSettingsListSectionHeaderInitializer(name)` added with `layout:AddInitializer(...)`, where the layout is the second value `Settings.RegisterVerticalLayoutCategory` returns, and the assumption that `Settings.CreateCheckbox` adds its row to that same layout, so headers and checkboxes show in the order the code adds them. Without the function or the layout the panel is built as the old flat list; a function that exists but draws nothing or errors is not caught.
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
@@ -99,7 +99,7 @@ The options panel is sectioned (2026-11-30): "Setup" (Layout, Keybinds, Game set
   - `G` interact, `A`/`D` strafe, `5` to `=` unbound.
   - Action bar paging, the default pet bar keys and any old keys of the six displaced commands are unbound by command before the new ones are written.
   - Ideas the owner tried and dropped the same day: the displaced defaults on `5`/`6`/`7`, and on Alt with letters outside the bar keys (`Alt-T/G/B/H/N/U/L`).
-- Game settings: chosen from `config-cache.wtf` (account and character). Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and anything OneForAll manages (camera zoom, soft-target interact, loot outline).
+- Game settings: chosen from `config-cache.wtf` (account and character), plus `xpBarText = 1` (experience bar text always shown), which the owner asked for on 2026-11-30. Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and anything OneForAll manages (camera zoom, soft-target interact, loot outline).
 - OneForAll profile: the owner's `OFAP1:` export string, converted to a Lua table. One deliberate change: `qol.bagSlots = false`, because the owner prefers the game's own free-slot count (`displayFreeBagSlots = 1`) and the two overlap.
 - The layout and the OneForAll profile carry pixel positions from the owner's screen; they may sit differently on other resolutions.
 

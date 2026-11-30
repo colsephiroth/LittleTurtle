@@ -12,6 +12,7 @@ ns.gameSettings = {
     { "nameplateShowFriendlyClassColor", "1", "class colours on friendly nameplates" },
     { "statusText", "1", "health and mana text" },
     { "statusTextDisplay", "BOTH", "health and mana as number and percent" },
+    { "xpBarText", "1", "experience bar text" },
     { "showTargetOfTarget", "1", "target of target" },
     { "countdownForCooldowns", "1", "cooldown countdown numbers" },
     { "combinedBags", "1", "combined bags" },
