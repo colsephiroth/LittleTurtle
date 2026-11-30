@@ -7,6 +7,7 @@
 --       title = "Example",
 --       desc = "What it does, shown as the tooltip in settings.",
 --       defaultEnabled = true,
+--       order = 60,                       -- optional: its place on the options panel, see below
 --       options = {
 --           { key = "loud", name = "Be loud", tooltip = "...", default = false },
 --       },
@@ -14,6 +15,18 @@
 --   function M:OnEnable() self:RegisterEvent("PLAYER_ENTERING_WORLD", "Hello") end
 --   function M:OnDisable() end            -- optional; events are removed for you
 --   function M:Hello() if self.db.loud then self:Print("HELLO") end end
+--
+-- Where the module sits on the options panel (Core\Settings.lua), which is split into sections
+-- under headers:
+--   section  (for example section = "Setup") the header the module's on/off checkbox and its
+--            options go under. Modules that name the same section share it. Left out, the module
+--            gets a section of its own, headed by its title: its checkbox there reads "Enable"
+--            and its options go by their own names. In a shared section the checkbox reads as the
+--            title and each option as "Title: option", so a module with options is clearest in a
+--            section of its own.
+--   order    a number; modules are placed lowest first, and a section sits where its first
+--            module does. Modules that share a number, or have none (they come last), keep the
+--            order the .toc lists them in.
 local _, ns = ...
 
 ns.modules = {}     -- by name
@@ -37,6 +50,8 @@ function ns:NewModule(name, info)
         title = info.title or name,
         desc = info.desc or "",
         defaultEnabled = info.defaultEnabled ~= false,
+        section = info.section or info.title or name,
+        order = info.order or math.huge,
         options = info.options or {},
         enabled = false,
     }, ModuleProto)

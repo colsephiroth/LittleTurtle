@@ -31,7 +31,7 @@ Least certain parts, most likely to need fixes:
 - `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`, `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to be preset count + position in the saved list.
 - `Modules/GameSettings.lua`: showing action bars 2 and 3 through `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)`, with a CVar fallback. Some CVar names may not exist on Forever; the command reports those.
 - `Core/SetupWindow.lua`: appearance (template `BasicFrameTemplateWithInset`, spacing, text fit), the step checkbox (`UICheckButtonTemplate`, its `.Text` label, clickable label via hit-rect insets) and the secure reload button.
-- `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default).
+- `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default). The section headers (added 2026-11-30, harness only): `CreateSettingsListSectionHeaderInitializer(name)` added with `layout:AddInitializer(...)`, where the layout is the second value `Settings.RegisterVerticalLayoutCategory` returns, and the assumption that `Settings.CreateCheckbox` adds its row to that same layout, so headers and checkboxes show in the order the code adds them. Without the function or the layout the panel is built as the old flat list; a function that exists but draws nothing or errors is not caught.
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
 - `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
 - `Modules/Keybinds.lua` (reworked 2026-11-30, harness only):
@@ -59,8 +59,8 @@ Core/Init.lua             namespace `ns`, Print/Debug, ApplyDefaults, global `Li
 Core/Events.lua           one frame, ns:RegisterEvent(owner, event, handler)
 Core/Database.lua         LittleTurtleDB (account-wide), defaults, migrations hook
 Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[key] is on
-Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options
-Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle)
+Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options, `section`/`order` for the options panel
+Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle), in sections under the game's section headers
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
 Core/SetupWindow.lua      setup wizard: a checkbox page per step, one "Apply selected" at the end; ns:RegisterSetupStep{key, order, title, text, label, apply} plus optional own controls {controlsHeight, build, refresh, open}
 Core/Boot.lua             ADDON_LOADED: db, modules, settings. PLAYER_LOGIN: enable modules, first-run window
@@ -76,6 +76,8 @@ tests/harness.py          stubbed load and behaviour test
 ```
 
 No libraries (no Ace3). A feature is one file in `Modules\` plus a line in the `.toc`; the template is in the header of `Core/Modules.lua`. Modules register commands and setup steps in `OnEnable` and remove them in `OnDisable`.
+
+The options panel is sectioned (2026-11-30): "Setup" (Layout, Keybinds, Game settings, OneForAll setup), "Party quest sharing" (Enable, Share quests while in a party, Minimap button), "Advanced" (Debug messages). A module names its section with `section` in its `NewModule` info and its place with `order`; with no `section` it gets one of its own, headed by its title, where its checkbox reads "Enable" and its options drop the "Title: " prefix. The `.toc` order only breaks ties: modules with the same number, or with no `order` (those come last).
 
 ## Commands
 
@@ -108,7 +110,7 @@ pip install lupa
 python3 tests/harness.py .
 ```
 
-It loads the addon under Lua 5.1 against mocked game functions and clicks through the keybinding page (modifier grid, what Apply binds, the class-following overrides), the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `KEYS OK`, then `SETUP OK`, and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
+It loads the addon under Lua 5.1 against mocked game functions, checks the options panel (the mock layout records headers and checkboxes in the order added: the sections, what sits under each, the flat fallback without the header function, the `order` field) and clicks through the keybinding page (modifier grid, what Apply binds, the class-following overrides), the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `OPTIONS OK`, `KEYS OK`, then `SETUP OK`, and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
 
 ## Owner's machine (Windows)
 

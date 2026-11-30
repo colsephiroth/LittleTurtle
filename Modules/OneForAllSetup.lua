@@ -18,6 +18,8 @@ local M = ns:NewModule("OneForAllSetup", {
     title = "OneForAll setup",
     desc = "Adds the /lt oneforall command, which switches OneForAll to the LittleTurtle profile.",
     defaultEnabled = true,
+    section = "Setup",
+    order = 40,
 })
 
 local function Copy(value)

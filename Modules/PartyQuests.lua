@@ -14,6 +14,7 @@ local M = ns:NewModule("PartyQuests", {
     title = "Party quest sharing",
     desc = "Leveling with friends: offers each quest you accept to your party with one click.",
     defaultEnabled = true,
+    order = 50, -- a section of its own on the options panel, after Setup
     options = {
         { key = "active", name = "Share quests while in a party", tooltip = "Offer every quest you accept to your party with a one-click Share button.", default = true },
         { key = "minimap", name = "Minimap button", tooltip = "Show the LittleTurtle button on the minimap.", default = true },

@@ -6,6 +6,8 @@ local M = ns:NewModule("GameSettings", {
     title = "Game settings",
     desc = "Adds the /lt settings command, which applies the LittleTurtle game settings and shows the extra action bars.",
     defaultEnabled = true,
+    section = "Setup",
+    order = 30,
 })
 
 local function SetVar(name, value)

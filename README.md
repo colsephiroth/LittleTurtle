@@ -39,6 +39,17 @@ folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 Layout, keybindings and settings are only applied when you run the command, never at login. The one
 exception is described under Keybindings below.
 
+## Options
+
+`/lt` opens the options panel (Options > AddOns > LittleTurtle). It is split into sections, each
+under a header:
+
+| Section | What is in it |
+| --- | --- |
+| Setup | A checkbox each for Layout, Keybinds, Game settings and OneForAll setup. Unticking one removes its `/lt` command and its page in the setup window. |
+| Party quest sharing | Enable (the whole feature), Share quests while in a party, Minimap button |
+| Advanced | Debug messages |
+
 ## Keybindings
 
 Every bar uses the same twelve keys in the same order, `1 2 3 4 Q E R F Z X C V`, and each bar has
@@ -83,10 +94,12 @@ ends up without a key.
 
 While party quest sharing is on and you are in a party, each quest you accept brings up a small
 Share button; one click offers it to the party. The game only allows an addon to share a quest from
-a mouse click, so it cannot be fully automatic. Turn it on or off in the options. Left-clicking the
-minimap button offers your quests to the party; right-clicking opens the options.
+a mouse click, so it cannot be fully automatic. Turn it on or off under Party quest sharing in the
+options. Left-clicking the minimap button offers your quests to the party; right-clicking opens the
+options.
 
 ## Adding a feature
 
 Each feature is one file in `Modules\`, listed in `LittleTurtle.toc`. See the header of
-`Core\Modules.lua` for the module template.
+`Core\Modules.lua` for the module template, including how a module chooses its section and place
+on the options panel.

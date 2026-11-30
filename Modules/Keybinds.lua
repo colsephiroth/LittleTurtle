@@ -12,6 +12,8 @@ local M = ns:NewModule("Keybinds", {
     title = "Keybinds",
     desc = "Adds the /lt keybinds command. Once you have applied the keybindings, it also keeps the pet, stance or totem bar keys pointed at the bar your character's class uses.",
     defaultEnabled = true,
+    section = "Setup",
+    order = 20,
 })
 
 local data = ns.keybindData
