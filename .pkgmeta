@@ -5,6 +5,8 @@ required-dependencies:
   - oneforall-forever
   - spoken-english
   - auctionator
+  - questie
+  - questiedb
 
 ignore:
   - README.md

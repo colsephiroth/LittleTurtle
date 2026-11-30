@@ -31,6 +31,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
+- **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
 
 Use the CurseForge app or WowUp so these are installed automatically.
 
