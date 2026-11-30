@@ -8,6 +8,7 @@ required-dependencies:
   - questie
   - questiedb
   - baganator
+  - shortest-path-forever
 
 ignore:
   - README.md

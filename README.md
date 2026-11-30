@@ -14,12 +14,12 @@ addons as dependencies, and builds on them rather than repeating what they do.
 - WoW: Forever (interface 16001)
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
-- Auctionator, Questie, QuestieDB and Baganator (installed alongside, left on their own settings; LittleTurtle still loads without them)
+- Auctionator, Questie, QuestieDB, Baganator and Shortest Path Forever (installed alongside, left on their own settings; LittleTurtle still loads without them)
 
 ## Install
 
 Install LittleTurtle with the CurseForge app: it installs OneForAll, Spoken: English,
-Auctionator, Questie, QuestieDB and Baganator automatically. A manual zip download does not; in that case install those yourself
+Auctionator, Questie, QuestieDB, Baganator and Shortest Path Forever automatically. A manual zip download does not; in that case install those yourself
 (LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
 When you update a copy by hand, restart the game completely. This version added and renamed files
