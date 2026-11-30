@@ -1,7 +1,8 @@
 -- LittleTurtle: the setup features. On by default, always reversible (the owner's rule, 2026-11-30).
 --
 -- A setup feature is a module that changes something the game keeps: the Edit Mode layout, the
--- keybindings, game settings, OneForAll's profile. The module's on/off switch is the feature:
+-- keybindings, game settings, OneForAll's profile, who draws the marks on the map. The module's
+-- on/off switch is the feature:
 --   on   it is applied, once. On each character that happens by itself shortly after the first
 --        login, and what was there before is saved first.
 --   off  what was there before is put back, and that backup is dropped.
@@ -23,6 +24,12 @@
 --       ready = function() return true end,           -- false while the game can't take it yet:
 --       notReady = "why, and what to do then",        --   the pass after login waits a little for it
 --       outdated = function(state) return false end,  -- true when it has to be applied again
+--       needs = function() return nil end,            -- words ("needs Questie") while something
+--                                                     --   it can't do without is missing, such
+--                                                     --   as another addon. Until that is there
+--                                                     --   nothing is applied and nothing is
+--                                                     --   recorded, so it is applied at the
+--                                                     --   first login that has it
 --       changed = function() end,                     -- called after every apply and restore
 --       arguments = function(text) return true end,   -- /lt layout <text>; false stops the command
 --   })
@@ -41,6 +48,8 @@
 -- when the player asked for it (/lt layout) or it is being redone.
 -- apply and restore return false and a reason when they can't. An error counts the same, and
 -- still reaches the game's error handler. Neither is tried again by itself.
+-- A feature made of several parts runs each through ns.Trap(fn, ...), so that one part's error is
+-- reported the same way and does not stop the others.
 local _, ns = ...
 
 ns.features = {}       -- by key
@@ -113,6 +122,7 @@ local function Trap(fn, ...)
         return (err:gsub("^.-:%d+: ", "")) -- the reason, without the file and line
     end)
 end
+ns.Trap = Trap -- true and what fn returned, or false and the reason
 
 local function Finish(feature)
     if feature.changed then Trap(feature.changed) end
@@ -174,16 +184,32 @@ end
 ------------------------------------------------------------------------------------------------
 -- Keeping a feature in line with its switch
 
+-- What the feature can't do without and does not have (its `needs`), in words; nil when nothing
+-- is missing.
+local function Missing(feature)
+    if not feature.needs then return nil end
+    local ok, missing = pcall(feature.needs)
+    return ok and missing or nil
+end
+
 -- What a feature needs right now: "apply", "restore" or nothing. `how` is nil when LittleTurtle
 -- is checking by itself, "switch" when the player flipped the switch, "again" when they asked for
--- it to be applied again.
+-- it to be applied again. When it would be applied but something it can't do without is missing,
+-- that is nothing, and the second value says what is missing.
 local function Needs(feature, how)
     local state = ns:FeatureState(feature.key)
     if feature.module.enabled then
-        -- Never applied here; or the player wants it again; or it was only half put back.
-        if not state or how == "again" or state.restoreError then return "apply" end
-        if state.status == "applied" and feature.outdated and feature.outdated(state) then return "apply" end
-        -- Applied: leave it, whatever the player has changed since. Failed: not tried again.
+        -- Never applied here; or the player wants it again; or it was only half put back; or it
+        -- has to be redone.
+        local apply = not state or how == "again" or state.restoreError
+            or (state.status == "applied" and feature.outdated and feature.outdated(state))
+        -- Otherwise: applied, and left as it is whatever the player has changed since; or failed,
+        -- and not tried again.
+        if apply then
+            local missing = Missing(feature)
+            if missing then return nil, missing end
+            return "apply"
+        end
     elseif state and (how or not state.restoreError) then
         return "restore"
     end
@@ -191,9 +217,15 @@ end
 
 -- Returns what was done: "apply", "restore", "wait" (in combat; it runs when combat ends) or nil.
 function ns:SyncFeature(feature, how)
-    local need = Needs(feature, how)
+    local need, missing = Needs(feature, how)
     if not need then
         pending[feature.key] = nil
+        if missing and how then
+            -- The player asked for it. By itself LittleTurtle says nothing and waits for a login
+            -- that has what is missing.
+            feature.module:Print(missing .. ". Nothing was changed; it is applied at the first login that has what it needs.")
+            self:RefreshIntro()
+        end
         return nil
     end
     if InCombat() then
@@ -222,7 +254,7 @@ function ns:RunSetup()
     if InCombat() then
         local waiting = false
         for _, feature in ipairs(order) do
-            if pending[feature.key] or Needs(feature) then
+            if pending[feature.key] or (Needs(feature)) then
                 pending[feature.key] = pending[feature.key] or true
                 waiting = true
             end
@@ -318,8 +350,8 @@ ns:RegisterCommand("restore", function(text)
     end
 end, "<feature|all>: switch a setup feature off and put back what was there before")
 
--- Where a feature stands on this character: a kind ("applied", "off", "waiting", "failed" or
--- "notyet") and the words for it.
+-- Where a feature stands on this character: a kind ("applied", "off", "waiting", "failed",
+-- "needs" or "notyet") and the words for it.
 function ns:FeatureStatus(feature)
     local state = self:FeatureState(feature.key)
     if pending[feature.key] then
@@ -332,6 +364,10 @@ function ns:FeatureStatus(feature)
         return "off", "Switched off"
     end
     if not state then
+        local missing = Missing(feature)
+        if missing then
+            return "needs", (missing:gsub("^%l", string.upper))
+        end
         return "notyet", "Not applied yet"
     end
     if state.status ~= "applied" then

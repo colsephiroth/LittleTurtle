@@ -72,6 +72,16 @@ local function Live(db, char)
     return live
 end
 
+-- Other features keep OneForAll settings of their own on top of whichever profile is in use
+-- (Map marks: two landmark switches). Replacing the live settings drops those, so they are told
+-- and set them again.
+local function LiveReplaced()
+    local marks = ns.modules.MapMarks
+    if marks and marks.OneForAllReplaced then
+        marks:OneForAllReplaced()
+    end
+end
+
 -- OneForAll's saved data, or nil and why not.
 local function OneForAllData()
     local db, char = OneForAllDB, OneForAllCharDB
@@ -128,6 +138,7 @@ function M:Apply(state, again)
 
     -- 3. Make the live settings match.
     SetLive(db, char, stored)
+    LiveReplaced()
 
     return true, ("OneForAll switched to the '%s' profile. It takes effect after a /reload."):format(name)
 end
@@ -160,6 +171,7 @@ function M:Restore(state)
     local stored = previous ~= name and db.profiles[previous]
     char.profile = previous
     SetLive(db, char, type(stored) == "table" and stored or backup.live)
+    LiveReplaced()
 
     return true, ("OneForAll is back on the '%s' profile. It takes effect after a /reload."):format(tostring(previous))
 end

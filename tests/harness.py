@@ -4,13 +4,14 @@
     python3 tests/harness.py .
 
 The mock keeps a "world": what the game holds on to between sessions (saved bindings, settings
-per account and per character, Edit Mode layouts, OneForAll's data, LittleTurtle's saved
-variables). login(name) starts a new session on a character: everything unsaved is dropped, the
+per account and per character, Edit Mode layouts, OneForAll's data, the other addons Map marks
+works with and their settings, the minimap tracking, LittleTurtle's saved variables). login(name)
+starts a new session on a character: everything unsaved is dropped, the
 saved variables go through a plain-data copy as they would through their file, and the addon is
 loaded again from the .toc. That is what lets "the next login" and "a second character" be tested.
 
-It prints OPTIONS OK, KEYS OK, AUTO OK, RESTORE OK, INTRO OK and PARTY OK (last). It is a mock: it
-proves logic and syntax, not that the real client behaves the same.
+It prints OPTIONS OK, KEYS OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK and PARTY OK (last). It is a
+mock: it proves logic and syntax, not that the real client behaves the same.
 """
 import sys, lupa.lua51 as l
 root=sys.argv[1]; lua=l.LuaRuntime()
@@ -112,7 +113,8 @@ securecallfunction = function(fn, ...) return fn(...) end
 errors = {}                      -- what reached the game's error handler
 geterrorhandler = function() return function(e) errors[#errors+1] = tostring(e) end end
 SlashCmdList = {}
-C_AddOns = { GetAddOnMetadata = function(addon) return addon == "OneForAll" and "6.5.0" or "0.1.0" end }
+C_AddOns = { GetAddOnMetadata = function(addon) return addon == "OneForAll" and "6.5.0" or "0.1.0" end,
+  IsAddOnLoaded = function(addon) local loaded = world.addons[addon] == true return loaded, loaded end }
 ReloadUI = function() error("ReloadUI is protected") end
 
 -- the options panel ------------------------------------------------------------------------------
@@ -159,9 +161,28 @@ function tick(variable, value) local s = box(variable).setting s.tbl[s.key] = va
 -- the game's own "show action bar n" settings, on a client that has them (proxyBars)
 proxyBars = false; proxyCalls = 0
 local function barBit(name) local n = tonumber(tostring(name):match("^PROXY_SHOW_ACTIONBAR_(%d)$")) return n and 2 ^ (n - 2) end
-function Settings.GetSetting(name) if proxyBars and barBit(name) then return { name = name } end end
+-- Shortest Path Forever registers the level of its town-services layer as a game Setting when it
+-- starts (spfSetting = false: a Shortest Path that does not). Setting it writes its table and runs
+-- its callback, which paints the map and the minimap with what the table holds then: `painted`
+-- keeps a copy per repaint. Whether the callback runs for a value that is not new is not known in
+-- the real game; here it does not.
+spfSetting = true; painted = {}
+local SPF_LEVEL = "ShortestPathForever_townServices"
+function Settings.GetSetting(name)
+  if name == SPF_LEVEL then return ShortestPathForeverDB and spfSetting and { name = name } or nil end
+  if proxyBars and barBit(name) then return { name = name } end
+end
 function Settings.GetValue(name) local bit = barBit(name) return tonumber(me.cvars.enableMultiActionBars) % (bit * 2) >= bit end
 function Settings.SetValue(name, value)
+  if name == SPF_LEVEL then
+    assert(ShortestPathForeverDB and spfSetting, "there is no setting named "..name)
+    assert(type(value) == "string", "the level is a text")
+    if ShortestPathForeverDB.townServices ~= value then
+      ShortestPathForeverDB.townServices = value
+      painted[#painted+1] = copy(ShortestPathForeverDB)
+    end
+    return
+  end
   local bit, current = barBit(name), tonumber(me.cvars.enableMultiActionBars)
   proxyCalls = proxyCalls + 1
   if (current % (bit * 2) >= bit) ~= value then me.cvars.enableMultiActionBars = tostring(current + (value and bit or -bit)) end
@@ -186,29 +207,51 @@ charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTar
 -- OneForAll's saved data: a stored profile and the live settings that match it
 local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
   browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
+-- The addons Map marks works with, as they are when first installed (Shortest Path Forever 1.51.2,
+-- Questie 12.16.0), and the game's minimap tracking on a new character.
+spfDefaults = { townServices = "off", minimapPins = true, mapFlightMasters = true, onlyMyProfessions = false, townServiceKinds = {},
+  townServiceInnkeeper = true, townServiceStable = true, townServiceRepair = false, townServiceBank = true, townServiceMailbox = true,
+  townServiceAuction = true, townServiceTransmog = true, townServiceBattlemaster = true, townServiceClass = true, townServiceWeapon = true,
+  townServiceProfessions = true, townServiceFood = false, townServiceAmmunition = false, townServiceBags = false, townServiceReagents = false,
+  townServiceBooks = false, townServiceGear = false }
+questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false, Banker = false, ["Spirit Healer"] = false, ["Flight Master"] = true,
+  Battlemaster = false, ["Weapon Master"] = false, Mailbox = true, Auctioneer = false, ["Meeting Stones"] = true }
+-- The tracking list in the game's order, with the names it shows (not the filters' names, and not
+-- in the filters' order: a kind is only known by its filter). The first one is a tracking spell.
+trackingTypes = { { name = "Erzsuche", spell = 2580 }, { name = "Bankier", filter = "Banker" }, { name = "Briefkasten", filter = "Mailbox" },
+  { name = "Reparatur", filter = "Repair" }, { name = "Flugmeister", filter = "TaxiNode" }, { name = "Gastwirt", filter = "Innkeeper" },
+  { name = "Stallmeister", filter = "Stablemaster" }, { name = "Kampfmeister", filter = "Battlemaster" }, { name = "Klassenlehrer", filter = "TrainerClass" },
+  { name = "Berufslehrer", filter = "TrainerProfession" }, { name = "Auktionator", filter = "Auctioneer" }, { name = "Niedrigstufige Quests", filter = "TrivialQuests" } }
+-- what is tracked, by filter name (the spell by its own name)
+trackingDefaults = { Erzsuche = true, Banker = true, Mailbox = true, Repair = true, TaxiNode = false, Innkeeper = true, Stablemaster = true,
+  Battlemaster = false, TrainerClass = true, TrainerProfession = false, Auctioneer = false, TrivialQuests = false }
 function newWorld()
   world = {
     bindings = copy(defaultBindings), clicks = { SELFCAST = "ALT" },   -- the account's saved bindings
     cvars = copy(accountDefaults),
     layouts = {},                                                       -- Edit Mode's saved layouts
     ofa = { profiles = { Default = ofaDefault() }, qol = ofaDefault().qol, nearbyAlertsEnabled = false, window = { alpha = 1 }, dungeonBrowse = { onlyFit = true } },
+    addons = {},                                                        -- which of ShortestPathForever, QuestieDB, Questie are installed
+    spf = nil, questie = nil,                                           -- Shortest Path's table and Questie's profile, once they have run
     chars = {},
   }
   LittleTurtleDB = nil
   bindingCommands = { "ACTIONBUTTON1", "BONUSACTIONBUTTON1", "SHAPESHIFTBUTTON1" }   -- no totem bar on this client
   unknownEvents, failTemplates, proxyBars, editModeError, bindingError = {}, {}, false, nil, nil
+  C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
 -- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars. For the session: combat,
 -- layouts=false (Edit Mode has not announced its layouts), world=false (still on the loading
--- screen), wait=false (the timers have not run yet), noOneForAll.
+-- screen), wait=false (the timers have not run yet), noOneForAll, tracking=false (the game has not
+-- loaded its minimap tracking yet).
 function login(name, o)
   o = o or {}
   local c = world.chars[name]
   if not c then
     c = { class = o.class or "WARRIOR", set = o.set or 1, cvars = copy(charDefaults), activeLayout = o.layout or 1,
-      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } } }
+      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } }, tracking = copy(trackingDefaults) }
     if c.set == 2 then c.bindings, c.clicks = copy(o.bindings or world.bindings), copy(o.clicks or world.clicks) end
     for k, v in pairs(o.cvars or {}) do c.cvars[k] = v end
     world.chars[name] = c
@@ -217,12 +260,29 @@ function login(name, o)
   -- saved variables come back from their files; everything that was not saved is gone
   LittleTurtleDB = plain(LittleTurtleDB)
   world.ofa, c.ofa = plain(world.ofa), plain(c.ofa)
-  OneForAllDB, OneForAllCharDB = world.ofa, c.ofa
-  if o.noOneForAll then OneForAllDB, OneForAllCharDB = nil, nil end
+  OneForAllDB, OneForAllCharDB, OneForAll = world.ofa, c.ofa, realOneForAll
+  if o.noOneForAll then OneForAllDB, OneForAllCharDB, OneForAll = nil, nil, nil end
   -- what OneForAll does, not LittleTurtle (its UI/Profiles.lua, 6.5.0): when it starts, the
   -- character's profile is copied into the live settings
   local profile = world.ofa.profiles[c.ofa.profile]
   if profile then world.ofa.qol = copy(profile.qol) end
+  -- the addons Map marks works with, where installed. Shortest Path fills in the defaults its
+  -- table lacks; QuestieDB is found by its global; Questie's profile is one for every character
+  -- (its defaults are in it already), and Questie has finished starting unless questieStarted says not.
+  ShortestPathForeverDB, LibQuestieDB, Questie, QuestieLoader = nil, nil, nil, nil
+  if world.addons.ShortestPathForever then
+    world.spf = plain(world.spf or {})
+    for k, v in pairs(spfDefaults) do if world.spf[k] == nil then world.spf[k] = copy(v) end end
+    ShortestPathForeverDB = world.spf
+  end
+  if world.addons.QuestieDB then LibQuestieDB = {} end
+  if world.addons.Questie then
+    world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults) })
+    Questie = { started = questieStarted, db = { profile = world.questie } }
+    QuestieLoader = { ImportModule = function(self, name) assert(self == QuestieLoader and name == "QuestieMenu") return questieMenu end }
+  end
+  trackingReady = o.tracking ~= false
+  painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
   overrides, registered, timers, frames, chat, errors, panel = {}, {}, {}, {}, {}, {}, {}
@@ -290,6 +350,42 @@ C_QuestLog = {
 QuestLogPushQuest = function() pushed[#pushed+1] = selected end
 clock = 100; GetTime = function() return clock end
 
+-- the game's minimap tracking: kept per character; nothing is listed until the game has loaded it
+trackingFilters = { QuestPOIs = 1, Target = 2, TaxiNode = 4, Repair = 8, Innkeeper = 16, Stablemaster = 32, Battlemaster = 64,
+  TrainerClass = 128, TrainerProfession = 256, Auctioneer = 512, Banker = 1024, TrivialQuests = 4096, Mailbox = 8192 }
+Enum.MinimapTrackingFilter = copy(trackingFilters)
+local function tracked(i) local t = trackingReady and trackingTypes[i] return t, t and (t.filter or t.name) end
+realMinimap = {
+  GetNumTrackingTypes = function() return trackingReady and #trackingTypes or 0 end,
+  GetTrackingInfo = function(i) local t, key = tracked(i) if t then return { name = t.name, active = me.tracking[key], type = t.spell and "spell" or "other" } end end,
+  GetTrackingFilter = function(i) local t = tracked(i) if t then return { filterID = t.filter and trackingFilters[t.filter], spellID = t.spell } end end,
+  SetTracking = function(i, on)
+    local t, key = tracked(i)
+    assert(t and type(on) == "boolean", "SetTracking(index, boolean)")
+    me.tracking[key] = on; trackingSets = trackingSets + 1
+    if combat then trackingInCombat = true end
+  end,
+}
+C_Minimap = realMinimap
+-- Questie's own way of redrawing its townsfolk pins (QuestieMenu:OnLogin(true)); not a public function
+questieMenu = { OnLogin = function(self, forceRemove)
+  assert(self == questieMenu and forceRemove == true, "QuestieMenu:OnLogin(true)")
+  if questieError then error(questieError) end
+  questieRefreshes = questieRefreshes + 1; questieDrawn = copy(Questie.db.profile.townsfolkConfig)
+end }
+-- OneForAll's getter and setter for its quality-of-life settings (its QoL.lua, 6.5.0): a setting
+-- that is not saved has its default, which for the map landmarks is on; the setter applies at once
+realOneForAll = { QoL = {
+  Get = function(key) local v = OneForAllDB.qol[key] if v == nil and (key == "lmFlight" or key == "lmTransport") then v = true end return v end,
+  Set = function(key, value) OneForAllDB.qol[key] = value; ofaRefreshes = ofaRefreshes + 1 end,
+} }
+-- what OneForAll does at logout and /reload (its P.Save): the live settings go into the character's profile
+function logout()
+  local profile = world.ofa.profiles[me.ofa.profile] or {}
+  profile.qol = copy(world.ofa.qol)
+  world.ofa.profiles[me.ofa.profile] = profile
+end
+
 -- shorthands for the tests ---------------------------------------------------------------------
 function lt(text) SlashCmdList.LITTLETURTLE(text) end
 -- this character's record of a setup feature, and where the feature stands
@@ -347,7 +443,8 @@ do
   local help = "[Show] What LittleTurtle has set up"
   local layout, keybinds = "LittleTurtle_Layout_enabled=Interface layout", "LittleTurtle_Keybinds_enabled=Keybindings"
   local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll settings"
-  local setup = { "# Setup", layout, keybinds, game, oneforall }
+  local marks = "LittleTurtle_MapMarks_enabled=Map marks"
+  local setup = { "# Setup", layout, keybinds, game, oneforall, marks }
   local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
   local mods = list("# Keybinding modifiers", dropdowns)
@@ -370,7 +467,7 @@ do
       boxes[e.variable] = e; under[e.variable] = header or "(no header)"
     end
   end
-  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", PartyQuests = "Party quest sharing" }
+  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", PartyQuests = "Party quest sharing" }
   for _, module in ipairs(ns.moduleOrder) do
     assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
     local variable = "LittleTurtle_"..module.name.."_enabled"
@@ -390,9 +487,10 @@ do
   end
   assert(under.LittleTurtle_debug == "Advanced" and boxes.LittleTurtle_debug.setting.tbl == ns.db)
 
-  -- the four setup switches say what switching them off does
-  for _, key in ipairs(featureKeys) do
-    local module = ns.features[key].module
+  -- the setup switches say what switching them off does
+  assert(#ns.featureOrder == 5 and ns.featureOrder[5].key == "mapmarks", "Map marks is the fifth setup feature, after OneForAll's")
+  for _, feature in ipairs(ns.featureOrder) do
+    local module = feature.module
     assert(module.section == "Setup" and module.desc:find("Switching it off") and module.desc:find("before"), module.name.."'s tooltip says how it is undone")
   end
   -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
@@ -443,7 +541,7 @@ do
   rebuild(); same(sectioned, "with both again")
 
   -- a client without the game's header: one flat list, every label naming its module or its options' header
-  local flat = list(layout, keybinds, game, oneforall,
+  local flat = list(layout, keybinds, game, oneforall, marks,
     "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
     "LittleTurtle_PartyQuests_enabled=Party quest sharing",
@@ -460,8 +558,8 @@ do
   Settings.RegisterVerticalLayoutCategory = realRegister
 
   -- the order is each module's `order`, not the .toc: a section sits where its first row does
-  P.order, K.order = 5, 45
-  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
+  P.order, K.order = 5, 48
+  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
   local orders = {}
   for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
   rebuild(); same(sectioned, "equal numbers keep the .toc order")
@@ -475,11 +573,11 @@ do
   shared.db = {}
   assert(own.section == "Scratch feature" and own.order == math.huge)
   rebuild()
-  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall,
+  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall, marks,
     mods, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
-  assert(#ns.moduleOrder == 5)
+  assert(#ns.moduleOrder == 6)
 
   rebuild(); same(sectioned, "the same panel every time it is built")
   say("OPTIONS OK")
@@ -909,8 +1007,8 @@ do
   assert(bound.Q == "MYQ" and bound.H == "JUMP" and world.bindings.Q == "MYQ" and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 1 and me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true
     and world.ofa.qol.autoAccept == nil and world.ofa.window.alpha == 0.5, "/lt restore all puts back what was there this time")
   identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
-  chat = {}; lt("restore all"); assert(said("already switched off") and #chat == 4)
-  chat = {}; lt("restore nonsense"); lt("restore"); assert(#chat == 2 and chat[1]:find("usage: /lt restore <layout|keybinds|settings|oneforall|all>", 1, true) and chat[2] == chat[1])
+  chat = {}; lt("restore all"); assert(said("already switched off") and #chat == 5)
+  chat = {}; lt("restore nonsense"); lt("restore"); assert(#chat == 2 and chat[1]:find("usage: /lt restore <layout|keybinds|settings|oneforall|mapmarks|all>", 1, true) and chat[2] == chat[1])
 
   -- combat: a switch flipped in combat does nothing until combat ends, and chat says so
   for _, key in ipairs(featureKeys) do
@@ -1008,11 +1106,12 @@ do
   local w = intro()
   assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[1] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
   assert(frames.LittleTurtleSetupFrame == nil, "the setup window is gone")
-  assert(w.heading._text == "What LittleTurtle has set up" and w.progress._text == "Page 1 of 6" and not w.back._shown and w.next._shown)
+  assert(w.heading._text == "What LittleTurtle has set up" and w.progress._text == "Page 1 of 7" and not w.back._shown and w.next._shown)
   for _, title in ipairs({ "Interface layout", "Keybindings", "OneForAll settings" }) do
     assert(w.body._text:find(title..": |cff40ff40Applied|r", 1, true), title.." on the overview")
   end
   assert(w.body._text:find("Game settings: |cff40ff40Applied (not on this client: swing timer, quest levels in the quest log)|r", 1, true))
+  assert(w.body._text:find("Map marks: |cffffd100Needs Shortest Path Forever and QuestieDB|r", 1, true), "what it can't do without, when that is missing")
   assert(w.body._text:find("Party quest sharing: |cff40ff40On|r", 1, true))
   assert(w.body._text:find("Options > AddOns > LittleTurtle", 1, true) and w.body._text:find("puts back what was there before", 1, true))
   -- a reload is wanted: the secure button that runs /reload (addons can't reload the interface themselves)
@@ -1024,7 +1123,7 @@ do
 
   -- a page per feature: where it stands and what it does
   w.next:Click(); local t = w.body._text
-  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 6" and w.back._shown)
+  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 7" and w.back._shown)
   assert(t:find("^|cff40ff40Applied|r") and t:find('layout called "LittleTurtle"', 1, true) and t:find("one of the game's built-in layouts", 1, true) and t:find("Switching Interface layout off goes back to it", 1, true))
   w.next:Click(); t = w.body._text
   assert(w.heading._text == "Keybindings" and t:find("^|cff40ff40Applied|r"))
@@ -1045,9 +1144,13 @@ do
   for _, entry in ipairs(ns.gameSettings) do assert(t:find("- "..entry[3], 1, true), "lists "..entry[3]) end
   w.next:Click(); t = w.body._text
   assert(w.heading._text == "OneForAll settings" and t:find('"LittleTurtle" profile', 1, true) and t:find('the profile "Default"', 1, true) and t:find("switches back to it", 1, true))
+  -- Map marks, in a world without Shortest Path Forever: its page says what it needs, and what it would set
   w.next:Click(); t = w.body._text
-  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 6 of 6" and not w.next._shown and t:find("^|cff40ff40On|r") and t:find("Share button", 1, true))
-  w.back:Click(); assert(w.heading._text == "OneForAll settings" and w.next._shown)
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7" and t:find("^|cffffd100Needs Shortest Path Forever and QuestieDB|r"))
+  assert(t:find("Nothing is changed until Shortest Path Forever and QuestieDB are both loaded", 1, true) and t:find("Quest marks: Questie.", 1, true))
+  w.next:Click(); t = w.body._text
+  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 7 of 7" and not w.next._shown and t:find("^|cff40ff40On|r") and t:find("Share button", 1, true))
+  w.back:Click(); assert(w.heading._text == "Map marks" and w.next._shown)
 
   -- its buttons: Options opens the panel, Close and the title bar's X close it
   assert(opened == 0); w.options:Click(); assert(opened == 1 and not w._shown, "Options opens the panel")
@@ -1109,6 +1212,386 @@ do
   -- each character gets it once
   newWorld(); login("Aly"); assert(intro()._shown); login("Bo"); assert(intro()._shown); login("Aly"); assert(not intro()); login("Bo"); assert(not intro())
   say("INTRO OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Map marks: one source per kind of mark. Town marks from Shortest Path Forever; the same marks
+# off in the game's minimap tracking, Questie and OneForAll; everything put back by the switch
+lua.execute(r'''
+do
+  local everything = { ShortestPathForever = true, QuestieDB = true, Questie = true }
+  -- a new world with these addons installed (all three unless told otherwise)
+  local function marksWorld(addons) newWorld(); world.addons = copy(addons or everything) end
+  local function store() return LittleTurtleDB.account.mapmarks end
+  local function pins() return world.questie.townsfolkConfig end
+  local function landmark(key) return realOneForAll.QoL.Get(key) end
+  local data = function() return ns.mapMarks end
+  -- true while nothing that Map marks manages has been changed, and nothing is recorded
+  local function untouchedMarks()
+    return (world.spf == nil or equal(world.spf, spfDefaults)) and (world.questie == nil or equal(pins(), questieDefaults))
+      and equal(me.tracking, trackingDefaults) and world.ofa.qol.lmFlight == nil and world.ofa.qol.lmTransport == nil
+      and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0
+      and st("mapmarks") == nil and store() == nil
+  end
+  -- every target in the data file is in force
+  local function marksSet(what)
+    what = what or {}
+    assert(world.spf.townServices == data().shortestPath.level, "the level is "..tostring(world.spf.townServices))
+    for _, kind in ipairs(data().shortestPath.kinds) do assert(world.spf[kind[1]] == kind[2], kind[1].." is "..tostring(world.spf[kind[1]])) end
+    if what.tracking ~= false then for _, kind in ipairs(data().tracking) do assert(me.tracking[kind[1]] == kind[2], "tracking "..kind[1].." is "..tostring(me.tracking[kind[1]])) end end
+    if what.questie ~= false then for _, pin in ipairs(data().questie) do assert(pins()[pin[1]] == pin[2], "Questie's "..pin[1].." is "..tostring(pins()[pin[1]])) end end
+    for _, mark in ipairs(data().oneForAll) do assert(world.ofa.qol[mark[1]] == mark[2], "OneForAll's "..mark[1].." is "..tostring(world.ofa.qol[mark[1]])) end
+    return true
+  end
+  local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" } }
+  local trackingBackup = { TaxiNode = false, Innkeeper = true, Repair = true, Banker = true, Mailbox = true, TrainerClass = true }
+  local spfBackup = { level = "off", switches = { townServiceRepair = false, townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true } }
+  local questieBackup = { ["Flight Master"] = true, Innkeeper = true, Mailbox = true }
+
+  -- the data file says what the owner decided
+  marksWorld(); login("Aly", { wait = false })
+  local want = {}
+  for _, kind in ipairs(data().shortestPath.kinds) do want[kind[1]] = kind[2] end
+  identical(want, { townServiceInnkeeper = true, townServiceRepair = true, townServiceBank = true, townServiceMailbox = true, townServiceAuction = true,
+    townServiceClass = true, townServiceProfessions = true, townServiceWeapon = true, townServiceStable = false, townServiceTransmog = false,
+    townServiceBattlemaster = false, townServiceFood = false, townServiceAmmunition = false, townServiceBags = false, townServiceReagents = false,
+    townServiceBooks = false, townServiceGear = false }, "Shortest Path's kinds")
+  assert(data().shortestPath.level == "all")
+  want = {}; for _, kind in ipairs(data().tracking) do want[kind[1]] = kind[2] end
+  identical(want, { TaxiNode = true, Innkeeper = false, Repair = false, Banker = false, Mailbox = false, Auctioneer = false, TrainerClass = false, TrainerProfession = false },
+    "the game's tracking: flight masters on, what Shortest Path draws off, the rest not listed")
+  want = {}; for _, pin in ipairs(data().questie) do want[pin[1]] = pin[2] end
+  identical(want, { ["Flight Master"] = false, Innkeeper = false, Mailbox = false }, "Questie's pins")
+  want = {}; for _, mark in ipairs(data().oneForAll) do want[mark[1]] = mark[2] end
+  identical(want, { lmFlight = false, lmTransport = false }, "OneForAll's landmarks")
+
+  -- everything there: nothing before the first pass, then all four parts, each with its backup.
+  -- The player had made choices on Shortest Path's map filter, which override its switches: two
+  -- say the opposite of the bundled kinds and one of an unlisted profession; one agrees; one is
+  -- for something LittleTurtle knows nothing about.
+  assert(untouchedMarks() and status("mapmarks") == "notyet")
+  world.spf.townServiceKinds = { battlemaster = true, food = true, ["profession:755"] = false, innkeeper = true, mystery = false }
+  local spfBefore = copy(world.spf)
+  runTimers()
+  assert(st("mapmarks").status == "applied" and status("mapmarks") == "applied" and st("mapmarks").note == nil and #errors == 0)
+  assert(allApplied() and marksSet(), "with the other four features")
+  identical(st("mapmarks").parts, allParts, "what each part did")
+  -- Shortest Path: every kind as bundled, then the level through its game Setting, so that its one
+  -- repaint already has the kinds; the choices that said the opposite are cleared, the others stay
+  assert(world.spf.townServices == "all" and world.spf.townServiceRepair == true and world.spf.townServiceBattlemaster == false
+    and world.spf.townServiceTransmog == false and world.spf.townServiceStable == false and world.spf.townServiceInnkeeper == true
+    and world.spf.townServiceProfessions == true and world.spf.townServiceFood == false)
+  identical(world.spf.townServiceKinds, { innkeeper = true, mystery = false }, "the filter choices left")
+  assert(world.spf.minimapPins == true and world.spf.mapFlightMasters == true and world.spf.onlyMyProfessions == false, "nothing else of Shortest Path's")
+  assert(#painted == 1 and painted[1].townServices == "all" and painted[1].townServiceRepair == true and painted[1].townServiceStable == false
+    and painted[1].townServiceKinds.battlemaster == nil, "painted once, with the kinds already written")
+  identical(store().shortestpath, { level = "off", switches = spfBackup.switches, kinds = { battlemaster = true, food = true, ["profession:755"] = false } }, "Shortest Path's backup")
+  -- the game's tracking, by filter: off for what Shortest Path draws, on for flight masters, the
+  -- others and the tracking spell untouched; only what changed was set and saved
+  identical(me.tracking, { Erzsuche = true, Banker = false, Mailbox = false, Repair = false, TaxiNode = true, Innkeeper = false, Stablemaster = true,
+    Battlemaster = false, TrainerClass = false, TrainerProfession = false, Auctioneer = false, TrivialQuests = false }, "the tracking")
+  assert(trackingSets == 6, "only the six kinds that had another value, got "..trackingSets)
+  identical(st("mapmarks").backup, { tracking = trackingBackup }, "the character's backup")
+  -- Questie: its three pins, nothing else; told through its own redraw
+  local expectedPins = copy(questieDefaults); expectedPins["Flight Master"], expectedPins.Innkeeper, expectedPins.Mailbox = false, false, false
+  identical(pins(), expectedPins, "Questie's townsfolk settings")
+  assert(questieRefreshes == 1 and questieDrawn.Innkeeper == false and questieDrawn["Flight Master"] == false, "Questie redrew, after the change")
+  identical(store().questie, questieBackup, "Questie's backup")
+  -- OneForAll: its two landmarks off, through its setter, on top of the bundled profile
+  assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2)
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "OneForAll's backup, under the profile in use")
+  assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
+  identical(LittleTurtleDB.account.mapmarks, plain(LittleTurtleDB.account.mapmarks), "the backup is plain data")
+
+  -- asked for again after changing things by hand: set again, and no backup is touched
+  local backups = plain({ account = store(), char = st("mapmarks").backup })
+  world.spf.townServices = "important"; world.spf.townServiceRepair = false; world.spf.townServiceKinds.battlemaster = true
+  pins()["Flight Master"] = true; me.tracking.TaxiNode = false; me.tracking.Repair = true; world.ofa.qol.lmFlight = true
+  painted, trackingSets = {}, 0
+  lt("mapmarks")
+  assert(marksSet() and world.spf.townServiceKinds.battlemaster == nil and #painted == 1 and trackingSets == 2 and st("mapmarks").status == "applied")
+  identical(plain({ account = store(), char = st("mapmarks").backup }), backups, "a second apply does not touch the backups")
+
+  -- a later login sets nothing again: what the player changed by hand stays
+  world.spf.townServices = "capitals"; pins().Mailbox = true; me.tracking.Banker = true; world.ofa.qol.lmTransport = true
+  logout(); local kept = plain(LittleTurtleDB)
+  login("Aly")
+  assert(world.spf.townServices == "capitals" and pins().Mailbox == true and me.tracking.Banker == true and world.ofa.qol.lmTransport == true, "nothing is set again at a later login")
+  assert(#painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0 and #chat == 0 and #errors == 0 and not intro())
+  identical(LittleTurtleDB, kept, "the record is as it was")
+  world.spf.townServices = "all"; pins().Mailbox = false; me.tracking.Banker = false; world.ofa.qol.lmTransport = false
+
+  -- switching it off, from its checkbox: every value back, every backup gone
+  tick("LittleTurtle_MapMarks_enabled", false)
+  identical(world.spf, spfBefore, "Shortest Path as it was, the filter choices included")
+  identical(pins(), questieDefaults, "Questie's pins as they were"); assert(questieRefreshes == 1 and questieDrawn.Mailbox == true, "and Questie redrew")
+  identical(me.tracking, trackingDefaults, "the tracking as it was")
+  assert(landmark("lmFlight") == true and landmark("lmTransport") == true and world.ofa.qol.autoAccept == true, "OneForAll's landmarks are on again")
+  assert(#painted == 1 and painted[1].townServices == "off", "Shortest Path repainted")
+  assert(st("mapmarks") == nil and store() == nil and status("mapmarks") == "off" and not ns.modules.MapMarks.enabled and ns.db.enabled.MapMarks == false)
+  assert(said("drawn as they were before") and #errors == 0)
+  -- on again: a fresh backup of what is there now
+  world.spf.townServices = "capitals"; me.tracking.Repair = false
+  tick("LittleTurtle_MapMarks_enabled", true)
+  assert(marksSet() and store().shortestpath.level == "capitals" and st("mapmarks").backup.tracking.Repair == nil and st("mapmarks").backup.tracking.Banker == true)
+  -- /lt restore, and /lt restore all with the others
+  lt("restore mapmarks"); assert(world.spf.townServices == "capitals" and me.tracking.Repair == false and me.tracking.Banker == true and store() == nil and st("mapmarks") == nil)
+  lt("mapmarks"); assert(ns.modules.MapMarks.enabled and ns.db.enabled.MapMarks == true and marksSet(), "/lt mapmarks switches it on and applies it")
+  lt("restore all")
+  assert(world.spf.townServices == "capitals" and pins().Innkeeper == true and me.tracking.Banker == true and me.ofa.profile == "Default" and landmark("lmFlight") == true)
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+  assert(world.ofa.profiles.LittleTurtle.qol.lmFlight == true and world.ofa.profiles.LittleTurtle.qol.lmTransport == true, "the stored LittleTurtle profile got its landmarks back too")
+
+  -- Shortest Path Forever missing: nothing is changed anywhere, and the status says why. Not a
+  -- failure: it is applied at the first login that has it.
+  for _, case in ipairs({
+    { addons = { QuestieDB = true, Questie = true }, add = "ShortestPathForever", words = "Needs Shortest Path Forever" },
+    { addons = { ShortestPathForever = true, Questie = true }, add = "QuestieDB", words = "Needs QuestieDB" },
+  }) do
+    marksWorld(case.addons); login("Aly")
+    assert(untouchedMarks(), "nothing is changed without "..case.add)
+    local kind, words = status("mapmarks"); assert(kind == "needs" and words == case.words, "the status is "..tostring(words))
+    assert(allApplied() and #errors == 0 and not said("Map marks"), "the other features apply, and nothing is said in chat")
+    assert(intro()._shown and intro().body._text:find("Map marks: |cffffd100"..case.words.."|r", 1, true), "the help window says what it needs")
+    -- asked for by hand: still nothing, and chat says why
+    chat = {}; lt("mapmarks")
+    assert(untouchedMarks() and said((case.words:gsub("^N", "n"))..". Nothing was changed") and status("mapmarks") == "needs")
+    chat = {}; lt("disable mapmarks"); lt("enable mapmarks"); assert(untouchedMarks() and said("Nothing was changed"))
+    -- in combat it is not left waiting for combat to end either
+    combat = true; lt("mapmarks"); assert(status("mapmarks") == "needs"); combat = false
+    -- a later login without it: the same
+    logout(); login("Aly"); assert(untouchedMarks() and status("mapmarks") == "needs" and #chat == 0 and not intro())
+    -- and once it is installed, the next login applies it: without the help window, which this character has seen
+    world.addons[case.add] = true
+    logout(); login("Aly")
+    assert(st("mapmarks").status == "applied" and marksSet() and #errors == 0 and said("town marks now come from Shortest Path Forever") and not intro(), "applied at the first login that has "..case.add)
+    identical(st("mapmarks").parts, allParts); identical(store().questie, questieBackup); identical(st("mapmarks").backup, { tracking = trackingBackup })
+  end
+  marksWorld({ Questie = true }); login("Aly")
+  assert(untouchedMarks() and select(2, status("mapmarks")) == "Needs Shortest Path Forever and QuestieDB")
+
+  -- Questie missing: the other parts still apply, and its part is noted as left alone
+  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly")
+  assert(st("mapmarks").status == "applied" and marksSet({ questie = false }) and #errors == 0 and world.questie == nil)
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "absent" }, oneforall = { "applied" } })
+  assert(store().questie == nil and select(2, status("mapmarks")) == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
+  lt("restore mapmarks"); assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and store() == nil and #errors == 0)
+  -- Questie installed later: it is set by the next character's first login, or by /lt mapmarks
+  lt("mapmarks"); world.addons.Questie = true
+  logout(); login("Aly"); assert(equal(pins(), questieDefaults) and st("mapmarks").parts.questie[1] == "absent", "not by itself on a character that is set up")
+  lt("mapmarks"); assert(marksSet() and st("mapmarks").parts.questie[1] == "applied" and equal(store().questie, questieBackup))
+
+  -- the game has not loaded its tracking yet: the other parts are applied, and the tracking is
+  -- finished when the game announces it
+  marksWorld(); login("Aly", { tracking = false })
+  assert(st("mapmarks").status == "applied" and marksSet({ tracking = false }) and equal(me.tracking, trackingDefaults) and trackingSets == 0)
+  assert(st("mapmarks").parts.tracking[1] == "waiting" and st("mapmarks").backup.tracking == nil and registered.MINIMAP_UPDATE_TRACKING ~= nil)
+  assert(select(2, status("mapmarks")) == "Applied (the game's minimap tracking follows once the game has loaded it)")
+  fire("MINIMAP_UPDATE_TRACKING"); assert(trackingSets == 0 and st("mapmarks").parts.tracking[1] == "waiting", "announced, but still nothing listed")
+  -- it waits out combat like everything else
+  trackingReady = true; combat = true; trackingInCombat = false
+  fire("MINIMAP_UPDATE_TRACKING"); assert(trackingSets == 0 and equal(me.tracking, trackingDefaults), "not set in combat")
+  combat = false; chat = {}; fire("PLAYER_REGEN_ENABLED")
+  assert(marksSet() and trackingSets == 6 and not trackingInCombat and said("minimap tracking is set now"))
+  identical(st("mapmarks").backup, { tracking = trackingBackup }); identical(st("mapmarks").parts, allParts)
+  assert(st("mapmarks").note == nil and select(2, status("mapmarks")) == "Applied" and registered.MINIMAP_UPDATE_TRACKING == nil, "done, and no longer listening")
+  me.tracking.Repair = true; fire("MINIMAP_UPDATE_TRACKING"); assert(me.tracking.Repair == true and trackingSets == 6, "a later announcement sets nothing")
+  -- a session that ends before the announcement: the next one keeps waiting for it
+  marksWorld(); login("Aly", { tracking = false }); logout()
+  login("Aly", { tracking = false })
+  assert(#chat == 0 and trackingSets == 0 and #painted == 0 and registered.MINIMAP_UPDATE_TRACKING ~= nil, "nothing is applied again; only the tracking is still waited for")
+  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING")
+  assert(marksSet() and trackingSets == 6 and equal(st("mapmarks").backup.tracking, trackingBackup) and #painted == 0)
+  -- switched off while waiting: nothing to put back for the tracking, and no longer listening
+  marksWorld(); login("Aly", { tracking = false })
+  lt("restore mapmarks"); assert(registered.MINIMAP_UPDATE_TRACKING == nil and st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults))
+  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING"); assert(trackingSets == 0 and equal(me.tracking, trackingDefaults))
+
+  -- a second character: its own tracking and its own backup of it; what the account shares is
+  -- neither backed up nor set a second time, so what the player made of it since stays
+  marksWorld(); login("Aly")
+  world.spf.townServices = "important"; pins().Mailbox = true     -- changed by hand after the setup
+  logout(); local account = plain(store()); local aly = plain(LittleTurtleDB.chars["Aly-Realm"])
+  login("Bo", { class = "HUNTER", wait = false })
+  me.tracking.Repair = false; me.tracking.TaxiNode = true; me.tracking.Stablemaster = false   -- this character's own tracking
+  runTimers()
+  assert(st("mapmarks").status == "applied" and LittleTurtleDB.chars["Bo-Realm"].features.mapmarks ~= LittleTurtleDB.chars["Aly-Realm"].features.mapmarks)
+  identical(st("mapmarks").backup, { tracking = { Innkeeper = true, Banker = true, Mailbox = true, TrainerClass = true } }, "Bo's own tracking backup")
+  identical(me.tracking, { Erzsuche = true, Banker = false, Mailbox = false, Repair = false, TaxiNode = true, Innkeeper = false, Stablemaster = false,
+    Battlemaster = false, TrainerClass = false, TrainerProfession = false, Auctioneer = false, TrivialQuests = false })
+  identical(store(), account, "no second backup of what the account shares")
+  identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" } })
+  assert(world.spf.townServices == "important" and pins().Mailbox == true and #painted == 0 and questieRefreshes == 0 and ofaRefreshes == 0, "and it is not set again")
+  assert(world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "the shared OneForAll profile has the landmarks off already")
+  logout(); login("Bo"); assert(trackingSets == 0 and #chat == 0, "nothing again at Bo's next login")
+  -- switched off from Bo: the account's parts are back at once, and Bo's tracking; Aly's tracking at Aly's next login
+  lt("restore mapmarks")
+  assert(world.spf.townServices == "off" and equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and landmark("lmFlight") == true and landmark("lmTransport") == true)
+  assert(me.tracking.Repair == false and me.tracking.TaxiNode == true and me.tracking.Stablemaster == false and me.tracking.Innkeeper == true and me.tracking.Banker == true
+    and me.tracking.Mailbox == true and me.tracking.TrainerClass == true, "Bo's tracking is Bo's again")
+  assert(store() == nil and st("mapmarks") == nil and LittleTurtleDB.chars["Aly-Realm"].features.mapmarks ~= nil)
+  logout(); login("Aly")
+  identical(me.tracking, trackingDefaults, "Aly's tracking is put back at Aly's next login")
+  assert(st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults) and #painted == 0 and questieRefreshes == 0 and #errors == 0, "and nothing else is touched then")
+  logout(); login("Aly"); assert(#chat == 0)
+
+  -- LittleTurtle's own OneForAll feature replaces OneForAll's live settings with a profile, which
+  -- would switch the two landmarks back on. While Map marks is on they are set again, and what a
+  -- profile had before is saved under that profile's name. Here the player had already switched
+  -- OneForAll's flight masters off before LittleTurtle.
+  marksWorld(); world.ofa.profiles.Default.qol.lmFlight = false
+  login("Aly")
+  assert(me.ofa.profile == "LittleTurtle" and marksSet())
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "the bundled profile's own values")
+  assert(world.ofa.profiles.Default.qol.lmFlight == false and world.ofa.profiles.Default.qol.lmTransport == nil, "the profile from before LittleTurtle is as it was")
+  ofaRefreshes = 0; lt("oneforall")
+  assert(world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2, "/lt oneforall leaves the two landmarks off")
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "and their backup alone")
+  assert(st("mapmarks").parts.oneforall[1] == "applied" and st("oneforall").status == "applied" and #errors == 0)
+  -- OneForAll settings switched off: back on the earlier profile, where the landmarks go off as
+  -- well; only the one that was on there is saved
+  lt("restore oneforall")
+  assert(me.ofa.profile == "Default" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == false)
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true }, Default = { lmTransport = true } })
+  -- Map marks off: both profiles get back what they had. The earlier profile: flight masters off, as the player had them
+  lt("restore mapmarks")
+  assert(world.ofa.qol.lmFlight == false and landmark("lmTransport") == true and store() == nil)
+  assert(world.ofa.profiles.LittleTurtle.qol.lmFlight == true and world.ofa.profiles.LittleTurtle.qol.lmTransport == true, "the stored LittleTurtle profile too")
+  -- with Map marks off, /lt oneforall is not followed by anything
+  ofaRefreshes = 0; lt("oneforall"); assert(world.ofa.qol.lmFlight == nil and world.ofa.qol.lmTransport == nil and ofaRefreshes == 0 and store() == nil)
+  -- Map marks first, OneForAll's profile later: the same, in the other order
+  marksWorld(); LittleTurtleDB = { enabled = { OneForAllSetup = false } }
+  login("Aly"); assert(me.ofa.profile == "Default" and marksSet()); identical(store().oneforall, { Default = { lmFlight = true, lmTransport = true } })
+  lt("enable oneforall"); assert(me.ofa.profile == "LittleTurtle" and marksSet())
+  identical(store().oneforall, { Default = { lmFlight = true, lmTransport = true }, LittleTurtle = { lmFlight = true, lmTransport = true } })
+  lt("restore mapmarks"); assert(landmark("lmFlight") == true and landmark("lmTransport") == true and world.ofa.profiles.Default.qol.lmFlight == true and world.ofa.profiles.Default.qol.lmTransport == true)
+  lt("restore oneforall"); assert(me.ofa.profile == "Default" and landmark("lmFlight") == true and landmark("lmTransport") == true, "back on the first profile with its landmarks on")
+
+  -- a client without (some of) the game's tracking functions: that part is skipped, without an error
+  for _, broken in ipairs({
+    function() C_Minimap = nil end,
+    function() C_Minimap = { GetNumTrackingTypes = realMinimap.GetNumTrackingTypes, GetTrackingInfo = realMinimap.GetTrackingInfo, GetTrackingFilter = realMinimap.GetTrackingFilter } end,
+    function() C_Minimap = { SetTracking = realMinimap.SetTracking } end,
+    function() Enum.MinimapTrackingFilter = nil end,
+  }) do
+    marksWorld(); broken(); login("Aly")
+    assert(st("mapmarks").status == "applied" and marksSet({ tracking = false }) and #errors == 0 and equal(me.tracking, trackingDefaults) and trackingSets == 0)
+    assert(st("mapmarks").parts.tracking[1] == "absent" and st("mapmarks").backup.tracking == nil and registered.MINIMAP_UPDATE_TRACKING == nil)
+    assert(select(2, status("mapmarks")) == "Applied (this client has no minimap tracking that can be set)")
+    lt("restore mapmarks"); assert(st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults) and #errors == 0)
+  end
+  -- a client that lacks one kind: the others are set, and the remark names it
+  marksWorld(); Enum.MinimapTrackingFilter.Mailbox = nil; login("Aly")
+  assert(me.tracking.Mailbox == true and me.tracking.Banker == false and me.tracking.TaxiNode == true and trackingSets == 5 and #errors == 0)
+  assert(select(2, status("mapmarks")) == "Applied (the game's minimap tracking, not on this client: mailboxes)" and st("mapmarks").backup.tracking.Mailbox == nil)
+  -- a function that raises an error is trapped where it is called
+  marksWorld(); C_Minimap = { GetNumTrackingTypes = realMinimap.GetNumTrackingTypes, GetTrackingInfo = realMinimap.GetTrackingInfo,
+    GetTrackingFilter = realMinimap.GetTrackingFilter, SetTracking = function() error("tracking is locked") end }
+  login("Aly"); assert(st("mapmarks").status == "applied" and #errors == 0 and equal(me.tracking, trackingDefaults) and st("mapmarks").backup.tracking ~= nil and next(st("mapmarks").backup.tracking) == nil)
+
+  -- an error in one part is reported and recorded, and the other parts still apply
+  -- (here Questie's settings can be read but not written)
+  marksWorld(); login("Aly", { wait = false })
+  local realProfile = Questie.db.profile
+  Questie.db.profile = { townsfolkConfig = setmetatable({}, { __index = realProfile.townsfolkConfig, __newindex = function() error("questie is read only") end }) }
+  runTimers()
+  assert(#errors == 1 and errors[1]:find("questie is read only", 1, true) and st("mapmarks").status == "applied" and marksSet({ questie = false }) and equal(pins(), questieDefaults))
+  identical(st("mapmarks").parts.questie, { "failed", "questie is read only" })
+  assert(select(2, status("mapmarks")) == "Applied (Questie couldn't be set: questie is read only)" and said("Except: Questie couldn't be set") and allApplied())
+  Questie.db.profile = realProfile; lt("mapmarks")
+  assert(marksSet() and st("mapmarks").note == nil and equal(store().questie, questieBackup), "/lt mapmarks tries again")
+  -- but when Shortest Path's own part fails, the others are left alone, because there would be no
+  -- replacement, and what it had already changed in Shortest Path is put back
+  marksWorld(); login("Aly", { wait = false })
+  local exploded = false
+  ShortestPathForeverDB = setmetatable({}, { __index = world.spf, __newindex = function(_, k, v)
+    if k == "townServiceBattlemaster" and not exploded then exploded = true error("shortest path exploded") end
+    world.spf[k] = v
+  end })
+  runTimers()
+  assert(exploded and #errors == 1 and st("mapmarks").status == "failed", "the error is reported and recorded")
+  assert(st("mapmarks").reason == "Shortest Path Forever's town marks couldn't be switched on (shortest path exploded), so the other marks were left as they are")
+  assert(equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and equal(me.tracking, trackingDefaults) and world.ofa.qol.lmFlight == nil
+    and store() == nil and #painted == 0 and trackingSets == 0, "nothing is left changed")
+  for _, key in ipairs(featureKeys) do assert(st(key).status == "applied", key.." still applied") end
+  logout(); login("Aly"); assert(st("mapmarks").status == "failed" and world.spf.townServices == "off" and #errors == 0, "not tried again by itself")
+  lt("mapmarks"); assert(st("mapmarks").status == "applied" and marksSet())
+  -- the same failure when it is applied again: the layer that is on stays on, and the backup stays
+  local full = plain(store()); world.spf.townServiceBattlemaster = true; exploded = false
+  ShortestPathForeverDB = setmetatable({}, getmetatable(ShortestPathForeverDB) or { __index = world.spf, __newindex = function(_, k, v)
+    if k == "townServiceBattlemaster" and not exploded then exploded = true error("shortest path exploded") end
+    world.spf[k] = v
+  end })
+  lt("mapmarks")
+  assert(exploded and st("mapmarks").status == "failed" and world.spf.townServices == "all" and world.spf.townServiceRepair == true, "the town marks are still on")
+  identical(store(), full, "and nothing of the backup is lost")
+  lt("mapmarks"); assert(st("mapmarks").status == "applied" and marksSet())
+  lt("restore mapmarks"); assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and equal(pins(), questieDefaults) and store() == nil)
+
+  -- combat: nothing is set or put back until it ends
+  marksWorld(); login("Aly", { combat = true })
+  assert(untouchedMarks() and status("mapmarks") == "waiting")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(marksSet() and st("mapmarks").status == "applied")
+  combat = true; chat = {}; trackingSets, painted = 0, {}
+  lt("disable mapmarks"); assert(marksSet() and trackingSets == 0 and #painted == 0 and st("mapmarks") ~= nil and status("mapmarks") == "waiting" and said("put back when combat ends"))
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(st("mapmarks") == nil and equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and equal(pins(), questieDefaults))
+
+  -- putting back when an addon is gone: reported, that part's backup kept, the rest put back
+  marksWorld(); login("Aly"); world.addons.Questie = nil
+  logout(); login("Aly"); chat = {}
+  lt("restore mapmarks")
+  assert(st("mapmarks").restoreError == "these could not be set back: Questie (it is not loaded)" and said("couldn't put back what was there before"))
+  assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and landmark("lmFlight") == true and pins().Innkeeper == false, "the other three are back")
+  identical(store(), { questie = questieBackup }, "only Questie's backup is kept")
+  world.addons.Questie = true; logout(); login("Aly"); assert(pins().Innkeeper == false and st("mapmarks").restoreError, "not tried again by itself")
+  lt("restore mapmarks"); assert(equal(pins(), questieDefaults) and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
+
+  -- when an addon can't be told, the change shows after a reload, and the help window offers one.
+  -- Only Map marks is on here; nothing else asks for a reload.
+  local function only(prepare)
+    marksWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+    if prepare then prepare() end
+    login("Aly")
+    assert(st("mapmarks").status == "applied" and marksSet() and #errors == 0, "applied all the same")
+    return ns.reloadNeeded
+  end
+  assert(only() == false and intro()._shown and frames.LittleTurtleIntroReload == nil and intro().status._text == "", "everything was told: no reload")
+  assert(only(function() spfSetting = false end) == true and #painted == 0 and frames.LittleTurtleIntroReload._shown, "Shortest Path's level is not a game Setting: written into its table")
+  assert(only(function() questieStarted = nil end) == true and questieRefreshes == 0, "Questie has not finished starting: it is not called")
+  assert(only(function() questieError = "questie exploded" end) == true and questieRefreshes == 0, "Questie's redraw fails: trapped, and not LittleTurtle's error")
+  assert(only() == false); QuestieLoader = nil; lt("restore mapmarks"); assert(ns.reloadNeeded == true and equal(pins(), questieDefaults), "no way to reach Questie's redraw")
+  -- a level that is already "all" with kinds that are not: the kinds are written, but the level's callback may not run
+  assert(only(function() world.spf = { townServices = "all" } end) == true and #painted == 0 and store().shortestpath.level == nil)
+  -- a OneForAll without its setter: its saved settings are written instead
+  assert(only() == false); lt("restore mapmarks"); ns.reloadNeeded, ofaRefreshes = false, 0; OneForAll = {}
+  lt("mapmarks"); assert(marksSet() and ofaRefreshes == 0 and ns.reloadNeeded == true and equal(store().oneforall, { Default = { lmFlight = true, lmTransport = true } }))
+
+  -- the help window: who draws what, and where each part stands
+  marksWorld(); login("Aly")
+  local w = intro(); assert(w.body._text:find("Map marks: |cff40ff40Applied|r", 1, true), "on the overview")
+  for _ = 1, 5 do w.next:Click() end
+  local t = w.body._text
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7" and t:find("^|cff40ff40Applied|r"))
+  assert(t:find("Town marks (innkeepers, repair, banks, mailboxes, the auction house, class trainers, profession trainers and weapon masters): Shortest Path Forever, on the map and the minimap.", 1, true))
+  assert(t:find("Flight masters: Shortest Path Forever on the map, the game's own tracking on the minimap.", 1, true))
+  assert(t:find("Quest marks: Questie.", 1, true) and t:find("Dungeon entrances and the rest: OneForAll.", 1, true))
+  assert(t:find("Shortest Path Forever: town service icons in every town.", 1, true))
+  assert(t:find("The game's minimap tracking: flight masters on; innkeepers, repair, bankers, mailboxes, auctioneers, class trainers and profession trainers off.", 1, true))
+  assert(t:find("Questie: its pins for flight masters, innkeepers and mailboxes off. Its quest marks are not touched.", 1, true))
+  assert(t:find("OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off.", 1, true))
+  assert(t:find("Switching Map marks off puts each of these back", 1, true) and t:find("/lt mapmarks", 1, true))
+  lt("restore mapmarks"); assert(w.body._text:find("^|cff999999Switched off|r"), "the open page follows the switch")
+  -- a part that was skipped, and one that is waiting, say so on the page
+  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false })
+  w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
+  assert(t:find("Questie: not loaded, so it is left alone. /lt mapmarks sets it once it is.", 1, true) and t:find("This follows as soon as the game has loaded its tracking.", 1, true))
+  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING"); assert(not w.body._text:find("This follows", 1, true), "and the page follows when it is done")
+  -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
+  logout(); world.addons.ShortestPathForever = nil; login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(status("mapmarks") == "applied" and w.body._text:find("This needs Shortest Path Forever, and that is not loaded right now", 1, true))
+  say("MARKS OK")
 end
 ''')
 
