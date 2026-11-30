@@ -32,9 +32,18 @@ folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 | `/lt settings` | Apply the bundled game settings and show the extra action bars |
 | `/lt oneforall` | Switch OneForAll to the bundled LittleTurtle profile |
 | `/lt setup` | Open the setup window (also opens once on first login) |
+| `/lt party` | Turn party quest sharing on or off |
+| `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt debug` | Toggle debug messages |
 
 Layout, keybindings and settings are only applied when you run the command, never at login.
+
+## Leveling with friends
+
+While party quest sharing is on and you are in a party, each quest you accept brings up a small
+Share button; one click offers it to the party. The game only allows an addon to share a quest from
+a mouse click, so it cannot be fully automatic. The minimap button toggles sharing (left-click),
+queues every quest in your log (Shift-click) and opens the options (right-click).
 
 ## Adding a feature
 

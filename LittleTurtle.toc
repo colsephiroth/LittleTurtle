@@ -26,6 +26,7 @@ Modules\GameSettingsData.lua
 Modules\GameSettings.lua
 Modules\OneForAllData.lua
 Modules\OneForAllSetup.lua
+Modules\PartyQuests.lua
 
 # Must be last: starts everything once all files above are loaded
 Core\Boot.lua
