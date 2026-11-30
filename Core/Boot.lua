@@ -12,10 +12,11 @@ ns:RegisterEvent(boot, "ADDON_LOADED", function(_, _, loadedName)
     ns:InitSettings()
 end)
 
--- Game data is ready at PLAYER_LOGIN, so modules switch on here.
+-- Game data is ready at PLAYER_LOGIN, so modules switch on here. The setup features are applied
+-- a little later, once the world has loaded, and only where that has not been done yet.
 ns:RegisterEvent(boot, "PLAYER_LOGIN", function()
     ns:UnregisterEvent(boot, "PLAYER_LOGIN")
     ns:EnableSavedModules()
-    ns:ShowSetupOnFirstRun()
+    ns:StartSetup()
     ns:Debug("loaded version", ns.version)
 end)

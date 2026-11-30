@@ -9,19 +9,27 @@ local function ListModules()
     end
 end
 
-local function Help()
+-- /lt commands, and anything /lt doesn't know.
+local function Commands()
     ns:Print("version", ns.version)
     print("   /lt - open options")
+    print("   /lt help - what LittleTurtle has set up, and how to undo it")
     print("   /lt list - show modules")
     print("   /lt enable <module> | disable <module> | toggle <module>")
     print("   /lt debug - toggle debug messages")
-    print("   /lt setup - open the setup window")
-    for name, entry in pairs(ns.commands) do
-        print(("   /lt %s - %s"):format(name, entry.help or ""))
+    local names = {}
+    for name in pairs(ns.commands) do
+        names[#names + 1] = name
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        print(("   /lt %s - %s"):format(name, ns.commands[name].help or ""))
     end
 end
 
 -- Modules add their own subcommands here, usually in OnEnable, and remove them in OnDisable.
+-- The setup features' commands are added once and stay (Core\Setup.lua): /lt layout also
+-- switches the feature on.
 ns.commands = {}
 
 function ns:RegisterCommand(name, fn, help)
@@ -32,15 +40,20 @@ function ns:UnregisterCommand(name)
     self.commands[name:lower()] = nil
 end
 
+-- By module name ("GameSettings") or, for a setup feature, its command ("settings").
 local function SetByName(name, value)
     local module = ns:GetModule(name)
+    if not module then
+        local feature = ns:FindFeature(name)
+        module = feature and feature.module
+    end
     if not module then
         ns:Print("no module named '" .. tostring(name) .. "'. Try /lt list.")
         return
     end
     if value == nil then value = not module.enabled end
     ns:SetModuleEnabled(module, value)
-    ns:Print(module.title, value and "enabled." or "disabled.")
+    ns:Print(module.title, value and "switched on." or "switched off.")
 end
 
 SLASH_LITTLETURTLE1 = "/lt"
@@ -62,11 +75,11 @@ SlashCmdList["LITTLETURTLE"] = function(message)
     elseif command == "debug" then
         ns.db.debug = not ns.db.debug
         ns:Print("debug messages", ns.db.debug and "on." or "off.")
-    elseif command == "setup" then
-        ns:ShowSetup()
+    elseif command == "help" then
+        ns:ShowIntro()
     elseif ns.commands[command] then
         ns.commands[command].fn(rest)
     else
-        Help()
+        Commands()
     end
 end

@@ -295,6 +295,23 @@ function M:OnOptionChanged(key, value)
     end
 end
 
+-- Its page in the help window.
+ns:RegisterIntroPage({
+    key = "party", order = 50,
+    title = M.title,
+    status = function()
+        if not M.enabled then return "|cff999999Switched off|r" end
+        return M.db.active and "|cff40ff40On|r" or "|cff999999On, but not sharing|r"
+    end,
+    text = function()
+        return table.concat({
+            "While you are in a party, each quest you accept brings up a small Share button near the top of the screen; one click offers the quest to the party. The game only lets an addon share a quest from a mouse click, so it can't be fully automatic.",
+            "Left-clicking the LittleTurtle button on the minimap offers every quest in your log to the party; right-clicking it opens the options. /lt share does the same as the left click.",
+            "Nothing of the game's is changed by this, so there is nothing to put back. Switch it on or off under Party quest sharing in the options.",
+        }, "\n\n")
+    end,
+})
+
 function M:OnEnable()
     self:RegisterEvent("QUEST_ACCEPTED", "OnQuestAccepted")
     self:RegisterEvent("GROUP_ROSTER_UPDATE", "OnGroupChanged")
