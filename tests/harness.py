@@ -204,7 +204,11 @@ end
 -- keybindings: a modifier per section chosen on the setup page, extra bar keys that follow the class
 do
   local K = ns.modules.Keybinds
-  local keys = { "1","2","3","4","Q","E","R","F","Z","X","C","V" }
+  -- an action bar's key for each button: the bundled layout fills its 4x3 bars from the bottom row
+  -- up, so buttons 1-4 are the keyboard's bottom row and 9-12 its number row
+  local keys = { "Z","X","C","V","Q","E","R","F","1","2","3","4" }
+  -- the extra bar is a single row: its buttons take these keys left to right
+  local extraKeys = { "1","2","3","4","Q","E","R","F" }
   local mods = { "NONE", "CTRL", "SHIFT", "ALT" }
   local sections = { "bar1", "bar2", "bar3", "extra" }
   local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
@@ -231,7 +235,7 @@ do
   local function extra(prefix, pattern, buttons)
     buttons = buttons or 8
     for i = 1, 8 do
-      local k = prefix..keys[i]
+      local k = prefix..extraKeys[i]
       assert(bound[k] == "U", k.." keeps no real binding under the override, is "..tostring(bound[k]))
       assert(overrides[k] == (i <= buttons and pattern:format(i) or nil), k.." override is "..tostring(overrides[k]))
     end
@@ -301,7 +305,13 @@ do
   applyFromKeybinds()
   assert(not page._shown)
   bar("", "ACTIONBUTTON%d"); bar("CTRL-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
+  -- spelled out: the keyboard's bottom row is the bar's bottom row (buttons 1-4), its number row the top (9-12)
+  assert(bound.Z == "ACTIONBUTTON1" and bound.V == "ACTIONBUTTON4" and bound.Q == "ACTIONBUTTON5" and bound["1"] == "ACTIONBUTTON9" and bound["4"] == "ACTIONBUTTON12")
+  assert(bound["CTRL-Z"] == "MULTIACTIONBAR1BUTTON1" and bound["CTRL-Q"] == "MULTIACTIONBAR1BUTTON5" and bound["CTRL-1"] == "MULTIACTIONBAR1BUTTON9")
+  assert(bound["SHIFT-X"] == "MULTIACTIONBAR2BUTTON2" and bound["SHIFT-F"] == "MULTIACTIONBAR2BUTTON8" and bound["SHIFT-4"] == "MULTIACTIONBAR2BUTTON12")
   extra("ALT-", "SHAPESHIFTBUTTON%d")   -- a warrior: the stance bar's first 8 buttons
+  assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and overrides["ALT-4"] == "SHAPESHIFTBUTTON4" and overrides["ALT-Q"] == "SHAPESHIFTBUTTON5" and overrides["ALT-F"] == "SHAPESHIFTBUTTON8",
+    "the extra bar is one row: its buttons stay in plain key order")
   others()
   assert(bound["SHIFT-R"] == "MULTIACTIONBAR2BUTTON7" and bound["CTRL-R"] == "MULTIACTIONBAR1BUTTON7" and bound.T == "ATTACKTARGET")
   assert(K.db.applied == true and K.db.modifiers.bar1 == "NONE" and K.db.modifiers.extra == "ALT")

@@ -17,6 +17,10 @@ local M = ns:NewModule("Keybinds", {
 })
 
 local data = ns.keybindData
+local extraKeys -- the extra section's keys, one per button of the pet, stance or totem bar
+for _, section in ipairs(data.sections) do
+    if section.extra then extraKeys = section.keys end
+end
 local owner -- the frame that owns the override bindings, created on first use
 
 local function InCombat()
@@ -118,8 +122,8 @@ function M:SyncOverrides()
     owner = owner or CreateFrame("Frame")
     local bar = self:ExtraBar()
     local modifier = self:Modifiers().extra
-    for i = 1, math.min(bar.count, data.extraButtons) do
-        SetOverrideBinding(owner, false, KeyFor(modifier, data.keys[i]), bar.command:format(i))
+    for i = 1, math.min(bar.count, #extraKeys) do
+        SetOverrideBinding(owner, false, KeyFor(modifier, extraKeys[i]), bar.command:format(i))
     end
     self.overrideBar = bar
     return true
@@ -176,8 +180,8 @@ function M:Apply(modifiers)
         if section.extra then
             -- The bar's keys are left unbound: an override binding takes them (SyncOverrides),
             -- and nothing stale should sit underneath it.
-            for i = 1, math.min(data.extraButtons, #data.keys) do
-                local key = KeyFor(modifier, data.keys[i])
+            for _, barKey in ipairs(section.keys) do
+                local key = KeyFor(modifier, barKey)
                 Bind(key, false)
                 taken[key] = true
             end
@@ -188,7 +192,7 @@ function M:Apply(modifiers)
                 end
             end
         else
-            for i, key in ipairs(data.keys) do
+            for i, key in ipairs(section.keys) do
                 Bind(KeyFor(modifier, key), section.command:format(i))
             end
         end
@@ -212,7 +216,8 @@ function M:Apply(modifiers)
     local extra = ""
     if self.overrideBar then
         local modifier = modifiers.extra
-        local keys = modifier == "NONE" and "The same keys with no modifier" or (data.modifierNames[modifier] .. " with the same keys")
+        local keys = table.concat(extraKeys, " ")
+        keys = modifier == "NONE" and (keys .. " with no modifier") or (data.modifierNames[modifier] .. " with " .. keys)
         extra = (" %s drives the %s on this character."):format(keys, self.overrideBar.label)
     end
     if failed > 0 then
@@ -302,7 +307,7 @@ function M:OnEnable()
         key = "keybinds", order = 2,
         title = "Keybindings",
         label = "Use these keybindings",
-        text = "Every bar uses the same keys in the same order: 1 2 3 4 Q E R F Z X C V. Pick each bar's modifier below. The last row follows your class on every character and uses the first eight keys.\n\nAlso: G interacts, A and D strafe, and the keys that flip action bar pages are unbound. With the last row's modifier, Z hides the interface, X sits, C is the character window, V toggles nameplates, G targets the last enemy and T replies.",
+        text = "Every action bar uses the same twelve keys, and on screen they read like the keyboard: 1 2 3 4 on the top row, Q E R F in the middle, Z X C V on the bottom. Pick each bar's modifier below. The last row follows your class on every character and uses 1 2 3 4 Q E R F.\n\nAlso: G interacts, A and D strafe, and the keys that flip action bar pages are unbound. With the last row's modifier, Z hides the interface, X sits, C is the character window, V toggles nameplates, G targets the last enemy and T replies.",
         controlsHeight = PAGE_HEIGHT,
         open = function() M.draft = nil end, -- each time the window opens, start from the saved choice
         build = function(parent) M:BuildPage(parent) end,

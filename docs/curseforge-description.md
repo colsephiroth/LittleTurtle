@@ -14,7 +14,7 @@ Everything keeps the standard Blizzard look. LittleTurtle does not reskin the in
 
 - **Setup window** on first login (open it again with `/lt setup`):
   - **Interface layout:** adds a "LittleTurtle" layout to Edit Mode and switches to it. Your existing layouts are kept.
-  - **Keybindings:** every bar uses the same keys in the same order (1 2 3 4 Q E R F Z X C V), each with its own modifier, and you pick which: by default none for the main bar, Ctrl and Shift for the two bottom bars, and Alt for the pet, stance or totem bar, which follows your class on every character. Also G to interact, A and D to strafe, and what those keys used to do on the Alt layer (Alt-C character window, Alt-X sit, Alt-T reply, and so on).
+  - **Keybindings:** every action bar uses the same twelve keys, laid out on screen like the keyboard (1 2 3 4 on the top row, Q E R F in the middle, Z X C V on the bottom), each bar with its own modifier, and you pick which: by default none for the main bar, Ctrl and Shift for the two bottom bars, and Alt with 1 2 3 4 Q E R F for the pet, stance or totem bar, which follows your class on every character. Also G to interact, A and D to strafe, and what those keys used to do on the Alt layer (Alt-C character window, Alt-X sit, Alt-T reply, and so on).
   - **Game settings:** extra action bars, auto-loot, nameplates with class colours, health and mana text, experience bar text, target of target, cooldown numbers, combined bags, swing timer and quest levels.
   - **OneForAll settings:** switches OneForAll to a tuned profile. Your current profile is kept.
 - **Leveling with friends:** when you accept a quest in a party, a Share button offers it to your group with one click. A minimap button offers all your quests at once.

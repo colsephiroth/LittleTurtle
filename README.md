@@ -52,27 +52,41 @@ under a header:
 
 ## Keybindings
 
-Every bar uses the same twelve keys in the same order, `1 2 3 4 Q E R F Z X C V`, and each bar has
-its own modifier. The setup window's keybinding page lets you choose which:
+Every action bar uses the same twelve keys, and each bar has its own modifier. With the LittleTurtle
+layout an action bar is four buttons wide and three rows tall, and the keys sit on it the way they
+sit on the keyboard:
+
+| Row on screen | Keys | Buttons |
+| --- | --- | --- |
+| Top | `1 2 3 4` | 9 to 12 |
+| Middle | `Q E R F` | 5 to 8 |
+| Bottom | `Z X C V` | 1 to 4 |
+
+The game fills those bars from the bottom row up, which is why button 1 is on `Z`. With another
+layout the keys stay on the same buttons, so the rows may read differently.
+
+The setup window's keybinding page lets you choose the modifiers:
 
 | Bar | Default modifier |
 | --- | --- |
 | Action bar 1 | none |
 | Action bar 2 (bottom left) | Ctrl |
 | Action bar 3 (bottom right) | Shift |
-| Pet, stance or totem bar (first eight keys) | Alt |
+| Pet, stance or totem bar (first eight buttons) | Alt |
 
 Each modifier is used by one bar, so choosing one that is taken swaps the two. `/lt keybinds` applies
 the same choice again.
 
-The last row follows your class and uses the first eight keys (`1 2 3 4 Q E R F`). A key can only
+The last row follows your class. Those bars are a single row, so their first eight buttons take
+`1 2 3 4 Q E R F` from left to right. A key can only
 hold one binding, so on hunters and warlocks those keys drive the pet bar, on shamans the totem bar
 (where the game has one), and on every other class the stance bar. Once you have applied the
 keybindings, LittleTurtle points those keys at the right bar each time you log in, on every
 character. These are temporary bindings that are never saved, and they stop when you switch the
 Keybinds module off.
 
-The rest of that row's layer holds what the bar keys used to do. With the default Alt:
+The rest of that row's layer (`Z X C V`, and `G` and `T`) holds what the bar keys used to do. With
+the default Alt:
 
 | Key | What it does |
 | --- | --- |
