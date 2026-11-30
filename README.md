@@ -29,14 +29,55 @@ folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module |
 | `/lt layout` | Install and activate the bundled Edit Mode layout as "LittleTurtle" |
-| `/lt keybinds` | Apply the bundled keybindings |
+| `/lt keybinds` | Apply the LittleTurtle keybindings, with the modifiers chosen in the setup window |
 | `/lt settings` | Apply the bundled game settings and show the extra action bars |
 | `/lt oneforall` | Switch OneForAll to the bundled LittleTurtle profile |
 | `/lt setup` | Open the setup window (also opens once on first login) |
 | `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt debug` | Toggle debug messages |
 
-Layout, keybindings and settings are only applied when you run the command, never at login.
+Layout, keybindings and settings are only applied when you run the command, never at login. The one
+exception is described under Keybindings below.
+
+## Keybindings
+
+Every bar uses the same twelve keys in the same order, `1 2 3 4 Q E R F Z X C V`, and each bar has
+its own modifier. The setup window's keybinding page lets you choose which:
+
+| Bar | Default modifier |
+| --- | --- |
+| Action bar 1 | none |
+| Action bar 2 (bottom left) | Ctrl |
+| Action bar 3 (bottom right) | Shift |
+| Pet, stance or totem bar (first eight keys) | Alt |
+
+Each modifier is used by one bar, so choosing one that is taken swaps the two. `/lt keybinds` applies
+the same choice again.
+
+The last row follows your class and uses the first eight keys (`1 2 3 4 Q E R F`). A key can only
+hold one binding, so on hunters and warlocks those keys drive the pet bar, on shamans the totem bar
+(where the game has one), and on every other class the stance bar. Once you have applied the
+keybindings, LittleTurtle points those keys at the right bar each time you log in, on every
+character. These are temporary bindings that are never saved, and they stop when you switch the
+Keybinds module off.
+
+The rest of that row's layer holds what the bar keys used to do. With the default Alt:
+
+| Key | What it does |
+| --- | --- |
+| `Alt-Z` | Hide the interface |
+| `Alt-X` | Sit, or move down |
+| `Alt-C` | Character window |
+| `Alt-V` | Show enemy nameplates |
+| `Alt-G` | Target last hostile |
+| `Alt-T` | Reply to a whisper |
+
+They move with the row's modifier. If you give that row no modifier, `G` stays Interact and target
+last hostile is left without a key.
+
+The step also binds `G` to interact with your target and `A` and `D` to strafe instead of turn, and
+unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys. Sheathe weapon
+ends up without a key.
 
 ## Leveling with friends
 

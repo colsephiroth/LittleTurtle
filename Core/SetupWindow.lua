@@ -11,6 +11,12 @@
 --       text = "What this step does, in a sentence or two.",
 --       label = "Use the LittleTurtle layout",   -- the checkbox text
 --       apply = function() return true end,   -- return true when it worked
+--
+--       -- Optional: the step's own controls, shown on its page between the text and the checkbox.
+--       controlsHeight = 100,                  -- the room they need
+--       build = function(parent) end,          -- called once; create the controls as children of `parent`
+--       refresh = function(parent) end,        -- called each time the page is shown
+--       open = function() end,                 -- called each time the setup window opens
 --   })
 local _, ns = ...
 
@@ -24,13 +30,14 @@ function ns:UnregisterSetupStep(key)
     self.setupSteps[key] = nil
 end
 
-local WIDTH, HEIGHT = 440, 330
+local WIDTH, HEIGHT = 440, 450
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff999999"
 
 local frame          -- built on first use
 local pages          -- welcome, one per step, finish
 local pageIndex = 1
 local checked = {}   -- checked[key] = true when the step's box is ticked
+local containers = {} -- containers[key] = the frame holding that step's own controls
 local results = {}   -- results[key] = "applied" | "skipped" | "failed"
 local done = false   -- true once "Apply selected" has run
 
@@ -174,6 +181,22 @@ local function CreateWindow()
     return f
 end
 
+-- A step's own controls live in a frame above the checkbox; it is built the first time the
+-- step's page is shown.
+local function StepControls(step)
+    if not step.build then return nil end
+    local container = containers[step.key]
+    if not container then
+        container = CreateFrame("Frame", nil, frame)
+        container:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 22, 76)
+        container:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -22, 76)
+        container:SetHeight(step.controlsHeight or 100)
+        containers[step.key] = container
+        step.build(container)
+    end
+    return container
+end
+
 local Render -- forward declaration
 
 local function InCombat()
@@ -231,6 +254,9 @@ function Render()
 
     f.back:SetShown(pageIndex > 1 and not done)
     f.check:Hide()
+    for _, container in pairs(containers) do
+        container:Hide()
+    end
     f.primary:Show()
     if f.reload and f.reload:IsShown() and not InCombat() then f.reload:Hide() end
     f.status:SetText("")
@@ -262,6 +288,11 @@ function Render()
         f.check:SetHitRectInsets(0, -((f.check.label:GetStringWidth() or 0) + 4), 0, 0)
         f.check:SetChecked(checked[step.key])
         f.check:Show()
+        local controls = StepControls(step)
+        if controls then
+            if step.refresh then step.refresh(controls) end
+            controls:Show()
+        end
         f.primary:SetText("Next")
         f.primary:SetScript("OnClick", function() GoTo(pageIndex + 1) end)
         f.secondary:Hide()
@@ -330,6 +361,7 @@ function ns:ShowSetup()
     checked, results, done = {}, {}, false
     for _, step in ipairs(Steps()) do
         checked[step.key] = true -- the recommended setup, so every box starts ticked
+        if step.open then step.open() end
     end
     pageIndex = 1
     Render()

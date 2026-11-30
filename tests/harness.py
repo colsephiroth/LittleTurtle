@@ -23,7 +23,7 @@ local function mock(name)
   end })
 end
 frames = {}
-function CreateFrame(kind, name, parent, template) local f = mock(name or kind) f._template=template if name then frames[name]=f end return f end
+function CreateFrame(kind, name, parent, template) local f = mock(name or kind) f._template=template f._parent=parent if name then frames[name]=f end return f end
 function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, ...) end end
 UIParent = mock("UIParent"); UISpecialFrames = {}
 C_Timer = { After = function(_, fn) timers[#timers+1]=fn end }
@@ -38,9 +38,21 @@ function Settings.RegisterAddOnCategory() end
 Enum = { EditModeLayoutType = { Account = 1 } }
 saved = { activeLayout = 1, layouts = {} }
 C_EditMode = { ConvertStringToLayoutInfo=function() return {} end, GetLayouts=function() return saved end, SaveLayouts=function(d) saved=d end, SetActiveLayout=function(i) activeSet=i end }
-bound = {}
+bound = {}       -- bound[key] = command, or "U" once a key has been unbound
+overrides = {}   -- overrides[key] = command (override bindings, never saved)
 SetBinding = function(k,c) bound[k]=c or "U" return true end
-SaveBindings = function() end
+GetBindingKey = function(command) local keys = {} for k, c in pairs(bound) do if c == command then keys[#keys+1] = k end end table.sort(keys) return unpack(keys) end
+SetOverrideBinding = function(owner, priority, k, c) overrides[k] = c end
+ClearOverrideBindings = function(owner) overrides = {} end
+saves = 0
+SaveBindings = function() saves = saves + 1 end
+modclicks = {}
+SetModifiedClick = function(action, modifier) modclicks[action] = modifier end
+playerClass = "WARRIOR"
+UnitClass = function() return playerClass, playerClass end
+bindingCommands = { "ACTIONBUTTON1", "BONUSACTIONBUTTON1", "SHAPESHIFTBUTTON1" } -- no totem bar on this client
+GetNumBindings = function() return #bindingCommands end
+GetBinding = function(i) return bindingCommands[i] end
 cv = {}
 C_CVar = { SetCVar=function(k,v) cv[k]=v return true end, GetCVar=function(k) return cv[k] end }
 ReloadUI = function() reloaded = true end
@@ -70,6 +82,175 @@ QuestLogPushQuest = function() pushed[#pushed+1] = selected end
 Minimap = CreateFrame("Frame","Minimap")
 clock = 100; GetTime = function() return clock end
 fire("ADDON_LOADED","LittleTurtle"); fire("PLAYER_LOGIN")
+-- keybindings: a modifier per section chosen on the setup page, extra bar keys that follow the class
+do
+  local K = ns.modules.Keybinds
+  local keys = { "1","2","3","4","Q","E","R","F","Z","X","C","V" }
+  local mods = { "NONE", "CTRL", "SHIFT", "ALT" }
+  local sections = { "bar1", "bar2", "bar3", "extra" }
+  local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+  -- the game's defaults that matter here
+  local defaults = { Q="STRAFELEFT", E="STRAFERIGHT", R="REPLY", F="INTERACTTARGET", Z="TOGGLESHEATH", X="SITORSTAND",
+    C="TOGGLECHARACTER0", V="NAMEPLATES", A="TURNLEFT", D="TURNRIGHT", G="TARGETLASTHOSTILE", T="ATTACKTARGET",
+    ["SHIFT-UP"]="PREVIOUSACTIONPAGE", ["SHIFT-DOWN"]="NEXTACTIONPAGE",
+    ["SHIFT-MOUSEWHEELUP"]="PREVIOUSACTIONPAGE", ["SHIFT-MOUSEWHEELDOWN"]="NEXTACTIONPAGE",
+    ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK" }
+  for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0","-","=" }) do defaults[k] = "ACTIONBUTTON"..i end
+  for i = 1, 6 do defaults["SHIFT-"..i] = "ACTIONPAGE"..i end
+  for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0" }) do defaults["CTRL-"..k] = "BONUSACTIONBUTTON"..i end
+  local function reset() bound = {} for k, c in pairs(defaults) do bound[k] = c end end
+  local function snapshot() local copy = { _saves = saves } for k, c in pairs(bound) do copy[k] = c end return copy end
+  local function unchanged(snap)
+    if saves ~= snap._saves or count(bound) ~= count(snap) - 1 then return false end
+    for k, c in pairs(bound) do if snap[k] ~= c then return false end end
+    return true
+  end
+  -- an action bar: all twelve keys, with this prefix
+  local function bar(prefix, pattern) for i, key in ipairs(keys) do local k = prefix..key assert(bound[k] == pattern:format(i), k.." is "..tostring(bound[k])) end end
+  -- the extra section: its bar on the first eight keys (overrides, nothing real underneath), then
+  -- the displaced defaults on the rest of the layer, each on exactly one key
+  local function extra(prefix, pattern, buttons)
+    buttons = buttons or 8
+    for i = 1, 8 do
+      local k = prefix..keys[i]
+      assert(bound[k] == "U", k.." keeps no real binding under the override, is "..tostring(bound[k]))
+      assert(overrides[k] == (i <= buttons and pattern:format(i) or nil), k.." override is "..tostring(overrides[k]))
+    end
+    assert(count(overrides) == buttons, "only the extra bar's keys are overridden, got "..count(overrides))
+    local tail = { Z="TOGGLEUI", X="SITORSTAND", C="TOGGLECHARACTER0", V="NAMEPLATES", T="REPLY" }
+    if prefix ~= "" then tail.G = "TARGETLASTHOSTILE" end
+    for key, command in pairs(tail) do
+      assert(bound[prefix..key] == command, prefix..key.." is "..tostring(bound[prefix..key]))
+      assert(select("#", GetBindingKey(command)) == 1, command.." sits on one key only")
+    end
+    assert(bound.G == "INTERACTTARGET", "G interacts")
+    if prefix == "" then assert(GetBindingKey("TARGETLASTHOSTILE") == nil, "bare G stays Interact, so last-hostile has no key") end
+  end
+  local function others()   -- what the step sets whatever the modifiers are
+    assert(bound.G == "INTERACTTARGET" and bound.A == "STRAFELEFT" and bound.D == "STRAFERIGHT")
+    for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do assert(bound[k] == "U", k.." is freed") end
+    for _, command in ipairs({ "ACTIONPAGE1", "ACTIONPAGE5", "ACTIONPAGE6", "PREVIOUSACTIONPAGE", "NEXTACTIONPAGE", "BONUSACTIONBUTTON1", "BONUSACTIONBUTTON10" }) do
+      assert(GetBindingKey(command) == nil, command.." has no key left")
+    end
+    assert(GetBindingKey("TOGGLESHEATH") == nil, "sheathe stays unbound")
+    assert(modclicks.SELFCAST == "NONE")
+  end
+  local function permutation(r)
+    for _, section in ipairs(sections) do
+      local n = 0 for _, m in ipairs(mods) do if r[section][m]._checked then n = n + 1 end end
+      assert(n == 1, section.." has "..n.." modifiers")
+    end
+    for _, m in ipairs(mods) do
+      local n = 0 for _, section in ipairs(sections) do if r[section][m]._checked then n = n + 1 end end
+      assert(n == 1, m.." is used "..n.." times")
+    end
+  end
+  local printed = {}
+  local realPrint = ns.Print
+  ns.Print = function(_, ...) printed[#printed+1] = table.concat({...}, " ") end
+
+  reset()
+  assert(count(overrides) == 0 and not K.db.applied, "no overrides before the step has been applied")
+  SlashCmdList.LITTLETURTLE("disable keybinds"); SlashCmdList.LITTLETURTLE("enable keybinds")
+  assert(count(overrides) == 0, "a login before the step has been applied sets nothing")
+
+  -- the setup page: defaults, then apply with only the keybinding step ticked
+  local w
+  local function openAtKeybinds()
+    SlashCmdList.LITTLETURTLE("setup")
+    w = frames.LittleTurtleSetupFrame
+    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- layout: skip
+    w.primary:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == true)
+  end
+  local function applyFromKeybinds()
+    local before = snapshot()
+    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- game settings: skip
+    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- oneforall: skip
+    w.primary:Click(); assert(w.heading._text == "Ready to apply" and w.primary._text == "Apply selected")
+    assert(unchanged(before), "nothing bound before the final click")
+    w.primary:Click(); assert(w.heading._text == "All done" and w.body._text:find("Keybindings: |cff40ff40Applied", 1, true))
+    assert(saves == before._saves + 1, "saved once")
+  end
+  openAtKeybinds()
+  local r = K.radios
+  local page = r.bar1.NONE._parent
+  assert(page and page._shown, "the modifier grid is on the keybinding page")
+  assert(r.bar1.NONE._checked and r.bar2.CTRL._checked and r.bar3.SHIFT._checked and r.extra.ALT._checked, "default modifiers")
+  permutation(r)
+  w.back:Click(); assert(w.heading._text == "Interface layout" and not page._shown, "the grid is only on its own page")
+  w.primary:Click(); assert(page._shown)
+  applyFromKeybinds()
+  assert(not page._shown)
+  bar("", "ACTIONBUTTON%d"); bar("CTRL-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
+  extra("ALT-", "SHAPESHIFTBUTTON%d")   -- a warrior: the stance bar's first 8 buttons
+  others()
+  assert(bound["SHIFT-R"] == "MULTIACTIONBAR2BUTTON7" and bound["CTRL-R"] == "MULTIACTIONBAR1BUTTON7" and bound.T == "ATTACKTARGET")
+  assert(K.db.applied == true and K.db.modifiers.bar1 == "NONE" and K.db.modifiers.extra == "ALT")
+
+  -- swapping two sections on the page: a draft until Apply. No reset here, so the first apply's
+  -- bindings are what the second one has to clean up.
+  local afterFirst = snapshot()
+  openAtKeybinds()
+  r.bar2.ALT:SetChecked(true); r.bar2.ALT:Click()
+  assert(r.bar2.ALT._checked and r.extra.CTRL._checked and r.bar1.NONE._checked and r.bar3.SHIFT._checked, "bar 2 and the extra bar swap")
+  permutation(r)
+  r.bar2.ALT:SetChecked(false); r.bar2.ALT:Click(); assert(r.bar2.ALT._checked, "clicking the chosen one keeps it")
+  w.primary:Click(); w.back:Click(); assert(r.bar2.ALT._checked and r.extra.CTRL._checked, "paging keeps the draft")
+  assert(unchanged(afterFirst) and K.db.modifiers.bar2 == "CTRL" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "a draft changes nothing")
+  openAtKeybinds(); assert(r.bar2.CTRL._checked and r.extra.ALT._checked, "an unapplied draft is dropped when the window reopens")
+  r.bar2.ALT:SetChecked(true); r.bar2.ALT:Click()
+  applyFromKeybinds()
+  bar("", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
+  extra("CTRL-", "SHAPESHIFTBUTTON%d")   -- the six displaced defaults moved to Ctrl with it
+  others()
+  assert(bound["ALT-G"] == "U" and bound["ALT-T"] == "U", "the old layer's leftovers are unbound")
+  assert(K.db.modifiers.bar2 == "ALT" and K.db.modifiers.extra == "CTRL")
+  openAtKeybinds(); assert(r.bar2.ALT._checked and r.extra.CTRL._checked, "the saved choice survives reopening")
+  permutation(r)
+  reset(); SlashCmdList.LITTLETURTLE("keybinds")   -- /lt keybinds uses the saved choice, here from the game's defaults
+  bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
+  -- with no modifier on the extra bar, the bare keys are the ones overridden and G stays Interact
+  r.extra.NONE:SetChecked(true); r.extra.NONE:Click(); permutation(r)
+  assert(r.bar1.CTRL._checked, "bar 1 takes the extra bar's old modifier")
+  applyFromKeybinds()
+  bar("CTRL-", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
+  extra("", "SHAPESHIFTBUTTON%d"); others()
+  assert(bound["CTRL-G"] == "U" and bound["CTRL-T"] == "U", "the Ctrl layer's leftovers are unbound")
+  K.db.modifiers = { bar1 = "ALT", bar2 = "ALT", bar3 = "SHIFT", extra = "NONE" }
+  assert(K:Modifiers().bar1 == "NONE" and K:Modifiers().extra == "ALT", "a broken saved choice falls back to the defaults")
+  K.db.modifiers = nil
+
+  -- combat: nothing is bound
+  reset(); combat = true
+  local calm = snapshot()
+  assert(K:Apply() == false and unchanged(calm) and printed[#printed]:find("combat"), "no binding in combat")
+  combat = false
+
+  -- the extra bar follows the class at each login (enabling the module is what login does)
+  SlashCmdList.LITTLETURTLE("disable keybinds")
+  assert(count(overrides) == 0 and ns.commands.keybinds == nil and ns.setupSteps.keybinds == nil, "cleared when the module is disabled")
+  local function login(class) playerClass = class SlashCmdList.LITTLETURTLE("disable keybinds") SlashCmdList.LITTLETURTLE("enable keybinds") end
+  login("HUNTER")
+  assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1" and overrides["ALT-F"] == "BONUSACTIONBUTTON8" and overrides["ALT-Z"] == nil and count(overrides) == 8, "hunter: pet bar")
+  login("WARLOCK"); assert(overrides["ALT-Q"] == "BONUSACTIONBUTTON5", "warlock: pet bar")
+  login("WARRIOR"); assert(overrides["ALT-Q"] == "SHAPESHIFTBUTTON5" and count(overrides) == 8, "warrior: stance bar")
+  login("SHAMAN"); assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and count(overrides) == 8, "shaman without a totem bar: stance bar")
+  bindingCommands[#bindingCommands+1] = "MULTICASTACTIONBUTTON1"
+  login("SHAMAN"); assert(overrides["ALT-1"] == "MULTICASTACTIONBUTTON1" and overrides["ALT-F"] == "MULTICASTACTIONBUTTON8" and count(overrides) == 8, "shaman with a totem bar")
+  bindingCommands[#bindingCommands] = nil
+  assert(unchanged(calm), "the login overrides write no real bindings")
+  -- in combat the overrides wait for it to end, both ways
+  SlashCmdList.LITTLETURTLE("disable keybinds"); playerClass = "HUNTER"; combat = true
+  SlashCmdList.LITTLETURTLE("enable keybinds"); assert(count(overrides) == 0, "not set in combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1", "set when combat ends")
+  combat = true; SlashCmdList.LITTLETURTLE("disable keybinds"); assert(count(overrides) == 8, "not cleared in combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(count(overrides) == 0, "cleared when combat ends")
+  K.db.applied = nil; login("HUNTER"); assert(count(overrides) == 0, "nothing at login until the step has been applied")
+  K.db.applied = true; playerClass = "WARRIOR"
+  assert(K.enabled and ns.setupSteps.keybinds, "left enabled for the tests below")
+  ns.Print = realPrint
+  print("KEYS OK")
+end
 -- setup window: a checkbox per step (ticked by default), one "Apply selected" at the end
 do
   local calls = {}
