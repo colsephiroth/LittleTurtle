@@ -83,9 +83,16 @@ function M:Install()
 end
 
 function M:OnEnable()
-    ns:RegisterCommand("layout", function() M:Install() end, "install and switch to the LittleTurtle Edit Mode layout", 1)
+    ns:RegisterCommand("layout", function() M:Install() end, "install and switch to the LittleTurtle Edit Mode layout")
+    ns:RegisterSetupStep({
+        key = "layout", order = 1,
+        title = "Interface layout",
+        text = "Adds the LittleTurtle layout to Edit Mode and switches to it. This moves your action bars, unit frames and other interface elements.\n\nYour existing layouts are kept, so you can switch back in Edit Mode at any time.",
+        apply = function() return M:Install() end,
+    })
 end
 
 function M:OnDisable()
     ns:UnregisterCommand("layout")
+    ns:UnregisterSetupStep("layout")
 end

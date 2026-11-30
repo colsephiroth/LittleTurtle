@@ -50,9 +50,16 @@ function M:Apply()
 end
 
 function M:OnEnable()
-    ns:RegisterCommand("keybinds", function() M:Apply() end, "apply the LittleTurtle keybindings", 2)
+    ns:RegisterCommand("keybinds", function() M:Apply() end, "apply the LittleTurtle keybindings")
+    ns:RegisterSetupStep({
+        key = "keybinds", order = 2,
+        title = "Keybindings",
+        text = "Binds Q, E, R, F, Z, X, C and V to the main action bar, Ctrl with those keys to the bottom left bar, and Shift with those keys to the bottom right bar. The 5 to = keys are unbound.\n\nThis replaces whatever those keys do now.",
+        apply = function() return M:Apply() end,
+    })
 end
 
 function M:OnDisable()
     ns:UnregisterCommand("keybinds")
+    ns:UnregisterSetupStep("keybinds")
 end

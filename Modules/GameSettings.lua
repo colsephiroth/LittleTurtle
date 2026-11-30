@@ -63,9 +63,16 @@ function M:Apply()
 end
 
 function M:OnEnable()
-    ns:RegisterCommand("settings", function() M:Apply() end, "apply the LittleTurtle game settings", 3)
+    ns:RegisterCommand("settings", function() M:Apply() end, "apply the LittleTurtle game settings")
+    ns:RegisterSetupStep({
+        key = "settings", order = 3,
+        title = "Game settings",
+        text = "Turns on the two extra bottom action bars, auto-loot, enemy nameplates with class colours, health and mana text, target of target, cooldown numbers, combined bags, the swing timer and quest levels, and turns tutorials off.",
+        apply = function() return M:Apply() end,
+    })
 end
 
 function M:OnDisable()
     ns:UnregisterCommand("settings")
+    ns:UnregisterSetupStep("settings")
 end

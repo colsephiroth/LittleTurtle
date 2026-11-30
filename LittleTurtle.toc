@@ -15,6 +15,7 @@ Core\OneForAll.lua
 Core\Modules.lua
 Core\Settings.lua
 Core\Slash.lua
+Core\SetupWindow.lua
 
 # Feature modules go here, one file each under Modules\ (order does not matter)
 Modules\LayoutData.lua
