@@ -83,7 +83,7 @@ function M:Install()
 end
 
 function M:OnEnable()
-    ns:RegisterCommand("layout", function() M:Install() end, "install and switch to the LittleTurtle Edit Mode layout")
+    ns:RegisterCommand("layout", function() M:Install() end, "install and switch to the LittleTurtle Edit Mode layout", 1)
 end
 
 function M:OnDisable()

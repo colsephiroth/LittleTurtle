@@ -15,6 +15,7 @@ local function Help()
     print("   /lt list - show modules")
     print("   /lt enable <module> | disable <module> | toggle <module>")
     print("   /lt debug - toggle debug messages")
+    print("   /lt setup - apply everything below in one go")
     for name, entry in pairs(ns.commands) do
         print(("   /lt %s - %s"):format(name, entry.help or ""))
     end
@@ -23,8 +24,30 @@ end
 -- Modules add their own subcommands here, usually in OnEnable, and remove them in OnDisable.
 ns.commands = {}
 
-function ns:RegisterCommand(name, fn, help)
-    self.commands[name:lower()] = { fn = fn, help = help }
+-- Pass setupOrder (a number) to have /lt setup run the command too, lowest first.
+function ns:RegisterCommand(name, fn, help, setupOrder)
+    self.commands[name:lower()] = { fn = fn, help = help, setupOrder = setupOrder }
+end
+
+-- Runs every setup step (layout, keybinds, settings) in order.
+local function Setup()
+    local steps = {}
+    for name, entry in pairs(ns.commands) do
+        if entry.setupOrder then steps[#steps + 1] = { name = name, entry = entry } end
+    end
+    if #steps == 0 then
+        ns:Print("nothing to set up: the setup modules are disabled. See /lt list.")
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        ns:Print("can't run setup in combat. Try again afterwards.")
+        return
+    end
+    table.sort(steps, function(a, b) return a.entry.setupOrder < b.entry.setupOrder end)
+    for _, step in ipairs(steps) do
+        step.entry.fn("")
+    end
+    ns:Print("setup finished. /reload to make sure everything shows correctly.")
 end
 
 function ns:UnregisterCommand(name)
@@ -61,6 +84,8 @@ SlashCmdList["LITTLETURTLE"] = function(message)
     elseif command == "debug" then
         ns.db.debug = not ns.db.debug
         ns:Print("debug messages", ns.db.debug and "on." or "off.")
+    elseif command == "setup" then
+        Setup()
     elseif ns.commands[command] then
         ns.commands[command].fn(rest)
     else

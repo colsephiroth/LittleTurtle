@@ -50,7 +50,7 @@ function M:Apply()
 end
 
 function M:OnEnable()
-    ns:RegisterCommand("keybinds", function() M:Apply() end, "apply the LittleTurtle keybindings")
+    ns:RegisterCommand("keybinds", function() M:Apply() end, "apply the LittleTurtle keybindings", 2)
 end
 
 function M:OnDisable()

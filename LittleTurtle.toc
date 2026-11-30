@@ -21,6 +21,8 @@ Modules\LayoutData.lua
 Modules\Layout.lua
 Modules\KeybindData.lua
 Modules\Keybinds.lua
+Modules\GameSettingsData.lua
+Modules\GameSettings.lua
 
 # Must be last: starts everything once all files above are loaded
 Core\Boot.lua

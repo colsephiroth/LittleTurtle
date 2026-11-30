@@ -23,9 +23,11 @@ Copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 | `/lt enable\|disable\|toggle <module>` | Switch a module |
 | `/lt layout` | Install and activate the bundled Edit Mode layout as "LittleTurtle" |
 | `/lt keybinds` | Apply the bundled keybindings |
+| `/lt settings` | Apply the bundled game settings and show the extra action bars |
+| `/lt setup` | Run layout, keybinds and settings in one go |
 | `/lt debug` | Toggle debug messages |
 
-Layout and keybindings are only applied when you run the command, never at login.
+Layout, keybindings and settings are only applied when you run the command, never at login.
 
 ## Adding a feature
 
