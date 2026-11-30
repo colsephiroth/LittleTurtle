@@ -4,6 +4,7 @@
 ## Author: colsephiroth
 ## Version: @project-version@
 ## X-License: MIT
+## X-Curse-Project-ID: 1841425
 ## X-Website: https://github.com/colsephiroth/LittleTurtle
 ## SavedVariables: LittleTurtleDB
 ## Dependencies: OneForAll, SpokenAll
