@@ -18,6 +18,7 @@ Once per character, on first login:
 | **Keybindings** | The same twelve keys on every action bar (1 2 3 4, Q E R F, Z X C V), with Ctrl, Shift and Alt for the other bars. |
 | **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, combined bags and more. |
 | **OneForAll settings** | Switches OneForAll to a tuned profile. |
+| **Map marks** | Each kind of map and minimap mark from one addon: town marks from Shortest Path Forever, quest marks from Questie, nothing twice. |
 
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had.
 - **Help window:** `/lt help` shows what was applied and what each step does.
@@ -33,7 +34,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **Auctionator:** a simpler auction house with shopping lists.
 - **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
 - **Baganator:** one bag window with search and an optional category view.
-- **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals) and shows the way.
+- **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 
 Use the CurseForge app so these are installed automatically.
 
@@ -43,10 +44,11 @@ Use the CurseForge app so these are installed automatically.
 | --- | --- |
 | `/lt` | Open the options |
 | `/lt help` | Open the help window |
-| `/lt restore all` | Undo everything. Use `layout`, `keybinds`, `settings` or `oneforall` in place of `all` to undo one step. |
+| `/lt restore all` | Undo everything. Use `layout`, `keybinds`, `settings`, `oneforall` or `mapmarks` in place of `all` to undo one step. |
 | `/lt layout` | Apply the layout again |
 | `/lt keybinds` | Apply the keybindings again |
 | `/lt settings` | Apply the game settings again |
 | `/lt oneforall` | Apply the OneForAll profile again |
+| `/lt mapmarks` | Apply the map marks again |
 | `/lt share` | Offer all your quests to the party |
 | `/lt list` | Show which parts are switched on |

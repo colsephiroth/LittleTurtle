@@ -4,17 +4,18 @@ A better out-of-the-box experience for World of Warcraft: Forever: the setup the
 should have shipped with.
 
 The first time you log in on a character, LittleTurtle sets up a sensible interface layout,
-keybindings, game settings and OneForAll profile. Everything is on by default and always
-reversible: what was there before is saved first, and each step has a switch that puts it back.
-A help window then explains what was set up. LittleTurtle also pulls in a small set of recommended
-addons as dependencies, and builds on them rather than repeating what they do.
+keybindings, game settings and OneForAll profile, and makes each kind of mark on the map come from
+one addon. Everything is on by default and always reversible: what was there before is saved first,
+and each step has a switch that puts it back. A help window then explains what was set up.
+LittleTurtle also pulls in a small set of recommended addons as dependencies, and builds on them
+rather than repeating what they do.
 
 ## Requirements
 
 - WoW: Forever (interface 16001)
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
-- Auctionator, Questie, QuestieDB, Baganator and Shortest Path Forever (installed alongside, left on their own settings; LittleTurtle still loads without them)
+- Auctionator, Questie, QuestieDB, Baganator and Shortest Path Forever (installed alongside; LittleTurtle still loads without them). They stay on their own settings, except for the few that the Map marks step sets in Shortest Path Forever and Questie
 
 ## Install
 
@@ -23,13 +24,14 @@ Auctionator, Questie, QuestieDB, Baganator and Shortest Path Forever automatical
 (LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
 When you update a copy by hand, restart the game completely. This version added and renamed files
-(`Core\Setup.lua`, `Core\IntroWindow.lua` in place of `Core\SetupWindow.lua`), and the game only
-picks up new files when it starts; `/reload` is not enough.
+(`Core\Setup.lua`, `Core\IntroWindow.lua` in place of `Core\SetupWindow.lua`, `Modules\MapMarks.lua`,
+`Modules\MapMarksData.lua`), and the game only picks up new files when it starts; `/reload` is not
+enough.
 
 ## What happens on first login
 
 A few seconds after a character's first login, once the world has loaded and you are out of combat
-(otherwise when combat ends), LittleTurtle applies these four steps in order:
+(otherwise when combat ends), LittleTurtle applies these five steps in order:
 
 | Step | What it does | What is saved first |
 | --- | --- | --- |
@@ -37,6 +39,7 @@ A few seconds after a character's first login, once the world has loaded and you
 | Keybindings | The key scheme described under Keybindings below | The command of every key it binds or unbinds, and the self-cast modifier |
 | Game settings | Shows action bars 2 and 3 and sets the bundled game options | The old value of every option it changes, and whether the bars were shown |
 | OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
+| Map marks | Switches Shortest Path Forever's town marks on, and the same marks off in the game's minimap tracking, Questie and OneForAll (see Map marks below) | The old value of every setting it changes |
 
 Then the help window opens, once per character, and says what was applied. If a step could not be
 applied it says why; that step is not tried again by itself.
@@ -46,16 +49,17 @@ option you change by hand afterwards stays as you set it. The one exception is d
 Keybindings below.
 
 What the game keeps for the whole account (the account's key bindings, account-wide options, the
-installed layout and the stored OneForAll profile) is set up and backed up once, not again for each
-character. What it keeps per character is done on each character's first login.
+installed layout, the stored OneForAll profile, and the settings of Shortest Path Forever and
+Questie) is set up and backed up once, not again for each character. What it keeps per character
+(the minimap tracking among them) is done on each character's first login.
 
 ## Undoing it
 
 Every step is a switch under Setup in the options (Options > AddOns > LittleTurtle, or `/lt`).
 Switching one off puts back what was there before: the layout that was active, the old command of
-each key, the old value of each option, the OneForAll profile. Switching it on again saves what is
-there at that moment and applies the step again. `/lt restore <step>` and `/lt restore all` do the
-same as switching off.
+each key, the old value of each option, the OneForAll profile, who drew which mark. Switching it on
+again saves what is there at that moment and applies the step again. `/lt restore <step>` and
+`/lt restore all` do the same as switching off.
 
 The switches are for the whole account. A character you are not logged in on puts its own things
 back the next time it logs in. The LittleTurtle layout and OneForAll profile stay installed, so you
@@ -68,11 +72,12 @@ changed back. Nothing is changed in combat: it waits until combat ends and says 
 | --- | --- |
 | `/lt` | Open the options panel |
 | `/lt help` | Open the help window: what has been set up on this character, and how to undo it |
-| `/lt restore <layout\|keybinds\|settings\|oneforall\|all>` | Switch a step off and put back what was there before |
+| `/lt restore <layout\|keybinds\|settings\|oneforall\|mapmarks\|all>` | Switch a step off and put back what was there before |
 | `/lt layout` | Switch the step on and apply it again now: the layout is put back to the bundled version and activated |
 | `/lt keybinds` | The same for the keybindings. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
 | `/lt settings` | The same for the game settings and the extra action bars |
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
+| `/lt mapmarks` | The same for the map marks: Shortest Path Forever's town marks on, the same marks off elsewhere |
 | `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
@@ -86,7 +91,7 @@ the help window. Below it the panel is split into sections, each under a header:
 
 | Section | What is in it |
 | --- | --- |
-| Setup | A switch each for Interface layout, Keybindings, Game settings and OneForAll settings. On means applied; switching one off puts back what was there before. |
+| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. On means applied; switching one off puts back what was there before. |
 | Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
 | Party quest sharing | Enable (the whole feature), Share quests while in a party, Minimap button |
 | Advanced | Debug messages |
@@ -145,6 +150,38 @@ last hostile is left without a key.
 The step also binds `G` to interact with your target and `A` and `D` to strafe instead of turn,
 unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys, and turns
 self-cast on a modifier key off. Sheathe weapon ends up without a key.
+
+## Map marks
+
+Several of the addons installed with LittleTurtle draw the same marks on the world map and the
+minimap. The Map marks step gives each kind of mark one source:
+
+| Mark | Drawn by |
+| --- | --- |
+| Town marks: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
+| Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
+| Quest givers, turn-ins and objectives | Questie |
+| Dungeon entrances, zone transitions, library books | OneForAll |
+
+Shortest Path Forever draws the town marks because one of its settings covers both the map and the
+minimap. For that, the step sets:
+
+| Where | What |
+| --- | --- |
+| Shortest Path Forever | "Town service icons" to All towns, with repair on and stable masters, transmogrifiers, battlemasters and the vendor kinds off |
+| The game's minimap tracking (per character) | Flight masters on; innkeepers, repair, bankers, mailboxes, auctioneers, class trainers and profession trainers off. Stable masters, battlemasters, low-level quests and tracking spells are not touched |
+| Questie | Its flight master, innkeeper and mailbox pins off. Nothing else of Questie's is touched |
+| OneForAll | Its flight master landmarks and its boat, zeppelin and tram landmarks off |
+
+Nothing at all is changed unless Shortest Path Forever and QuestieDB (which Shortest Path reads its
+town marks from) are both loaded: the help window then says "Needs Shortest Path Forever", and the
+step is applied at the first login that has both. Without Questie the rest is still applied.
+
+What nobody draws under this split, because only Questie can and its pins for them are off unless
+you switch them on in Questie's own menu: riding trainers, hunter pet and warlock demon trainers,
+spirit healers and profession stations (anvil, forge, alchemy lab).
+
+Which kinds are on is a list in `Modules\MapMarksData.lua`.
 
 ## Leveling with friends
 
