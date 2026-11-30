@@ -17,6 +17,7 @@ Tests for any new feature or dependency:
 
 - **Blizzard-native look.** No reskins (no ElvUI, EllesmereUI, Bartender, Plater-style replacements). Use the game's standard frame templates, fonts and buttons.
 - **Nothing silent.** Layout, keybindings, settings and addon configuration apply only when the player clicks Apply selected in the setup window or runs a command. Never at login. The setup window's checkboxes only record choices; paging through it changes nothing.
+  - One exception, approved by the owner on 2026-11-30: once the player has applied the keybinding step, the Keybinds module re-points the "extra bar" keys at the bar the character's class uses (pet, stance or totem) at each login, with override bindings that are never saved. A key can hold only one binding, and this is what lets one set of keys work on every character. Switching the module off clears them.
 - **No duplication.** Do not reimplement what a dependency already does. The first example module (auto-sell and repair) was removed for this reason.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag unprompted.
 - Minimap button does not toggle anything; toggles live in the options panel.
@@ -33,6 +34,11 @@ Least certain parts, most likely to need fixes:
 - `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default).
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
 - `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
+- `Modules/Keybinds.lua` (reworked 2026-11-30, harness only):
+  - The binding command names on Forever: `INTERACTTARGET`, `STRAFELEFT`, `STRAFERIGHT`, `REPLY`, `TOGGLECHARACTER0`, `SITORSTAND`, `NAMEPLATES`, `TOGGLEUI`, `TARGETLASTHOSTILE`, `ACTIONPAGEn`, `PREVIOUSACTIONPAGE`, `NEXTACTIONPAGE`, `SHAPESHIFTBUTTONn`, `BONUSACTIONBUTTONn` (pet bar), `MULTICASTACTIONBUTTONn` (totem bar, probably absent). `SetBinding` may accept a name the client doesn't know, so check each key in the game's Key Bindings panel.
+  - The override bindings: `SetOverrideBinding(owner, false, key, command)` with an ordinary binding command, set at `PLAYER_LOGIN` (deferred to `PLAYER_REGEN_ENABLED` in combat), and whether they win over the keys' defaults.
+  - Totem detection walks `GetNumBindings()`/`GetBinding(i)` looking for `MULTICASTACTIONBUTTON1`.
+  - The setup page's controls: `UIRadioButtonTemplate` (with a textured fallback), the 4x4 grid's spacing, and whether the page's text clears the grid at the window's new height (450).
 
 ## Platform facts (WoW: Forever)
 
@@ -56,10 +62,10 @@ Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[ke
 Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options
 Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle)
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
-Core/SetupWindow.lua      setup wizard: a checkbox page per step, one "Apply selected" at the end; ns:RegisterSetupStep{key, order, title, text, label, apply}
+Core/SetupWindow.lua      setup wizard: a checkbox page per step, one "Apply selected" at the end; ns:RegisterSetupStep{key, order, title, text, label, apply} plus optional own controls {controlsHeight, build, refresh, open}
 Core/Boot.lua             ADDON_LOADED: db, modules, settings. PLAYER_LOGIN: enable modules, first-run window
 Modules/Layout*.lua       /lt layout, bundled Edit Mode layout string (LayoutData.lua)
-Modules/Keybind*.lua      /lt keybinds, bundled bindings (KeybindData.lua)
+Modules/Keybind*.lua      /lt keybinds, the modifier grid on the setup page, class-following extra bar keys; the scheme is in KeybindData.lua
 Modules/GameSettings*.lua /lt settings, bundled CVars and action bars
 Modules/OneForAll*.lua    /lt oneforall, bundled OneForAll profile (OneForAllData.lua)
 Modules/PartyQuests.lua   quest share prompt, minimap button, /lt share
@@ -79,13 +85,18 @@ No libraries (no Ace3). A feature is one file in `Modules\` plus a line in the `
 
 - `.toc`: `## Dependencies: OneForAll, SpokenAll`. Open question: drop `SpokenAll` from the `.toc` (LittleTurtle uses no Spoken code); the owner has not decided.
 - `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`. This, not the `.toc`, is what makes the CurseForge app install them.
-- **OneForAll** (GPL-3.0, by Smoergi). Do not copy its code into this MIT project. It has no public API; its namespace is private. `Modules/OneForAllSetup.lua` mirrors what its own profile switch does (`UI/Profiles.lua`, functions `apply` and `P.Switch`): store `OneForAllDB.profiles[name]`, set `OneForAllCharDB.profile`, and set the live tables (`qol`, the SCALARS list, `dungeonBrowse`, `window.alpha`, char `tabs`/`tabOrder`) so its logout save writes the same thing. Checked against 6.4.0 and 6.5.0. Recheck that file when OneForAll's major version changes.
+- **OneForAll** (GPL-3.0, by Smoergi). Do not copy its code into this MIT project. It has no documented API, but its namespace is reachable: 6.5.0 exposes the whole addon as the global table `OneForAll` (`_G[ADDON] = FLT` in its `Data.lua`), for example `OneForAll:ToggleUI()`, `OneForAll:OpenPanel(key)` and the global function `OneForAll_Binding("window")`. None of it is versioned, so anything that leans on it needs rechecking when OneForAll updates. `Modules/OneForAllSetup.lua` mirrors what its own profile switch does (`UI/Profiles.lua`, functions `apply` and `P.Switch`): store `OneForAllDB.profiles[name]`, set `OneForAllCharDB.profile`, and set the live tables (`qol`, the SCALARS list, `dungeonBrowse`, `window.alpha`, char `tabs`/`tabOrder`) so its logout save writes the same thing. Checked against 6.4.0 and 6.5.0. Recheck that file when OneForAll's major version changes.
 - **Spoken** is not configured by the setup window. Its settings are per character (AceDB style) and it is unknown which differ from defaults. The owner was asked and has not answered.
 
 ## Where the bundled data came from
 
 - Layout: the owner's "cole layout" from `WTF\Account\<acct>\edit-mode-cache-account.txt`, converted to an export string (`5 <type> 59 <systems>`).
-- Keybindings: `WTF\Account\<acct>\bindings-cache.wtf` (only differences from defaults), plus self-cast modifier NONE.
+- Keybindings: originally the owner's `WTF\Account\<acct>\bindings-cache.wtf` (only differences from defaults: Q E R F Z X C V on the main bar, Ctrl and Shift layers for the two bottom bars, 5 to = unbound), plus self-cast modifier NONE. Reworked on 2026-11-30 into a scheme, with the owner's decisions:
+  - One key order for every bar, `1 2 3 4 Q E R F Z X C V`, and a modifier per section that the player picks on the setup page (defaults: bar 1 none, bar 2 Ctrl, bar 3 Shift, extra bars Alt). The choice is saved in `LittleTurtleDB.modules.Keybinds.modifiers`; `applied = true` there is what switches the login overrides on.
+  - The extra bars (pet, stance, totem) take only the first eight keys (`extraButtons` in the data file; the owner may raise it to 10). The rest of that layer carries the displaced defaults as real saved bindings on the extra section's modifier, so they move with it: Z hide UI, X sit, C character window, V nameplates, G target last hostile, T reply. With no modifier on that section, bare `G` stays Interact. Sheathe weapon is left unbound.
+  - `G` interact, `A`/`D` strafe, `5` to `=` unbound.
+  - Action bar paging, the default pet bar keys and any old keys of the six displaced commands are unbound by command before the new ones are written.
+  - Ideas the owner tried and dropped the same day: the displaced defaults on `5`/`6`/`7`, and on Alt with letters outside the bar keys (`Alt-T/G/B/H/N/U/L`).
 - Game settings: chosen from `config-cache.wtf` (account and character). Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and anything OneForAll manages (camera zoom, soft-target interact, loot outline).
 - OneForAll profile: the owner's `OFAP1:` export string, converted to a Lua table. One deliberate change: `qol.bagSlots = false`, because the owner prefers the game's own free-slot count (`displayFreeBagSlots = 1`) and the two overlap.
 - The layout and the OneForAll profile carry pixel positions from the owner's screen; they may sit differently on other resolutions.
@@ -97,7 +108,7 @@ pip install lupa
 python3 tests/harness.py .
 ```
 
-It loads the addon under Lua 5.1 against mocked game functions and clicks through the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `SETUP OK` first and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
+It loads the addon under Lua 5.1 against mocked game functions and clicks through the keybinding page (modifier grid, what Apply binds, the class-following overrides), the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `KEYS OK`, then `SETUP OK`, and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
 
 ## Owner's machine (Windows)
 
