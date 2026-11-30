@@ -1,0 +1,123 @@
+# LittleTurtle
+
+World of Warcraft: Forever addon. CurseForge listing name: "LittleTurtle Forever" (project ID 1841425). Folder and in-game name stay `LittleTurtle`. Owner: colsephiroth. Licence: MIT.
+
+This file is the handoff from the chat session that built the first version (2026-11-29). Read it before changing anything.
+
+## Purpose
+
+A better out-of-the-box experience for WoW: Forever, shared with friends through CurseForge: they install this one addon, the CurseForge app pulls in the dependencies, and a setup window configures everything.
+
+Tests for any new feature or dependency:
+
+1. Would a new player be better off with this on from the first login?
+2. Does it look and feel Blizzard-native?
+
+## Rules the owner has set
+
+- **Blizzard-native look.** No reskins (no ElvUI, EllesmereUI, Bartender, Plater-style replacements). Use the game's standard frame templates, fonts and buttons.
+- **Nothing silent.** Layout, keybindings, settings and addon configuration apply only when the player clicks Apply or runs a command. Never at login.
+- **No duplication.** Do not reimplement what a dependency already does. The first example module (auto-sell and repair) was removed for this reason.
+- **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag unprompted.
+- Minimap button does not toggle anything; toggles live in the options panel.
+
+## Status: NOT yet verified in the live client
+
+Everything passes the stubbed harness in `tests/`. As of this handoff almost nothing has been confirmed in game. The owner's AddOns copy had stale files until the very end of the session, so earlier in-game observations do not count. First job in the new session: have the owner `/reload` (or restart the client), run `/lt setup`, and fix what breaks.
+
+Least certain parts, most likely to need fixes:
+
+- `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`, `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to be preset count + position in the saved list.
+- `Modules/GameSettings.lua`: showing action bars 2 and 3 through `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)`, with a CVar fallback. Some CVar names may not exist on Forever; the command reports those.
+- `Core/SetupWindow.lua`: appearance (template `BasicFrameTemplateWithInset`, spacing, text fit) and the secure reload button.
+- `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default).
+- `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
+- `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
+- Release workflow: BigWigs packager support for Forever (interface 16001) is reported but unverified.
+
+## Platform facts (WoW: Forever)
+
+- Client 1.60.1, `## Interface: 16001`, Lua 5.1. Game type "forever" (internal name Camelot). Install folder `_forever_`.
+- Uses the modern Mainline (Midnight-era, 12.1.5) addon API, not the Classic API. Secret values apply: no logic on combat state, no combat log for addons, no addon comms in instances.
+- `WOW_PROJECT_ID` is reported as both 1 and 18 by different sources. Check in game: `/dump WOW_PROJECT_ID`, `/dump select(4, GetBuildInfo())`.
+- **`ReloadUI()` is protected.** Addons cannot call it. Use a `SecureActionButtonTemplate` button with `type=macro`, `macrotext=/reload`, anchored to the parent frame (a secure button cannot be anchored to an ordinary region). See `Core/SetupWindow.lua`.
+- **`QuestLogPushQuest()` only works straight from a mouse click, and not in combat.** From an event or timer it raises ADDON_ACTION_BLOCKED. This is why quest sharing is one click per quest. Do not work around it by piggybacking on unrelated clicks; the owner was told this option exists and it was left out on purpose.
+- Bindings and action bar toggles are blocked in combat. Every apply step checks `InCombatLockdown()`.
+- New files in an addon load only after a full client restart. Edits to existing files need only `/reload`.
+- Addon textures must be TGA or BLP (PNG is not usable in game).
+
+## Layout of the repo
+
+```
+LittleTurtle.toc          manifest; load order matters (Core, then Modules, then Core\Boot.lua last)
+Core/Init.lua             namespace `ns`, Print/Debug, ApplyDefaults, global `LittleTurtle`
+Core/Events.lua           one frame, ns:RegisterEvent(owner, event, handler)
+Core/Database.lua         LittleTurtleDB (account-wide), defaults, migrations hook
+Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[key] is on
+Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options
+Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle)
+Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
+Core/SetupWindow.lua      setup wizard; ns:RegisterSetupStep{key, order, title, text, apply}
+Core/Boot.lua             ADDON_LOADED: db, modules, settings. PLAYER_LOGIN: enable modules, first-run window
+Modules/Layout*.lua       /lt layout, bundled Edit Mode layout string (LayoutData.lua)
+Modules/Keybind*.lua      /lt keybinds, bundled bindings (KeybindData.lua)
+Modules/GameSettings*.lua /lt settings, bundled CVars and action bars
+Modules/OneForAll*.lua    /lt oneforall, bundled OneForAll profile (OneForAllData.lua)
+Modules/PartyQuests.lua   quest share prompt, minimap button, /lt share
+Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
+docs/                     CurseForge description, logo sources
+tests/harness.py          stubbed load and behaviour test
+.pkgmeta, .github/        packaging and release workflow
+```
+
+No libraries (no Ace3). A feature is one file in `Modules\` plus a line in the `.toc`; the template is in the header of `Core/Modules.lua`. Modules register commands and setup steps in `OnEnable` and remove them in `OnDisable`.
+
+## Commands
+
+`/lt` options, `/lt setup` window (also opens once on first login; `LittleTurtleDB.setupShown`), `/lt layout`, `/lt keybinds`, `/lt settings`, `/lt oneforall`, `/lt share`, `/lt list`, `/lt enable|disable|toggle <module>`, `/lt debug`.
+
+## Dependencies
+
+- `.toc`: `## Dependencies: OneForAll, SpokenAll`. Open question: drop `SpokenAll` from the `.toc` (LittleTurtle uses no Spoken code); the owner has not decided.
+- `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`. This, not the `.toc`, is what makes the CurseForge app install them.
+- **OneForAll** (GPL-3.0, by Smoergi). Do not copy its code into this MIT project. It has no public API; its namespace is private. `Modules/OneForAllSetup.lua` mirrors what its own profile switch does (`UI/Profiles.lua`, functions `apply` and `P.Switch`): store `OneForAllDB.profiles[name]`, set `OneForAllCharDB.profile`, and set the live tables (`qol`, the SCALARS list, `dungeonBrowse`, `window.alpha`, char `tabs`/`tabOrder`) so its logout save writes the same thing. Checked against 6.4.0 and 6.5.0. Recheck that file when OneForAll's major version changes.
+- **Spoken** is not configured by the setup window. Its settings are per character (AceDB style) and it is unknown which differ from defaults. The owner was asked and has not answered.
+
+## Where the bundled data came from
+
+- Layout: the owner's "cole layout" from `WTF\Account\<acct>\edit-mode-cache-account.txt`, converted to an export string (`5 <type> 59 <systems>`).
+- Keybindings: `WTF\Account\<acct>\bindings-cache.wtf` (only differences from defaults), plus self-cast modifier NONE.
+- Game settings: chosen from `config-cache.wtf` (account and character). Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and anything OneForAll manages (camera zoom, soft-target interact, loot outline).
+- OneForAll profile: the owner's `OFAP1:` export string, converted to a Lua table. One deliberate change: `qol.bagSlots = false`, because the owner prefers the game's own free-slot count (`displayFreeBagSlots = 1`) and the two overlap.
+- The layout and the OneForAll profile carry pixel positions from the owner's screen; they may sit differently on other resolutions.
+
+## Testing
+
+```
+pip install lupa
+python3 tests/harness.py .
+```
+
+It loads the addon under Lua 5.1 against mocked game functions and clicks through the setup window, the OneForAll step and party quest sharing. Expect `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
+
+## Owner's machine (Windows)
+
+- Game: `C:\Program Files (x86)\World of Warcraft\_forever_\`
+- Installed copy: `...\_forever_\Interface\AddOns\LittleTurtle` (a plain folder, not a git checkout; matched GitHub `main` at the end of the chat session). Suggested: develop in a git clone and make this folder the clone, a junction to it, or a copy step, so the two cannot drift.
+- Saved variables: `...\_forever_\WTF\Account\<acct>\SavedVariables\LittleTurtle.lua`. It still has a harmless leftover `Vendor` entry from the removed module.
+- Other addons installed: OneForAll, Forever Fishing, the Spoken family. BugSack was uninstalled; errors show in the game's own popup (`scriptErrors` is on).
+
+## Release
+
+- GitHub: https://github.com/colsephiroth/LittleTurtle (public, `main`).
+- `.github/workflows/release.yml`: on a `v*` tag, BigWigsMods/packager builds the zip, replaces `@project-version@` in the `.toc`, and uploads to GitHub Releases and CurseForge. Repo secret `CF_API_KEY` is set. `## X-Curse-Project-ID: 1841425` is in the `.toc`.
+- Nothing has been released. Plan: in-game test, fix, then `v0.1.0-beta1` (a tag containing "beta" uploads as a beta).
+- CurseForge page text: `docs/curseforge-description.md`. Logo: `docs/logo-400.png`.
+
+## Open items
+
+1. In-game test of every setup step and the party quest sharing; fix what breaks.
+2. Decide whether `SpokenAll` stays in the `.toc`.
+3. Spoken configuration (needs the owner's list of changed settings).
+4. First beta release.
+5. Candidate dependencies, ranked by worth adding, none added yet (the owner uninstalled Questie, Baganator and Auctionator on 2026-11-29): quest helper (Questie), boss alerts (DBM/BigWigs), bags (Baganator), auction house (Auctionator), mail helper (could be a small module here), waypoint arrow (TomTom), map (Leatrix Maps), rare alerts. Reskins and nameplate addons are ruled out by the native-look rule.

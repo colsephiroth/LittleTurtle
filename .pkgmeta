@@ -10,3 +10,5 @@ ignore:
   - docs
   - .github
   - Media/Logo.png
+  - CLAUDE.md
+  - tests
