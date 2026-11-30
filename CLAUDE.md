@@ -33,7 +33,6 @@ Least certain parts, most likely to need fixes:
 - `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default).
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
 - `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
-- Release workflow: BigWigs packager support for Forever (interface 16001) is reported but unverified.
 
 ## Platform facts (WoW: Forever)
 
@@ -111,7 +110,7 @@ It loads the addon under Lua 5.1 against mocked game functions and clicks throug
 
 - GitHub: https://github.com/colsephiroth/LittleTurtle (public, `main`).
 - `.github/workflows/release.yml`: on a `v*` tag, BigWigsMods/packager builds the zip, replaces `@project-version@` in the `.toc`, and uploads to GitHub Releases and CurseForge. Repo secret `CF_API_KEY` is set. `## X-Curse-Project-ID: 1841425` is in the `.toc`.
-- Nothing has been released. Plan: in-game test, fix, then `v0.1.0-beta1` (a tag containing "beta" uploads as a beta).
+- Released: `v0.1.0-beta1` (2026-11-30), the first beta, published at the owner's request before any in-game test so the CurseForge install path can be tried. The packager (v2.7.0) detects Forever from `## Interface: 16001` on its own and uploaded it as a 1.60.1 beta; a tag containing "beta" uploads as a beta, "alpha" as an alpha, anything else as a full release. The CurseForge app only offers beta files when the addon's release type is set to Beta.
 - CurseForge page text: `docs/curseforge-description.md`. Logo: `docs/logo-400.png`.
 
 ## Open items
@@ -119,5 +118,5 @@ It loads the addon under Lua 5.1 against mocked game functions and clicks throug
 1. In-game test of every setup step and the party quest sharing; fix what breaks.
 2. Decide whether `SpokenAll` stays in the `.toc`.
 3. Spoken configuration (needs the owner's list of changed settings).
-4. First beta release.
+4. Later betas as in-game fixes land (`v0.1.0-beta2`, ...), then a full `v0.1.0`. Each tag still needs the owner's say-so.
 5. Candidate dependencies, ranked by worth adding, none added yet (the owner uninstalled Questie, Baganator and Auctionator on 2026-11-29): quest helper (Questie), boss alerts (DBM/BigWigs), bags (Baganator), auction house (Auctionator), mail helper (could be a small module here), waypoint arrow (TomTom), map (Leatrix Maps), rare alerts. Reskins and nameplate addons are ruled out by the native-look rule.
