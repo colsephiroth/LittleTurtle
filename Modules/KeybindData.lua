@@ -1,9 +1,9 @@
--- LittleTurtle: the keybinding scheme applied by /lt keybinds and the setup window.
+-- LittleTurtle: the keybinding scheme that the Keybindings feature applies (Keybinds.lua).
 --
 -- Every bar uses the same keys; what differs is the modifier held with them. The player picks the
--- modifier for each section on the setup window's keybinding page; the defaults below are the
--- owner's own setup. The rest of the file is the handful of other keys the step sets, and what it
--- clears first.
+-- modifier for each section on the options panel or with /lt keybinds; the defaults below are the
+-- owner's own setup. The rest of the file is the handful of other keys the feature sets, and what
+-- it clears first.
 local _, ns = ...
 
 -- The key for each button of an action bar, button 1 first.
@@ -20,11 +20,11 @@ local actionBarKeys = { "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "
 local extraBarKeys = { "1", "2", "3", "4", "Q", "E", "R", "F" }
 
 ns.keybindData = {
-    -- The choices, in the order the setup page shows them. Each one is used by exactly one section.
+    -- The choices, in the order the dropdowns list them. Each one is used by exactly one section.
     modifiers = { "NONE", "CTRL", "SHIFT", "ALT" },
     modifierNames = { NONE = "None", CTRL = "Ctrl", SHIFT = "Shift", ALT = "Alt" },
 
-    -- The sections, in the order the setup page shows them. `command` is the binding command
+    -- The sections, in the order the options panel shows them. `command` is the binding command
     -- with %d for the button number, and `keys` the key for each button (see the two lists above).
     -- The `extra` section has no command of its own: it follows the character's class (see
     -- extraBars below). Its keys are the bar's buttons; the rest of its layer carries the
@@ -51,7 +51,7 @@ ns.keybindData = {
     },
     defaultExtraBar = "stance", -- every class not listed above
 
-    -- Other keys set by the step: { key, command }. A command of false means "unbind this key".
+    -- Other keys the feature sets: { key, command }. A command of false means "unbind this key".
     fixed = {
         { "G", "INTERACTTARGET" }, -- F, the default interact key, is an action button here
         { "A", "STRAFELEFT" },     -- Q and E no longer strafe, so A and D do instead of turning

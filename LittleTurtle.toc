@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: LittleTurtle
-## Notes: A better out-of-the-box experience for WoW: Forever. A short setup window applies a sensible interface layout, keybindings and game settings.
+## Notes: A better out-of-the-box experience for WoW: Forever. Sets up a sensible interface layout, keybindings and game settings on first login, and can put back what was there before.
 ## Author: colsephiroth
 ## Version: @project-version@
 ## X-License: MIT
@@ -18,7 +18,8 @@ Core\OneForAll.lua
 Core\Modules.lua
 Core\Settings.lua
 Core\Slash.lua
-Core\SetupWindow.lua
+Core\Setup.lua
+Core\IntroWindow.lua
 
 # Feature modules go here, one file each under Modules\ (order does not matter)
 Modules\LayoutData.lua

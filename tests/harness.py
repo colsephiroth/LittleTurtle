@@ -1,12 +1,79 @@
+"""Loads the addon under Lua 5.1 against a mocked game and checks its behaviour.
+
+    pip install lupa
+    python3 tests/harness.py .
+
+The mock keeps a "world": what the game holds on to between sessions (saved bindings, settings
+per account and per character, Edit Mode layouts, OneForAll's data, LittleTurtle's saved
+variables). login(name) starts a new session on a character: everything unsaved is dropped, the
+saved variables go through a plain-data copy as they would through their file, and the addon is
+loaded again from the .toc. That is what lets "the next login" and "a second character" be tested.
+
+It prints OPTIONS OK, KEYS OK, AUTO OK, RESTORE OK, INTRO OK and PARTY OK (last). It is a mock: it
+proves logic and syntax, not that the real client behaves the same.
+"""
 import sys, lupa.lua51 as l
 root=sys.argv[1]; lua=l.LuaRuntime()
+files=[ln.strip().replace(chr(92),'/') for ln in open(f"{root}/LittleTurtle.toc") if ln.strip() and not ln.strip().startswith("#")]
+
+# ---------------------------------------------------------------------------------------------
+# The mocked game
 lua.execute(r'''
-registered = {}; timers = {}
+say = print                      -- the harness's own output
+chat = {}                        -- what the addon printed to the chat window
+print = function(...)
+  local parts = {}
+  for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+  chat[#chat+1] = table.concat(parts, " ")
+end
+-- true when a chat line holds this text
+function said(text) for _, line in ipairs(chat) do if line:find(text, 1, true) then return true end end return false end
+
+function copy(v) if type(v) ~= "table" then return v end local o = {} for k, x in pairs(v) do o[k] = copy(x) end return o end
+function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+-- the first difference between two values, or nil
+function diff(a, b, path)
+  path = path or "value"
+  if type(a) ~= "table" or type(b) ~= "table" then
+    if a ~= b then return path..": "..tostring(a).." but expected "..tostring(b) end
+    return nil
+  end
+  for k, v in pairs(a) do local d = diff(v, b[k], path.."."..tostring(k)) if d then return d end end
+  for k, v in pairs(b) do if a[k] == nil then return path.."."..tostring(k)..": nil but expected "..tostring(v) end end
+end
+function equal(a, b) return diff(a, b) == nil end
+function identical(a, b, what) local d = diff(a, b) assert(not d, (what or "not the same")..": "..tostring(d)) end
+-- what saved variables go through: only plain data survives a file
+function plain(v, path)
+  path = path or "saved"
+  local t = type(v)
+  if t == "table" then
+    local o = {}
+    for k, x in pairs(v) do
+      assert(type(k) == "string" or type(k) == "number", path.." has a key of type "..type(k))
+      o[k] = plain(x, path.."."..tostring(k))
+    end
+    return o
+  end
+  assert(t == "nil" or t == "boolean" or t == "number" or t == "string", path.." holds a "..t)
+  return v
+end
+
+-- frames ---------------------------------------------------------------------------------------
+registered = {}; timers = {}; frames = {}
+unknownEvents = {}               -- events this client does not have: registering one is an error
+failTemplates = {}               -- templates this client does not have: CreateFrame with one is an error
+-- roughly what a wrapped font string measures: 15 pixels a line, 72 characters to a line
+local function textHeight(text)
+  local lines = 0
+  for line in ((text or "").."\n"):gmatch("(.-)\n") do lines = lines + math.max(1, math.ceil(#line / 72)) end
+  return lines * 15
+end
 local function mock(name)
   local o = { _name=name, _scripts={}, _shown=true }
   return setmetatable(o, { __index = function(t,k)
     if k=="SetScript" then return function(s,ev,fn) s._scripts[ev]=fn end end
-    if k=="RegisterEvent" then return function(s,e) registered[e]=s end end
+    if k=="RegisterEvent" then return function(s,e) if unknownEvents[e] then error("Attempt to register unknown event "..e) end registered[e]=s end end
     if k=="UnregisterEvent" then return function(s,e) registered[e]=nil end end
     if k=="SetText" then return function(s,v) s._text=v end end
     if k=="Show" then return function(s) s._shown=true end end
@@ -18,67 +85,199 @@ local function mock(name)
     if k=="Click" then return function(s) s._scripts.OnClick(s) end end
     if k=="SetChecked" then return function(s,v) s._checked=not not v end end
     if k=="GetChecked" then return function(s) return s._checked end end
-    if k=="TitleText" or k=="TitleContainer" or k=="StartMoving" or k=="StopMovingOrSizing" or k=="Text" or k=="text" then return nil end
+    if k=="SetSize" then return function(s,w,h) s._width=w s._height=h end end
+    if k=="SetWidth" then return function(s,v) s._width=v end end
+    if k=="SetHeight" then return function(s,v) s._height=v end end
+    if k=="GetHeight" then return function(s) return s._height end end
+    if k=="GetStringHeight" then return function(s) return textHeight(s._text) end end
+    if k=="TitleText" or k=="TitleContainer" or k=="StartMoving" or k=="StopMovingOrSizing" or k=="Text" then return nil end
+    -- the game's methods are capitalised; anything else is a field the addon has not set
+    if type(k) ~= "string" or not k:match("^%u") then return nil end
     return function() end
   end })
 end
-frames = {}
-function CreateFrame(kind, name, parent, template) local f = mock(name or kind) f._template=template f._parent=parent if name then frames[name]=f end return f end
+function CreateFrame(kind, name, parent, template)
+  if template and failTemplates[template] then error("Couldn't find inherited node: "..template) end
+  local f = mock(name or kind) f._template=template f._parent=parent
+  if template == "BasicFrameTemplateWithInset" then f.CloseButton = mock("CloseButton") end
+  if name then frames[name]=f end
+  return f
+end
 function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, ...) end end
-UIParent = mock("UIParent"); UISpecialFrames = {}
-C_Timer = { After = function(_, fn) timers[#timers+1]=fn end }
+UIParent = mock("UIParent"); UIParent._height = 768
+C_Timer = { After = function(delay, fn) timers[#timers+1] = { delay = delay, fn = fn } end }
+-- runs the timers that are waiting now; the ones they start wait for the next call
+function runTimers() local due = timers timers = {} for _, t in ipairs(due) do t.fn() end end
 securecallfunction = function(fn, ...) return fn(...) end
+errors = {}                      -- what reached the game's error handler
+geterrorhandler = function() return function(e) errors[#errors+1] = tostring(e) end end
 SlashCmdList = {}
-C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
-Settings = { VarType = { Boolean = "boolean" } }
--- The options panel: what its layout holds, in the order it was added. A header is
--- { kind="header", name }, a checkbox { kind="checkbox", name, variable, tooltip, setting }.
-panel = {}
+C_AddOns = { GetAddOnMetadata = function(addon) return addon == "OneForAll" and "6.5.0" or "0.1.0" end }
+ReloadUI = function() error("ReloadUI is protected") end
+
+-- the options panel ------------------------------------------------------------------------------
+-- What its layout holds, in the order it was added: a header { kind="header", name }, a checkbox or
+-- dropdown { kind, name, variable, tooltip, setting }, a button { kind="button", name, text, click }.
+panel = {}; opened = 0
+Settings = { VarType = { Boolean = "boolean", String = "string" } }
 local layout = { AddInitializer = function(_, initializer) panel[#panel+1] = initializer end }
 function Settings.RegisterVerticalLayoutCategory(n) return { GetID=function() return 7 end }, layout end
 function Settings.RegisterAddOnSetting(category, variable, key, tbl, kind, name, default)
   return { variable=variable, key=key, tbl=tbl, name=name, default=default, SetValueChangedCallback=function(s, fn) s.changed=fn end }
 end
--- as in the game, a checkbox is added to its category's layout when it is created
+-- as in the game, a control is added to its category's layout when it is created
 function Settings.CreateCheckbox(category, setting, tooltip)
   layout:AddInitializer({ kind="checkbox", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting })
 end
+-- a setting whose value lives with the addon. `shown` is what its control displays: like the
+-- game's, it only follows the value when the setting is set or told to notify.
+function Settings.RegisterProxySetting(category, variable, kind, name, default, get, set)
+  assert(type(variable) == "string" and kind == "string" and type(name) == "string" and type(default) == "string"
+    and type(get) == "function" and type(set) == "function", "RegisterProxySetting(category, variable, type, name, default, get, set)")
+  local s = { variable=variable, kind=kind, name=name, default=default }
+  function s:GetValue() return get() end
+  function s:SetValue(v) set(v) self.shown = get() end
+  function s:NotifyUpdate() self.shown = get() end
+  return s
+end
+function Settings.CreateControlTextContainer()
+  local data = {}
+  return { Add = function(_, value, label) data[#data+1] = { value=value, label=label } end, GetData = function() return data end }
+end
+function Settings.CreateDropdown(category, setting, options, tooltip)
+  assert(type(options) == "function", "a dropdown takes a function that returns its choices")
+  setting.shown = setting:GetValue()
+  layout:AddInitializer({ kind="dropdown", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting, options=options })
+end
 function Settings.RegisterAddOnCategory() end
+function Settings.OpenToCategory(id) assert(id == 7) opened = opened + 1 end
 function CreateSettingsListSectionHeaderInitializer(name) return { kind="header", name=name } end
-Enum = { EditModeLayoutType = { Account = 1 } }
-saved = { activeLayout = 1, layouts = {} }
-C_EditMode = { ConvertStringToLayoutInfo=function() return {} end, GetLayouts=function() return saved end, SaveLayouts=function(d) saved=d end, SetActiveLayout=function(i) activeSet=i end }
-bound = {}       -- bound[key] = command, or "U" once a key has been unbound
-overrides = {}   -- overrides[key] = command (override bindings, never saved)
-SetBinding = function(k,c) bound[k]=c or "U" return true end
-GetBindingKey = function(command) local keys = {} for k, c in pairs(bound) do if c == command then keys[#keys+1] = k end end table.sort(keys) return unpack(keys) end
-SetOverrideBinding = function(owner, priority, k, c) overrides[k] = c end
-ClearOverrideBindings = function(owner) overrides = {} end
-saves = 0
-SaveBindings = function() saves = saves + 1 end
-modclicks = {}
-SetModifiedClick = function(action, modifier) modclicks[action] = modifier end
-playerClass = "WARRIOR"
-UnitClass = function() return playerClass, playerClass end
-bindingCommands = { "ACTIONBUTTON1", "BONUSACTIONBUTTON1", "SHAPESHIFTBUTTON1" } -- no totem bar on this client
+function CreateSettingsButtonInitializer(name, text, click, tooltip) return { kind="button", name=name, text=text, click=click, tooltip=tooltip } end
+function box(variable) for _, e in ipairs(panel) do if e.variable == variable then return e end end end
+-- ticks or unticks a checkbox the way the panel does: the value is written, then the callback runs
+function tick(variable, value) local s = box(variable).setting s.tbl[s.key] = value s.changed(s, value) end
+-- the game's own "show action bar n" settings, on a client that has them (proxyBars)
+proxyBars = false; proxyCalls = 0
+local function barBit(name) local n = tonumber(tostring(name):match("^PROXY_SHOW_ACTIONBAR_(%d)$")) return n and 2 ^ (n - 2) end
+function Settings.GetSetting(name) if proxyBars and barBit(name) then return { name = name } end end
+function Settings.GetValue(name) local bit = barBit(name) return tonumber(me.cvars.enableMultiActionBars) % (bit * 2) >= bit end
+function Settings.SetValue(name, value)
+  local bit, current = barBit(name), tonumber(me.cvars.enableMultiActionBars)
+  proxyCalls = proxyCalls + 1
+  if (current % (bit * 2) >= bit) ~= value then me.cvars.enableMultiActionBars = tostring(current + (value and bit or -bit)) end
+end
+
+-- the world: what the game keeps between sessions ---------------------------------------------
+-- the game's default bindings that matter here
+defaultBindings = { Q="STRAFELEFT", E="STRAFERIGHT", R="REPLY", F="INTERACTTARGET", Z="TOGGLESHEATH", X="SITORSTAND",
+  C="TOGGLECHARACTER0", V="NAMEPLATES", A="TURNLEFT", D="TURNRIGHT", G="TARGETLASTHOSTILE", T="ATTACKTARGET",
+  ["SHIFT-UP"]="PREVIOUSACTIONPAGE", ["SHIFT-DOWN"]="NEXTACTIONPAGE",
+  ["SHIFT-MOUSEWHEELUP"]="PREVIOUSACTIONPAGE", ["SHIFT-MOUSEWHEELDOWN"]="NEXTACTIONPAGE",
+  ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK" }
+for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0","-","=" }) do defaultBindings[k] = "ACTIONBUTTON"..i end
+for i = 1, 6 do defaultBindings["SHIFT-"..i] = "ACTIONPAGE"..i end
+for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0" }) do defaultBindings["CTRL-"..k] = "BONUSACTIONBUTTON"..i end
+-- settings the game keeps for the whole account, and the ones it keeps per character. One already
+-- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
+accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
+  statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0", raidFramesDisplayClassColor="0",
+  enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" }
+charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0" }   -- bar 2 shown, bar 3 hidden
+-- OneForAll's saved data: a stored profile and the live settings that match it
+local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
+  browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
+function newWorld()
+  world = {
+    bindings = copy(defaultBindings), clicks = { SELFCAST = "ALT" },   -- the account's saved bindings
+    cvars = copy(accountDefaults),
+    layouts = {},                                                       -- Edit Mode's saved layouts
+    ofa = { profiles = { Default = ofaDefault() }, qol = ofaDefault().qol, nearbyAlertsEnabled = false, window = { alpha = 1 }, dungeonBrowse = { onlyFit = true } },
+    chars = {},
+  }
+  LittleTurtleDB = nil
+  bindingCommands = { "ACTIONBUTTON1", "BONUSACTIONBUTTON1", "SHAPESHIFTBUTTON1" }   -- no totem bar on this client
+  unknownEvents, failTemplates, proxyBars, editModeError, bindingError = {}, {}, false, nil, nil
+end
+
+-- A new session on a character. Options for a character's first login: class, set (2 = its own
+-- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars. For the session: combat,
+-- layouts=false (Edit Mode has not announced its layouts), world=false (still on the loading
+-- screen), wait=false (the timers have not run yet), noOneForAll.
+function login(name, o)
+  o = o or {}
+  local c = world.chars[name]
+  if not c then
+    c = { class = o.class or "WARRIOR", set = o.set or 1, cvars = copy(charDefaults), activeLayout = o.layout or 1,
+      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } } }
+    if c.set == 2 then c.bindings, c.clicks = copy(o.bindings or world.bindings), copy(o.clicks or world.clicks) end
+    for k, v in pairs(o.cvars or {}) do c.cvars[k] = v end
+    world.chars[name] = c
+  end
+  me, playerName = c, name
+  -- saved variables come back from their files; everything that was not saved is gone
+  LittleTurtleDB = plain(LittleTurtleDB)
+  world.ofa, c.ofa = plain(world.ofa), plain(c.ofa)
+  OneForAllDB, OneForAllCharDB = world.ofa, c.ofa
+  if o.noOneForAll then OneForAllDB, OneForAllCharDB = nil, nil end
+  -- what OneForAll does, not LittleTurtle (its UI/Profiles.lua, 6.5.0): when it starts, the
+  -- character's profile is copied into the live settings
+  local profile = world.ofa.profiles[c.ofa.profile]
+  if profile then world.ofa.qol = copy(profile.qol) end
+  bound = copy(c.set == 2 and c.bindings or world.bindings)
+  clicks = copy(c.set == 2 and c.clicks or world.clicks)
+  overrides, registered, timers, frames, chat, errors, panel = {}, {}, {}, {}, {}, {}, {}
+  saves, layoutSaves, editModeReads, opened, proxyCalls = 0, 0, 0, 0, 0
+  combat = o.combat or false
+  UISpecialFrames = {}
+  Minimap = CreateFrame("Frame", "Minimap")
+  ns = {}
+  for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
+  fire("ADDON_LOADED", "LittleTurtle"); fire("PLAYER_LOGIN")
+  if o.layouts ~= false then fire("EDIT_MODE_LAYOUTS_UPDATED") end
+  if o.world ~= false then fire("PLAYER_ENTERING_WORLD") end
+  if o.wait ~= false then runTimers() end
+end
+
+-- the game's functions, over the world ------------------------------------------------------------
+UnitName = function() return playerName end
+GetNormalizedRealmName = function() return "Realm" end
+UnitClass = function() return me.class, me.class end
+InCombatLockdown = function() return combat end
 GetNumBindings = function() return #bindingCommands end
 GetBinding = function(i) return bindingCommands[i] end
-cv = {}
-C_CVar = { SetCVar=function(k,v) cv[k]=v return true end, GetCVar=function(k) return cv[k] end }
-ReloadUI = function() reloaded = true end
-ns = {}
-function loadfile_ns(path) local f = assert(loadfile(path)) f("LittleTurtle", ns) end
-''')
-for ln in open(f"{root}/LittleTurtle.toc"):
-    ln=ln.strip()
-    if ln and not ln.startswith("#"): lua.globals().loadfile_ns(f"{root}/{ln.replace(chr(92),'/')}")
-lua.execute(r'''
-inGroup, inRaid, combat = true, false, false
+-- bindings: `bound` is what is in force this session; only SaveBindings makes it last
+SetBinding = function(k, c) if bindingError then error(bindingError) end bound[k] = c return true end
+GetBindingAction = function(k) return bound[k] or "" end
+GetBindingKey = function(command) local keys = {} for k, c in pairs(bound) do if c == command then keys[#keys+1] = k end end table.sort(keys) return unpack(keys) end
+GetCurrentBindingSet = function() return me.set end
+SaveBindings = function(set)
+  saves = saves + 1
+  if set == 2 then me.bindings, me.clicks = copy(bound), copy(clicks) else world.bindings, world.clicks = copy(bound), copy(clicks) end
+end
+SetModifiedClick = function(action, modifier) clicks[action] = modifier end
+GetModifiedClick = function(action) return clicks[action] end
+SetOverrideBinding = function(owner, priority, k, c) overrides[k] = c end
+ClearOverrideBindings = function(owner) overrides = {} end
+-- settings: unknown ones read as nil and can't be set
+local function cvarStore(k) return charDefaults[k] ~= nil and me.cvars or world.cvars end
+C_CVar = {
+  GetCVar = function(k) return cvarStore(k)[k] end,
+  SetCVar = function(k, v) local s = cvarStore(k) if s[k] == nil then return false end s[k] = tostring(v) return true end,
+  GetCVarInfo = function(k) local s = cvarStore(k) if s[k] == nil then return nil end return s[k], "0", charDefaults[k] == nil, charDefaults[k] ~= nil, false, false, false end,
+}
+-- Edit Mode: two built-in presets, then the saved layouts; the active one is the character's
+Enum = { EditModeLayoutType = { Account = 1, Character = 2 } }
+C_EditMode = {
+  ConvertStringToLayoutInfo = function(s) assert(type(s) == "string" and #s > 100) return { bundled = true } end,
+  GetLayouts = function() editModeReads = editModeReads + 1 if editModeError then error(editModeError) end return { layouts = copy(world.layouts), activeLayout = me.activeLayout } end,
+  SaveLayouts = function(d) layoutSaves = layoutSaves + 1 world.layouts = copy(d.layouts) end,
+  SetActiveLayout = function(i) me.activeLayout = i end,
+}
+-- party quests
+inGroup, inRaid = true, false
 IsInGroup = function() return inGroup end; IsInRaid = function() return inRaid end
-InCombatLockdown = function() return combat end
 GetNumSubgroupMembers = function() return 2 end
-onQuest = {}
-pushed = {}; selected = 99
+onQuest = {}; pushed = {}; selected = 99
 C_QuestLog = {
   GetTitleForQuestID = function(id) return "Quest"..id end,
   IsPushableQuest = function(id) return id ~= 5 end,
@@ -89,11 +288,36 @@ C_QuestLog = {
   GetInfo = function(i) return ({ {isHeader=true}, {questID=1}, {questID=5}, {questID=7} })[i] end,
 }
 QuestLogPushQuest = function() pushed[#pushed+1] = selected end
-Minimap = CreateFrame("Frame","Minimap")
 clock = 100; GetTime = function() return clock end
-fire("ADDON_LOADED","LittleTurtle"); fire("PLAYER_LOGIN")
--- options panel: sections under the game's own headers, a module's checkbox and its options together
+
+-- shorthands for the tests ---------------------------------------------------------------------
+function lt(text) SlashCmdList.LITTLETURTLE(text) end
+-- this character's record of a setup feature, and where the feature stands
+function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c and c.features and c.features[key] end
+function status(key) return ns:FeatureStatus(ns.features[key]) end
+function intro() return frames.LittleTurtleIntroFrame end
+featureKeys = { "layout", "keybinds", "settings", "oneforall" }
+-- true while a fresh world on a new character (active layout `layoutIndex`) is exactly as the game left it
+function untouched(layoutIndex)
+  return equal(bound, defaultBindings) and equal(world.bindings, defaultBindings) and clicks.SELFCAST == "ALT" and world.clicks.SELFCAST == "ALT"
+    and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and #world.layouts == 0 and me.activeLayout == layoutIndex
+    and me.ofa.profile == "Default" and world.ofa.profiles.LittleTurtle == nil and world.ofa.qol.autoAccept == false
+    and count(overrides) == 0 and saves == 0 and layoutSaves == 0
+end
+-- every setup feature applied, as the game shows it
+function allApplied()
+  for _, key in ipairs(featureKeys) do assert(st(key) and st(key).status == "applied", key.." is "..tostring(st(key) and st(key).status)) assert(status(key) == "applied") end
+  return bound.Z == "ACTIONBUTTON1" and world.bindings.Z == "ACTIONBUTTON1" and world.cvars.statusTextDisplay == "BOTH" and me.cvars.enableMultiActionBars == "3"
+    and world.layouts[me.activeLayout - 2].layoutName == "LittleTurtle" and me.ofa.profile == "LittleTurtle"
+end
+''')
+lua.globals().tocFiles = lua.table_from([f"{root}/{f}" for f in files])
+
+# ---------------------------------------------------------------------------------------------
+# Options panel: the help button, sections under the game's own headers, the modifier dropdowns
+lua.execute(r'''
 do
+  newWorld(); login("Aly")
   local function list(...)   -- strings and lists of strings, as one list
     local out = {}
     for i = 1, select("#", ...) do
@@ -102,10 +326,14 @@ do
     end
     return out
   end
-  -- the panel's rows in order: "# Header", or "variable=label" for a checkbox
+  -- the panel's rows in order: "# Header", "variable=label" for a checkbox, "variable:label" for a
+  -- dropdown, "[text] name" for a button
   local function rows()
     local out = {}
-    for i, e in ipairs(panel) do out[i] = e.kind == "header" and ("# "..e.name) or (e.variable.."="..e.name) end
+    for i, e in ipairs(panel) do
+      out[i] = e.kind == "header" and ("# "..e.name) or e.kind == "button" and ("["..e.text.."] "..e.name)
+        or (e.variable..(e.kind == "dropdown" and ":" or "=")..e.name)
+    end
     return out
   end
   local function same(expected, what)
@@ -116,23 +344,28 @@ do
   end
   local function rebuild() panel = {} ns.settingsCategory = nil ns:InitSettings() end
 
-  local layout, keybinds = "LittleTurtle_Layout_enabled=Layout", "LittleTurtle_Keybinds_enabled=Keybinds"
-  local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll setup"
+  local help = "[Show] What LittleTurtle has set up"
+  local layout, keybinds = "LittleTurtle_Layout_enabled=Interface layout", "LittleTurtle_Keybinds_enabled=Keybindings"
+  local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll settings"
+  local setup = { "# Setup", layout, keybinds, game, oneforall }
+  local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2 (bottom left)",
+    "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
+  local mods = list("# Keybinding modifiers", dropdowns)
   local party = { "# Party quest sharing", "LittleTurtle_PartyQuests_enabled=Enable",
     "LittleTurtle_PartyQuests_active=Share quests while in a party", "LittleTurtle_PartyQuests_minimap=Minimap button" }
   local advanced = { "# Advanced", "LittleTurtle_debug=Debug messages" }
-  local sectioned = list("# Setup", layout, keybinds, game, oneforall, party, advanced)
+  local sectioned = list(help, setup, mods, party, advanced)
 
   -- as built at load
   same(sectioned, "the panel built at load")
   local headers = {}
   for _, e in ipairs(panel) do if e.kind == "header" then headers[#headers+1] = e.name end end
-  assert(table.concat(headers, " > ") == "Setup > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
+  assert(table.concat(headers, " > ") == "Setup > Keybinding modifiers > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
 
-  -- every module's checkbox, and each of its options, is on the panel once, under the module's section
+  -- every module's checkbox, and each of its options, is on the panel once, under the right header
   local under, header, boxes = {}, nil, {}
   for _, e in ipairs(panel) do
-    if e.kind == "header" then header = e.name else
+    if e.kind == "header" then header = e.name elseif e.kind ~= "button" then
       assert(not boxes[e.variable], e.variable.." is on the panel twice")
       boxes[e.variable] = e; under[e.variable] = header or "(no header)"
     end
@@ -142,43 +375,93 @@ do
     assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
     local variable = "LittleTurtle_"..module.name.."_enabled"
     assert(under[variable] == module.section, variable.." is under "..tostring(under[variable]))
-    assert(boxes[variable].setting.tbl == ns.db.enabled and boxes[variable].setting.key == module.name and boxes[variable].tooltip == module.desc)
+    assert(boxes[variable].kind == "checkbox" and boxes[variable].setting.tbl == ns.db.enabled and boxes[variable].setting.key == module.name and boxes[variable].tooltip == module.desc)
     for _, option in ipairs(module.options) do
       variable = "LittleTurtle_"..module.name.."_"..option.key
-      assert(under[variable] == module.section, variable.." is under "..tostring(under[variable]))
-      assert(boxes[variable].setting.tbl == module.db and boxes[variable].setting.key == option.key and boxes[variable].tooltip == option.tooltip)
+      assert(under[variable] == (module.optionsSection or module.section), variable.." is under "..tostring(under[variable]))
+      assert(boxes[variable].tooltip == option.tooltip)
+      if option.choices then
+        assert(boxes[variable].kind == "dropdown" and boxes[variable].setting.kind == "string" and boxes[variable].setting.default == option.default)
+        assert(module.db[option.key] == nil, "a dropdown the module keeps itself puts nothing in its settings")
+      else
+        assert(boxes[variable].kind == "checkbox" and boxes[variable].setting.tbl == module.db and boxes[variable].setting.key == option.key)
+      end
     end
   end
   assert(under.LittleTurtle_debug == "Advanced" and boxes.LittleTurtle_debug.setting.tbl == ns.db)
 
+  -- the four setup switches say what switching them off does
+  for _, key in ipairs(featureKeys) do
+    local module = ns.features[key].module
+    assert(module.section == "Setup" and module.desc:find("Switching it off") and module.desc:find("before"), module.name.."'s tooltip says how it is undone")
+  end
+  -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
+  assert(ns.modules.Keybinds.optionsSection == "Keybinding modifiers")
+  for i, section in ipairs({ "bar1", "bar2", "bar3", "extra" }) do
+    local e = boxes["LittleTurtle_Keybinds_"..section]
+    local choices = e.options()
+    assert(#choices == 4, section.." has "..#choices.." choices")
+    for j, expected in ipairs({ { "NONE", "None" }, { "CTRL", "Ctrl" }, { "SHIFT", "Shift" }, { "ALT", "Alt" } }) do
+      assert(choices[j].value == expected[1] and choices[j].label == expected[2], section.." choice "..j)
+    end
+    assert(e.setting:GetValue() == ({ "NONE", "CTRL", "SHIFT", "ALT" })[i] and e.setting.shown == e.setting:GetValue(), section.." shows its modifier")
+  end
+  -- the help button, first on the panel, opens the help window
+  assert(panel[1].kind == "button" and panel[1].tooltip:find("/lt help", 1, true))
+  intro().close:Click(); assert(not intro()._shown)
+  panel[1].click(); assert(intro()._shown, "the button opens the help window")
+  intro().close:Click()
+
   -- the checkboxes still do what they did in the flat list
   local P, K = ns.modules.PartyQuests, ns.modules.Keybinds
-  local switch = boxes.LittleTurtle_PartyQuests_enabled.setting
-  switch.changed(switch, false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "Enable switches the module off")
-  switch.changed(switch, true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again")
+  tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "Enable switches the module off")
+  tick("LittleTurtle_PartyQuests_enabled", true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again")
   local changed
   local realChanged = P.OnOptionChanged
   P.OnOptionChanged = function(_, key, value) changed = key.."="..tostring(value) end
   boxes.LittleTurtle_PartyQuests_minimap.setting.changed(nil, false); assert(changed == "minimap=false", "an option tells its module")
   P.OnOptionChanged = realChanged
 
-  -- a client without the game's header: the flat list as it was, every label naming its module
-  local flatList = list(layout, keybinds, game, oneforall, "LittleTurtle_PartyQuests_enabled=Party quest sharing",
+  -- a client without the game's dropdown, or a piece of it: the modifiers are not on the panel
+  -- (their header neither), everything else is, and /lt keybinds still sets them
+  for _, name in ipairs({ "CreateDropdown", "RegisterProxySetting", "CreateControlTextContainer" }) do
+    local real = Settings[name]; Settings[name] = nil
+    rebuild(); same(list(help, setup, party, advanced), "without Settings."..name); assert(ns.settingsCategory, "the panel is still registered")
+    lt("keybinds bar2=alt"); assert(K:Modifiers().bar2 == "ALT" and K:Modifiers().extra == "CTRL" and bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5", "/lt keybinds works without the dropdowns")
+    lt("keybinds bar2=ctrl"); assert(K:Modifiers().bar2 == "CTRL" and K:Modifiers().extra == "ALT")
+    Settings[name] = real
+  end
+  -- a client without the button initializer: no help button, the rest as it was; /lt help still opens the window
+  local realButton = CreateSettingsButtonInitializer
+  CreateSettingsButtonInitializer = nil
+  rebuild(); same(list(setup, mods, party, advanced), "without the button initializer"); assert(ns.settingsCategory)
+  lt("help"); assert(intro()._shown); intro().close:Click()
+  local realDropdown = Settings.CreateDropdown
+  Settings.CreateDropdown = nil
+  rebuild(); same(list(setup, party, advanced), "without the button and the dropdown"); assert(ns.settingsCategory)
+  CreateSettingsButtonInitializer, Settings.CreateDropdown = realButton, realDropdown
+  rebuild(); same(sectioned, "with both again")
+
+  -- a client without the game's header: one flat list, every label naming its module or its options' header
+  local flat = list(layout, keybinds, game, oneforall,
+    "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
+    "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
+    "LittleTurtle_PartyQuests_enabled=Party quest sharing",
     "LittleTurtle_PartyQuests_active=Party quest sharing: Share quests while in a party",
     "LittleTurtle_PartyQuests_minimap=Party quest sharing: Minimap button", "LittleTurtle_debug=Debug messages")
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  rebuild(); same(flatList, "without the header function"); assert(ns.settingsCategory, "the panel is still registered")
+  rebuild(); same(list(help, flat), "without the header function"); assert(ns.settingsCategory, "the panel is still registered")
   CreateSettingsListSectionHeaderInitializer = realHeader
-  -- the same when the category comes back without a layout to add headers to
+  -- when the category comes back without a layout there is nothing to add headers or the button to
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  rebuild(); same(flatList, "without a layout"); assert(ns.settingsCategory)
+  rebuild(); same(flat, "without a layout"); assert(ns.settingsCategory)
   Settings.RegisterVerticalLayoutCategory = realRegister
 
-  -- the order is each module's `order`, not the .toc: a section sits where its first module does
+  -- the order is each module's `order`, not the .toc: a section sits where its first row does
   P.order, K.order = 5, 45
-  rebuild(); same(list(party, "# Setup", layout, game, oneforall, keybinds, advanced), "party sharing first, keybinds last in Setup")
+  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
   local orders = {}
   for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
   rebuild(); same(sectioned, "equal numbers keep the .toc order")
@@ -192,42 +475,28 @@ do
   shared.db = {}
   assert(own.section == "Scratch feature" and own.order == math.huge)
   rebuild()
-  same(list("# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall,
-    party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
+  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall,
+    mods, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
   assert(#ns.moduleOrder == 5)
 
   rebuild(); same(sectioned, "the same panel every time it is built")
-  print("OPTIONS OK")
+  say("OPTIONS OK")
 end
--- keybindings: a modifier per section chosen on the setup page, extra bar keys that follow the class
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Keybindings: the scheme, a modifier per section from the dropdowns or /lt keybinds, the extra
+# bar's keys that follow the class
+lua.execute(r'''
 do
-  local K = ns.modules.Keybinds
   -- an action bar's key for each button: the bundled layout fills its 4x3 bars from the bottom row
   -- up, so buttons 1-4 are the keyboard's bottom row and 9-12 its number row
   local keys = { "Z","X","C","V","Q","E","R","F","1","2","3","4" }
   -- the extra bar is a single row: its buttons take these keys left to right
   local extraKeys = { "1","2","3","4","Q","E","R","F" }
-  local mods = { "NONE", "CTRL", "SHIFT", "ALT" }
   local sections = { "bar1", "bar2", "bar3", "extra" }
-  local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
-  -- the game's defaults that matter here
-  local defaults = { Q="STRAFELEFT", E="STRAFERIGHT", R="REPLY", F="INTERACTTARGET", Z="TOGGLESHEATH", X="SITORSTAND",
-    C="TOGGLECHARACTER0", V="NAMEPLATES", A="TURNLEFT", D="TURNRIGHT", G="TARGETLASTHOSTILE", T="ATTACKTARGET",
-    ["SHIFT-UP"]="PREVIOUSACTIONPAGE", ["SHIFT-DOWN"]="NEXTACTIONPAGE",
-    ["SHIFT-MOUSEWHEELUP"]="PREVIOUSACTIONPAGE", ["SHIFT-MOUSEWHEELDOWN"]="NEXTACTIONPAGE",
-    ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK" }
-  for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0","-","=" }) do defaults[k] = "ACTIONBUTTON"..i end
-  for i = 1, 6 do defaults["SHIFT-"..i] = "ACTIONPAGE"..i end
-  for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0" }) do defaults["CTRL-"..k] = "BONUSACTIONBUTTON"..i end
-  local function reset() bound = {} for k, c in pairs(defaults) do bound[k] = c end end
-  local function snapshot() local copy = { _saves = saves } for k, c in pairs(bound) do copy[k] = c end return copy end
-  local function unchanged(snap)
-    if saves ~= snap._saves or count(bound) ~= count(snap) - 1 then return false end
-    for k, c in pairs(bound) do if snap[k] ~= c then return false end end
-    return true
-  end
   -- an action bar: all twelve keys, with this prefix
   local function bar(prefix, pattern) for i, key in ipairs(keys) do local k = prefix..key assert(bound[k] == pattern:format(i), k.." is "..tostring(bound[k])) end end
   -- the extra section: its bar on the first eight keys (overrides, nothing real underneath), then
@@ -236,7 +505,7 @@ do
     buttons = buttons or 8
     for i = 1, 8 do
       local k = prefix..extraKeys[i]
-      assert(bound[k] == "U", k.." keeps no real binding under the override, is "..tostring(bound[k]))
+      assert(bound[k] == nil, k.." keeps no real binding under the override, is "..tostring(bound[k]))
       assert(overrides[k] == (i <= buttons and pattern:format(i) or nil), k.." override is "..tostring(overrides[k]))
     end
     assert(count(overrides) == buttons, "only the extra bar's keys are overridden, got "..count(overrides))
@@ -249,61 +518,31 @@ do
     assert(bound.G == "INTERACTTARGET", "G interacts")
     if prefix == "" then assert(GetBindingKey("TARGETLASTHOSTILE") == nil, "bare G stays Interact, so last-hostile has no key") end
   end
-  local function others()   -- what the step sets whatever the modifiers are
+  local function others()   -- what the feature sets whatever the modifiers are
     assert(bound.G == "INTERACTTARGET" and bound.A == "STRAFELEFT" and bound.D == "STRAFERIGHT")
-    for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do assert(bound[k] == "U", k.." is freed") end
+    for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do assert(bound[k] == nil, k.." is freed") end
     for _, command in ipairs({ "ACTIONPAGE1", "ACTIONPAGE5", "ACTIONPAGE6", "PREVIOUSACTIONPAGE", "NEXTACTIONPAGE", "BONUSACTIONBUTTON1", "BONUSACTIONBUTTON10" }) do
       assert(GetBindingKey(command) == nil, command.." has no key left")
     end
     assert(GetBindingKey("TOGGLESHEATH") == nil, "sheathe stays unbound")
-    assert(modclicks.SELFCAST == "NONE")
+    assert(clicks.SELFCAST == "NONE")
+    identical(world.bindings, bound, "what is bound is also saved")
   end
-  local function permutation(r)
-    for _, section in ipairs(sections) do
-      local n = 0 for _, m in ipairs(mods) do if r[section][m]._checked then n = n + 1 end end
-      assert(n == 1, section.." has "..n.." modifiers")
-    end
-    for _, m in ipairs(mods) do
-      local n = 0 for _, section in ipairs(sections) do if r[section][m]._checked then n = n + 1 end end
-      assert(n == 1, m.." is used "..n.." times")
-    end
+  -- the backup: every key in it holds what the game had before LittleTurtle, and every key that
+  -- is not what the game had is in it
+  local function backupIsOriginal(store, original)
+    for k, command in pairs(store.keys) do assert(command == (original[k] or ""), "the backup of "..k.." is "..tostring(command)) end
+    for k in pairs(original) do if bound[k] ~= original[k] then assert(store.keys[k] ~= nil, k.." was changed without a backup") end end
+    for k in pairs(bound) do if bound[k] ~= original[k] then assert(store.keys[k] ~= nil, k.." was bound without a backup") end end
+    assert(store.clicks.SELFCAST == "ALT", "the self-cast modifier is backed up")
   end
-  local printed = {}
-  local realPrint = ns.Print
-  ns.Print = function(_, ...) printed[#printed+1] = table.concat({...}, " ") end
 
-  reset()
-  assert(count(overrides) == 0 and not K.db.applied, "no overrides before the step has been applied")
-  SlashCmdList.LITTLETURTLE("disable keybinds"); SlashCmdList.LITTLETURTLE("enable keybinds")
-  assert(count(overrides) == 0, "a login before the step has been applied sets nothing")
+  newWorld(); login("Aly", { wait = false })
+  local K = ns.modules.Keybinds
+  assert(count(overrides) == 0 and equal(bound, defaultBindings) and saves == 0, "nothing is bound before the first pass")
+  runTimers()
 
-  -- the setup page: defaults, then apply with only the keybinding step ticked
-  local w
-  local function openAtKeybinds()
-    SlashCmdList.LITTLETURTLE("setup")
-    w = frames.LittleTurtleSetupFrame
-    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- layout: skip
-    w.primary:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == true)
-  end
-  local function applyFromKeybinds()
-    local before = snapshot()
-    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- game settings: skip
-    w.primary:Click(); w.check:SetChecked(false); w.check:Click()   -- oneforall: skip
-    w.primary:Click(); assert(w.heading._text == "Ready to apply" and w.primary._text == "Apply selected")
-    assert(unchanged(before), "nothing bound before the final click")
-    w.primary:Click(); assert(w.heading._text == "All done" and w.body._text:find("Keybindings: |cff40ff40Applied", 1, true))
-    assert(saves == before._saves + 1, "saved once")
-  end
-  openAtKeybinds()
-  local r = K.radios
-  local page = r.bar1.NONE._parent
-  assert(page and page._shown, "the modifier grid is on the keybinding page")
-  assert(r.bar1.NONE._checked and r.bar2.CTRL._checked and r.bar3.SHIFT._checked and r.extra.ALT._checked, "default modifiers")
-  permutation(r)
-  w.back:Click(); assert(w.heading._text == "Interface layout" and not page._shown, "the grid is only on its own page")
-  w.primary:Click(); assert(page._shown)
-  applyFromKeybinds()
-  assert(not page._shown)
+  -- the first login: the default modifiers
   bar("", "ACTIONBUTTON%d"); bar("CTRL-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
   -- spelled out: the keyboard's bottom row is the bar's bottom row (buttons 1-4), its number row the top (9-12)
   assert(bound.Z == "ACTIONBUTTON1" and bound.V == "ACTIONBUTTON4" and bound.Q == "ACTIONBUTTON5" and bound["1"] == "ACTIONBUTTON9" and bound["4"] == "ACTIONBUTTON12")
@@ -314,125 +553,569 @@ do
     "the extra bar is one row: its buttons stay in plain key order")
   others()
   assert(bound["SHIFT-R"] == "MULTIACTIONBAR2BUTTON7" and bound["CTRL-R"] == "MULTIACTIONBAR1BUTTON7" and bound.T == "ATTACKTARGET")
-  assert(K.db.applied == true and K.db.modifiers.bar1 == "NONE" and K.db.modifiers.extra == "ALT")
+  assert(saves == 1, "saved once")
+  local store = LittleTurtleDB.account.keybinds
+  backupIsOriginal(store, defaultBindings)
+  assert(store.keys.Q == "STRAFELEFT" and store.keys["5"] == "ACTIONBUTTON5" and store.keys["SHIFT-UP"] == "PREVIOUSACTIONPAGE" and store.keys["CTRL-1"] == "BONUSACTIONBUTTON1"
+    and store.keys["ALT-Z"] == "TOGGLEUI" and store.keys["ALT-T"] == "" and store.keys.T == nil, "written keys, keys unbound by command, and keys that had nothing")
 
-  -- swapping two sections on the page: a draft until Apply. No reset here, so the first apply's
-  -- bindings are what the second one has to clean up.
-  local afterFirst = snapshot()
-  openAtKeybinds()
-  r.bar2.ALT:SetChecked(true); r.bar2.ALT:Click()
-  assert(r.bar2.ALT._checked and r.extra.CTRL._checked and r.bar1.NONE._checked and r.bar3.SHIFT._checked, "bar 2 and the extra bar swap")
-  permutation(r)
-  r.bar2.ALT:SetChecked(false); r.bar2.ALT:Click(); assert(r.bar2.ALT._checked, "clicking the chosen one keeps it")
-  w.primary:Click(); w.back:Click(); assert(r.bar2.ALT._checked and r.extra.CTRL._checked, "paging keeps the draft")
-  assert(unchanged(afterFirst) and K.db.modifiers.bar2 == "CTRL" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "a draft changes nothing")
-  openAtKeybinds(); assert(r.bar2.CTRL._checked and r.extra.ALT._checked, "an unapplied draft is dropped when the window reopens")
-  r.bar2.ALT:SetChecked(true); r.bar2.ALT:Click()
-  applyFromKeybinds()
+  -- the dropdowns on the options panel
+  local dd = {}
+  for _, s in ipairs(sections) do dd[s] = box("LittleTurtle_Keybinds_"..s).setting end
+  local function shows(expected)   -- each dropdown has, and displays, this modifier; each modifier is used once
+    local used = {}
+    for i, s in ipairs(sections) do
+      assert(dd[s]:GetValue() == expected[i] and dd[s].shown == expected[i], s.." shows "..tostring(dd[s].shown)..", has "..tostring(dd[s]:GetValue())..", expected "..expected[i])
+      assert(not used[expected[i]]); used[expected[i]] = true
+    end
+  end
+  shows({ "NONE", "CTRL", "SHIFT", "ALT" })
+  -- picking a modifier that another section holds swaps the two, and binds the keys again
+  dd.bar2:SetValue("ALT")
+  shows({ "NONE", "ALT", "SHIFT", "CTRL" })
   bar("", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
   extra("CTRL-", "SHAPESHIFTBUTTON%d")   -- the six displaced defaults moved to Ctrl with it
   others()
-  assert(bound["ALT-G"] == "U" and bound["ALT-T"] == "U", "the old layer's leftovers are unbound")
-  assert(K.db.modifiers.bar2 == "ALT" and K.db.modifiers.extra == "CTRL")
-  openAtKeybinds(); assert(r.bar2.ALT._checked and r.extra.CTRL._checked, "the saved choice survives reopening")
-  permutation(r)
-  reset(); SlashCmdList.LITTLETURTLE("keybinds")   -- /lt keybinds uses the saved choice, here from the game's defaults
-  bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
-  -- with no modifier on the extra bar, the bare keys are the ones overridden and G stays Interact
-  r.extra.NONE:SetChecked(true); r.extra.NONE:Click(); permutation(r)
-  assert(r.bar1.CTRL._checked, "bar 1 takes the extra bar's old modifier")
-  applyFromKeybinds()
+  assert(bound["ALT-G"] == nil and bound["ALT-T"] == nil, "nothing is left behind on the old layer")
+  assert(K.db.modifiers.bar2 == "ALT" and K.db.modifiers.extra == "CTRL" and saves == 2)
+  backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)   -- still the keys from before LittleTurtle
+  assert(LittleTurtleDB.account.keybinds.keys["ALT-Z"] == "TOGGLEUI" and LittleTurtleDB.account.keybinds.keys["CTRL-G"] == "")
+  dd.bar2:SetValue("ALT"); assert(saves == 2, "choosing the modifier it has changes nothing")
+  -- a client whose settings have no NotifyUpdate: the other dropdown is set to the value it has
+  for _, s in ipairs(sections) do dd[s].NotifyUpdate = nil end
+  dd.extra:SetValue("NONE")
+  shows({ "CTRL", "ALT", "SHIFT", "NONE" })
   bar("CTRL-", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
-  extra("", "SHAPESHIFTBUTTON%d"); others()
-  assert(bound["CTRL-G"] == "U" and bound["CTRL-T"] == "U", "the Ctrl layer's leftovers are unbound")
+  extra("", "SHAPESHIFTBUTTON%d"); others()   -- with no modifier the bare keys are overridden and G stays Interact
+  assert(bound["CTRL-G"] == nil and bound["CTRL-T"] == nil, "the Ctrl layer's leftovers are unbound")
+  assert(bound.T == "REPLY" and saves == 3, "bound once per change")
+  backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
+  -- each change starts again from the keys the game had, so a key the scheme no longer uses gets
+  -- its old command back: T, once the extra bar's layer is off the bare keys
+  dd.extra:SetValue("CTRL")
+  shows({ "NONE", "ALT", "SHIFT", "CTRL" })
+  assert(bound.T == "ATTACKTARGET", "T is "..tostring(bound.T))
+  bar("", "ACTIONBUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
+  backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
+  dd.extra:SetValue("NONE"); shows({ "CTRL", "ALT", "SHIFT", "NONE" })
+
+  -- after all that, switching the feature off returns every key to what the game had
+  lt("restore keybinds")
+  identical(bound, defaultBindings, "the keys from before LittleTurtle"); identical(world.bindings, defaultBindings, "and they are saved")
+  assert(clicks.SELFCAST == "ALT" and world.clicks.SELFCAST == "ALT", "the self-cast modifier is back")
+  assert(count(overrides) == 0 and LittleTurtleDB.account.keybinds == nil and st("keybinds") == nil and not K.enabled)
+  dd.bar3:SetValue("CTRL"); shows({ "SHIFT", "ALT", "CTRL", "NONE" })
+  identical(bound, defaultBindings, "with the feature off a dropdown only saves the choice")
+  dd.bar3:SetValue("SHIFT")
+
+  -- /lt keybinds with arguments: sets the modifiers, switches the feature on and binds
+  lt("keybinds bar1=none extra=alt")
+  shows({ "NONE", "CTRL", "SHIFT", "ALT" })
+  assert(K.enabled and ns.db.enabled.Keybinds == true and st("keybinds").status == "applied")
+  bar("", "ACTIONBUTTON%d"); bar("CTRL-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d"); extra("ALT-", "SHAPESHIFTBUTTON%d"); others()
+  backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
+  lt("keybinds BAR1=Shift Bar3=None extra=ctrl bar2=alt"); shows({ "SHIFT", "ALT", "NONE", "CTRL" })
+  bar("SHIFT-", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("", "MULTIACTIONBAR2BUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
+  lt("keybinds bar1=none bar2=ctrl bar3=shift extra=alt"); shows({ "NONE", "CTRL", "SHIFT", "ALT" })
+  -- what can't be read changes nothing
+  local calm, calmSaves = copy(bound), saves
+  chat = {}
+  for _, bad in ipairs({ "bar1=meta", "bar9=ctrl", "bar1=ctrl bar2=ctrl", "nonsense", "bar1" }) do
+    lt("keybinds "..bad)
+    assert(equal(bound, calm) and saves == calmSaves and chat[#chat]:find("usage: /lt keybinds", 1, true), "'"..bad.."' is refused")
+    shows({ "NONE", "CTRL", "SHIFT", "ALT" })
+  end
+  -- plain /lt keybinds binds the same keys again
+  bound.Z = "JUMP"; lt("keybinds"); assert(bound.Z == "ACTIONBUTTON1" and saves == calmSaves + 1)
+  backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
   K.db.modifiers = { bar1 = "ALT", bar2 = "ALT", bar3 = "SHIFT", extra = "NONE" }
   assert(K:Modifiers().bar1 == "NONE" and K:Modifiers().extra == "ALT", "a broken saved choice falls back to the defaults")
   K.db.modifiers = nil
 
-  -- combat: nothing is bound
-  reset(); combat = true
-  local calm = snapshot()
-  assert(K:Apply() == false and unchanged(calm) and printed[#printed]:find("combat"), "no binding in combat")
-  combat = false
+  -- combat: the choice is saved, the keys wait for combat to end, and chat says so
+  combat = true; calm = copy(bound); chat = {}
+  dd.bar3:SetValue("ALT")
+  assert(equal(bound, calm) and K.db.modifiers.bar3 == "ALT" and said("combat") and status("keybinds") == "waiting", "no binding in combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  bar("ALT-", "MULTIACTIONBAR2BUTTON%d"); extra("SHIFT-", "SHAPESHIFTBUTTON%d"); others()
+  assert(status("keybinds") == "applied")
+  dd.bar3:SetValue("SHIFT")
 
-  -- the extra bar follows the class at each login (enabling the module is what login does)
-  SlashCmdList.LITTLETURTLE("disable keybinds")
-  assert(count(overrides) == 0 and ns.commands.keybinds == nil and ns.setupSteps.keybinds == nil, "cleared when the module is disabled")
-  local function login(class) playerClass = class SlashCmdList.LITTLETURTLE("disable keybinds") SlashCmdList.LITTLETURTLE("enable keybinds") end
-  login("HUNTER")
+  -- the extra bar follows the class. These characters share the account's bindings, which are
+  -- LittleTurtle's already: nothing is bound again and there is no second backup.
+  local accountBackup = plain(LittleTurtleDB.account.keybinds)
+  login("Hun", { class = "HUNTER", wait = false })
+  assert(count(overrides) == 0, "a new character: nothing before its first pass")
+  runTimers()
   assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1" and overrides["ALT-F"] == "BONUSACTIONBUTTON8" and overrides["ALT-Z"] == nil and count(overrides) == 8, "hunter: pet bar")
-  login("WARLOCK"); assert(overrides["ALT-Q"] == "BONUSACTIONBUTTON5", "warlock: pet bar")
-  login("WARRIOR"); assert(overrides["ALT-Q"] == "SHAPESHIFTBUTTON5" and count(overrides) == 8, "warrior: stance bar")
-  login("SHAMAN"); assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and count(overrides) == 8, "shaman without a totem bar: stance bar")
+  assert(saves == 0 and st("keybinds").status == "applied" and st("keybinds").backup.keys == nil, "not bound again from a second character")
+  identical(LittleTurtleDB.account.keybinds, accountBackup, "no second backup of LittleTurtle's own keys")
+  login("Lock", { class = "WARLOCK" }); assert(overrides["ALT-Q"] == "BONUSACTIONBUTTON5", "warlock: pet bar")
+  login("Sham", { class = "SHAMAN" }); assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and count(overrides) == 8, "shaman without a totem bar: stance bar")
   bindingCommands[#bindingCommands+1] = "MULTICASTACTIONBUTTON1"
-  login("SHAMAN"); assert(overrides["ALT-1"] == "MULTICASTACTIONBUTTON1" and overrides["ALT-F"] == "MULTICASTACTIONBUTTON8" and count(overrides) == 8, "shaman with a totem bar")
+  login("Sham"); assert(overrides["ALT-1"] == "MULTICASTACTIONBUTTON1" and overrides["ALT-F"] == "MULTICASTACTIONBUTTON8" and count(overrides) == 8, "shaman with a totem bar")
   bindingCommands[#bindingCommands] = nil
-  assert(unchanged(calm), "the login overrides write no real bindings")
+  -- at later logins the overrides are set straight away, and that is all that happens
+  login("Hun", { wait = false }); assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1" and count(overrides) == 8, "there at login, before any timer")
+  runTimers(); assert(saves == 0 and equal(bound, world.bindings), "the login overrides write no real bindings")
+  identical(LittleTurtleDB.account.keybinds, accountBackup)
   -- in combat the overrides wait for it to end, both ways
-  SlashCmdList.LITTLETURTLE("disable keybinds"); playerClass = "HUNTER"; combat = true
-  SlashCmdList.LITTLETURTLE("enable keybinds"); assert(count(overrides) == 0, "not set in combat")
+  login("Hun", { combat = true, wait = false }); assert(count(overrides) == 0, "not set in combat")
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1", "set when combat ends")
-  combat = true; SlashCmdList.LITTLETURTLE("disable keybinds"); assert(count(overrides) == 8, "not cleared in combat")
+  combat = true; lt("disable keybinds"); assert(count(overrides) == 8 and bound.Z == "ACTIONBUTTON1", "nothing cleared or put back in combat")
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(count(overrides) == 0, "cleared when combat ends")
-  K.db.applied = nil; login("HUNTER"); assert(count(overrides) == 0, "nothing at login until the step has been applied")
-  K.db.applied = true; playerClass = "WARRIOR"
-  assert(K.enabled and ns.setupSteps.keybinds, "left enabled for the tests below")
-  ns.Print = realPrint
-  print("KEYS OK")
+  identical(bound, defaultBindings, "and the keys are back")
+  say("KEYS OK")
 end
--- setup window: a checkbox per step (ticked by default), one "Apply selected" at the end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# On by default: the first login applies everything, once, and saves what was there first
+lua.execute(r'''
 do
-  local calls = {}
-  local keys = {}
-  for key, step in pairs(ns.setupSteps) do
-    keys[#keys+1] = key
-    step.apply = function() calls[#calls+1] = key return true end
+  -- before the world has loaded, and before the short wait after it, nothing happens
+  newWorld(); login("Aly", { layout = 2, world = false })
+  runTimers(); assert(untouched(2) and #timers == 0, "nothing while the loading screen is up")
+  fire("PLAYER_ENTERING_WORLD")
+  assert(untouched(2) and #timers == 1 and timers[1].delay == 3, "then a short wait")
+  for _, key in ipairs(featureKeys) do assert(st(key) == nil and status(key) == "notyet") end
+  assert(not intro(), "no window yet")
+  local order = {}
+  for _, f in ipairs(ns.featureOrder) do local real = f.apply f.apply = function(...) order[#order+1] = f.key return real(...) end end
+  runTimers()
+
+  -- all four, in the fixed order, each with its backup
+  assert(table.concat(order, " ") == "layout keybinds settings oneforall", "applied in order: "..table.concat(order, " "))
+  assert(allApplied() and #errors == 0)
+  -- layout: installed as an account layout and active; before, the game's second preset was
+  assert(#world.layouts == 1 and world.layouts[1].layoutName == "LittleTurtle" and world.layouts[1].layoutType == 1 and world.layouts[1].bundled and me.activeLayout == 3 and layoutSaves == 1)
+  identical(st("layout").backup, { index = 2 }, "the layout that was active")
+  -- keybindings: bound and saved; every key's old command and the self-cast modifier
+  local keys = LittleTurtleDB.account.keybinds.keys
+  assert(saves == 1 and clicks.SELFCAST == "NONE" and world.clicks.SELFCAST == "NONE" and st("keybinds").set == 1)
+  assert(keys.Z == "TOGGLESHEATH" and keys.Q == "STRAFELEFT" and keys["5"] == "ACTIONBUTTON5" and keys["SHIFT-1"] == "ACTIONPAGE1" and LittleTurtleDB.account.keybinds.clicks.SELFCAST == "ALT")
+  for k, command in pairs(keys) do assert(command == (defaultBindings[k] or ""), "the backup of "..k.." is "..command) end
+  for k in pairs(defaultBindings) do if bound[k] ~= defaultBindings[k] then assert(keys[k], k.." changed without a backup") end end
+  -- game settings: every setting this client has is set; the old value of each one that changed,
+  -- with the account or with the character as the game keeps it; the bar that was hidden
+  for _, entry in ipairs(ns.gameSettings) do
+    local value = C_CVar.GetCVar(entry[1])
+    assert(value == nil or value == entry[2], entry[1].." is "..tostring(value))
   end
-  assert(#keys == 4, "four setup steps registered, got "..#keys)
-  local printed = {}
-  local realPrint = ns.Print
-  ns.Print = function(_, ...) printed[#printed+1] = table.concat({...}, " ") end
-  ns.setupSteps.oneforall.apply = function() calls[#calls+1] = "oneforall" error("boom") end
+  identical(LittleTurtleDB.account.cvars, { nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0", statusTextDisplay="NONE", xpBarText="0",
+    countdownForCooldowns="0", displayFreeBagSlots="0", raidFramesDisplayClassColor="0", enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" },
+    "the account's settings that changed (not the one that already had the value)")
+  identical(st("settings").backup, { cvars = { autoLootDefault="0", showTargetOfTarget="0", combinedBags="0" }, bars = { [3] = false } }, "this character's settings and the hidden bar")
+  assert(me.cvars.enableMultiActionBars == "3" and proxyCalls == 0, "bars 2 and 3 shown, through the setting's bits")
+  assert(st("settings").note:find("swing timer") and select(2, status("settings")):find("not on this client: swing timer, quest levels in the quest log", 1, true))
+  -- OneForAll: on the bundled profile; the profile it was on, and the live settings
+  assert(world.ofa.profiles.LittleTurtle.qol.autoAccept == true and world.ofa.qol.autoAccept == true and world.ofa.qol.bagSlots == false and world.ofa.window.alpha == 0.95)
+  assert(st("oneforall").backup.profile == "Default")
+  identical(st("oneforall").backup.live.qol, { autoAccept = false, sellJunk = false, lootFeed = false })
+  identical(st("oneforall").backup.live.tabs, { "dungeons" })
+  -- and the help window opens, once
+  assert(intro() and intro()._shown and LittleTurtleDB.chars["Aly-Realm"].introShown == true and said("/lt help"))
 
-  SlashCmdList.LITTLETURTLE("setup")
-  local w = frames.LittleTurtleSetupFrame
-  assert(w and w._shown and w.primary._text == "Start" and not w.check._shown)
-  w.primary:Click()
-  assert(w.heading._text == "Interface layout" and w.check._shown and w.check._checked == true, "ticked by default")
-  assert(w.check.label._text == "Use the LittleTurtle layout")
-  assert(w.primary._text == "Next" and not w.secondary._shown, "no Apply/Skip on step pages")
-  w.primary:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == true)
-  w.check:SetChecked(false); w.check:Click()                  -- untick keybindings
-  w.primary:Click(); assert(w.heading._text == "Game settings" and w.check._checked == true)
-  w.back:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == false, "paging keeps the choice")
-  w.primary:Click(); w.primary:Click(); assert(w.heading._text == "OneForAll settings")
-  w.primary:Click()
-  assert(w.heading._text == "Ready to apply" and not w.check._shown and w.primary._text == "Apply selected")
-  assert(w.body._text:find("Keybindings: |cff999999skipped", 1, true) and w.body._text:find("Interface layout: |cff40ff40will be applied", 1, true))
-  assert(#calls == 0, "nothing applied while paging")
+  -- asking for each again (after changing things by hand) applies it and leaves every backup alone
+  local backups = plain({ chars = LittleTurtleDB.chars, account = LittleTurtleDB.account })
+  SetBinding("Z", "JUMP"); SetBinding("5", "JUMP"); SaveBindings(1); world.cvars.statusTextDisplay = "PERCENT"; me.cvars.autoLootDefault = "0"; me.cvars.enableMultiActionBars = "1"
+  me.activeLayout = 1; world.layouts[1].bundled = nil; world.ofa.qol.autoAccept = false; world.ofa.profiles.LittleTurtle.qol.autoAccept = false
+  for _, key in ipairs(featureKeys) do lt(key) end
+  identical(plain({ chars = LittleTurtleDB.chars, account = LittleTurtleDB.account }), backups, "a second apply does not touch the backups")
+  assert(bound.Z == "ACTIONBUTTON1" and bound["5"] == nil and world.cvars.statusTextDisplay == "BOTH" and me.cvars.autoLootDefault == "1" and me.cvars.enableMultiActionBars == "3"
+    and me.activeLayout == 3 and world.layouts[1].bundled and world.ofa.qol.autoAccept == true and world.ofa.profiles.LittleTurtle.qol.autoAccept == true, "and it did apply again")
 
-  combat = true; w.primary:Click()
-  assert(#calls == 0 and w.status._text:find("combat"), "combat guard"); combat = false
+  -- a later login applies nothing: what the player changed by hand stays
+  SetBinding("Z", "JUMP"); SaveBindings(1); world.cvars.statusTextDisplay = "PERCENT"; me.cvars.autoLootDefault = "0"; me.cvars.enableMultiActionBars = "1"
+  me.activeLayout = 1; world.ofa.profiles.LittleTurtle.qol.autoAccept = false
+  local kept = plain(LittleTurtleDB)
+  login("Aly")
+  assert(bound.Z == "JUMP" and world.cvars.statusTextDisplay == "PERCENT" and me.cvars.autoLootDefault == "0" and me.cvars.enableMultiActionBars == "1"
+    and me.activeLayout == 1 and world.ofa.qol.autoAccept == false, "nothing is applied again at a later login")
+  assert(saves == 0 and layoutSaves == 0 and editModeReads == 0 and #timers == 0 and #chat == 0 and #errors == 0, "nothing at all: "..tostring(chat[1]))
+  assert(not intro(), "the help window does not open a second time")
+  identical(LittleTurtleDB, kept, "the record is as it was")
+  assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "the one thing that does run at each login: the extra bar's overrides")
 
-  w.primary:Click()
-  assert(#calls == 3 and calls[1] == "layout" and calls[2] == "settings" and calls[3] == "oneforall", "ticked steps applied in order")
-  assert(w.heading._text == "All done" and not w.back._shown)
-  assert(w.body._text:find("Keybindings: |cff999999Skipped", 1, true), "unticked step reported skipped")
-  assert(w.body._text:find("OneForAll settings: |cffff4040Couldn't apply", 1, true) and printed[1]:find("boom"), "failure reported")
-  assert(w.reload and w.reload._shown and w.reload._attr_macrotext == "/reload" and not w.primary._shown, "secure reload offered")
-  w.secondary:Click(); assert(not w._shown)
+  -- in combat nothing is applied; it runs when combat ends
+  newWorld(); login("Aly", { layout = 2, combat = true })
+  assert(untouched(2) and said("combat") and not intro(), "nothing is applied in combat")
+  for _, key in ipairs(featureKeys) do assert(st(key) == nil and status(key) == "waiting", key.." waits for combat to end") end
+  runTimers(); assert(untouched(2))
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(allApplied() and intro() and intro()._shown, "applied when combat ends")
+  identical(st("layout").backup, { index = 2 })
 
-  -- reopening starts fresh; unticking everything leaves nothing to apply
-  calls = {}
-  SlashCmdList.LITTLETURTLE("setup")
-  assert(w._shown and w.heading._text == "Welcome to LittleTurtle" and not w.reload._shown)
-  w.primary:Click()
-  for _ = 1, 4 do assert(w.check._checked == true); w.check:SetChecked(false); w.check:Click(); w.primary:Click() end
-  assert(w.heading._text == "Ready to apply" and w.primary._text == "Close" and w.body._text:find("nothing will change"))
-  w.primary:Click(); assert(not w._shown and #calls == 0)
-  ns.Print = realPrint
-  print("SETUP OK")
+  -- one feature raising an error: it is reported and recorded, the others still apply
+  newWorld(); editModeError = "edit mode exploded"
+  login("Aly", { layout = 2 })
+  assert(#errors == 1 and errors[1]:find("edit mode exploded", 1, true), "the error still reaches the game's error handler")
+  assert(st("layout").status == "failed" and st("layout").reason == "edit mode exploded", "recorded without the file and line: "..tostring(st("layout").reason))
+  assert(said("couldn't apply: edit mode exploded") and #world.layouts == 0 and me.activeLayout == 2)
+  local kind, words = status("layout"); assert(kind == "failed" and words == "Couldn't apply: edit mode exploded")
+  for _, key in ipairs({ "keybinds", "settings", "oneforall" }) do assert(st(key).status == "applied", key.." still applied") end
+  assert(bound.Z == "ACTIONBUTTON1" and world.cvars.statusTextDisplay == "BOTH" and me.ofa.profile == "LittleTurtle")
+  assert(intro()._shown and intro().body._text:find("Interface layout: |cffff4040Couldn't apply: edit mode exploded", 1, true), "the help window says so")
+  -- ... and is not tried again at the next login, although it would work now
+  editModeError = nil
+  login("Aly")
+  assert(st("layout").status == "failed" and editModeReads == 0 and #world.layouts == 0 and me.activeLayout == 2 and #errors == 0 and not intro(), "not tried again by itself")
+  lt("help"); assert(intro().body._text:find("Couldn't apply: edit mode exploded", 1, true), "still shown")
+  lt("layout"); assert(st("layout").status == "applied" and me.activeLayout == 3 and st("layout").reason == nil, "/lt layout tries again")
+  identical(st("layout").backup, { index = 2 })
+
+  -- a feature that can't be applied and says why (no error): the same, and nothing for the error handler
+  newWorld(); login("Aly", { noOneForAll = true })
+  assert(st("oneforall").status == "failed" and st("oneforall").reason:find("OneForAll's settings were not found", 1, true) and #errors == 0)
+  for _, key in ipairs({ "layout", "keybinds", "settings" }) do assert(st(key).status == "applied") end
+  login("Aly"); assert(st("oneforall").status == "failed" and me.ofa.profile == "Default", "not tried again by itself")
+  lt("disable oneforall"); assert(st("oneforall") == nil); lt("enable oneforall")
+  assert(st("oneforall").status == "applied" and me.ofa.profile == "LittleTurtle", "switching it off and on is a fresh try")
+
+  -- Edit Mode's layouts arrive during login: the pass waits for them, a second at a time
+  newWorld(); login("Aly", { layout = 2, layouts = false })
+  assert(untouched(2) and editModeReads == 0 and #timers == 1 and timers[1].delay == 1, "waits for Edit Mode")
+  runTimers(); assert(untouched(2) and #timers == 1)
+  fire("EDIT_MODE_LAYOUTS_UPDATED"); runTimers(); assert(allApplied() and #timers == 0)
+  -- if they never come, the rest goes ahead and the layout list is left alone
+  newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }
+  login("Aly", { layouts = false })
+  for _ = 1, 10 do assert(st("keybinds") == nil); runTimers() end
+  assert(st("layout").status == "failed" and st("layout").reason:find("had not loaded", 1, true) and editModeReads == 0 and layoutSaves == 0 and #world.layouts == 1 and #errors == 0)
+  for _, key in ipairs({ "keybinds", "settings", "oneforall" }) do assert(st(key).status == "applied") end
+  assert(intro()._shown and intro().body._text:find("Interface layout: |cffff4040Couldn't apply: Edit Mode had not loaded its layouts yet", 1, true))
+  login("Aly", { layouts = false }); assert(st("layout").status == "failed" and #timers == 0 and layoutSaves == 0, "not tried again at the next login")
+  lt("layout"); assert(st("layout").status == "applied" and #world.layouts == 2, "/lt layout does not wait")
+  lt("disable layout"); lt("enable layout"); assert(st("layout").status == "applied" and me.activeLayout == 4, "nor does the switch")
+  -- a client without that event has nothing to wait for
+  newWorld(); unknownEvents.EDIT_MODE_LAYOUTS_UPDATED = true
+  login("Aly", { layout = 2, layouts = false }); assert(allApplied())
+  -- and when the announcement was missed, the game's own Edit Mode manager having the layouts is enough
+  newWorld(); EditModeManagerFrame = { layoutInfo = {} }
+  login("Aly", { layout = 2, layouts = false }); assert(allApplied() and #timers == 0)
+  EditModeManagerFrame = nil
+
+  -- a second character: its own record, its own backups; what the account shares is not done twice
+  newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }
+  login("Aly", { layout = 2 }); assert(allApplied())
+  world.layouts[2].tweaked = true                                -- the player adjusted the layout in Edit Mode,
+  world.ofa.profiles.LittleTurtle.qol.sellJunk = false           -- changed the profile in OneForAll,
+  world.cvars.statusTextDisplay = "PERCENT"                      -- and an account-wide setting by hand
+  local aly, account = plain(LittleTurtleDB.chars["Aly-Realm"]), plain(LittleTurtleDB.account)
+  login("Bo", { class = "HUNTER", layout = 1, cvars = { enableMultiActionBars = "0", showTargetOfTarget = "1" }, wait = false })
+  assert(not intro() and (st("layout") == nil))
+  runTimers()
+  local bo = LittleTurtleDB.chars["Bo-Realm"]
+  assert(bo and bo ~= LittleTurtleDB.chars["Aly-Realm"] and bo.introShown and intro()._shown, "its own record, and the help window for this character")
+  identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
+  for _, key in ipairs(featureKeys) do assert(st(key).status == "applied", key) end
+  -- layout: Bo's own previous layout; the installed layout is activated, not replaced
+  identical(st("layout").backup, { index = 1 }); assert(me.activeLayout == 4 and layoutSaves == 0 and world.layouts[2].tweaked and #world.layouts == 2)
+  -- keybindings: the account's are LittleTurtle's already
+  assert(saves == 0 and st("keybinds").backup.keys == nil and overrides["ALT-1"] == "BONUSACTIONBUTTON1")
+  identical(LittleTurtleDB.account.keybinds, account.keybinds, "no second backup of the account's keys")
+  -- settings: Bo's own values for what the game keeps per character; the account's are neither
+  -- backed up nor set again, so the one changed by hand stays
+  identical(st("settings").backup, { cvars = { autoLootDefault="0", combinedBags="0" }, bars = { [2] = false, [3] = false } })
+  identical(LittleTurtleDB.account.cvars, account.cvars, "no second backup of the account's settings")
+  assert(world.cvars.statusTextDisplay == "PERCENT" and me.cvars.enableMultiActionBars == "3" and me.cvars.autoLootDefault == "1")
+  -- OneForAll: Bo's own profile; the stored LittleTurtle profile is used as the player left it
+  assert(st("oneforall").backup.profile == "Default" and me.ofa.profile == "LittleTurtle" and world.ofa.profiles.LittleTurtle.qol.sellJunk == false and world.ofa.qol.sellJunk == false)
+  -- and nothing again at Bo's next login
+  login("Bo"); assert(saves == 0 and layoutSaves == 0 and #chat == 0 and not intro())
+
+  -- a character with its own bindings: its own backup, in its own set
+  local cyKeys = copy(defaultBindings); cyKeys.Q = "CYQ"; cyKeys.H = "JUMP"
+  login("Cy", { set = 2, bindings = cyKeys, clicks = { SELFCAST = "ALT" } })
+  assert(st("keybinds").set == 2 and st("keybinds").backup.keys.Q == "CYQ" and st("keybinds").backup.clicks.SELFCAST == "ALT" and bound.Q == "ACTIONBUTTON5" and bound.H == "JUMP" and saves == 1)
+  identical(me.bindings, bound, "saved into the character's own set")
+  identical(LittleTurtleDB.account.keybinds, account.keybinds, "the account's backup is not this character's")
+  -- the modifiers are one choice for the account: changed elsewhere, this character's own keys follow at its next login
+  login("Aly"); lt("keybinds bar2=alt"); assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5")
+  login("Cy"); assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5" and bound["CTRL-Q"] == nil and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1" and saves == 1, "bound again with the new modifiers")
+  assert(st("keybinds").backup.keys.Q == "CYQ" and st("keybinds").backup.keys["ALT-Z"] == "TOGGLEUI", "keeping its backup")
+  login("Cy"); assert(saves == 0, "once")
+  lt("restore keybinds"); identical(bound, cyKeys, "its own keys are back"); identical(me.bindings, cyKeys)
+  assert(LittleTurtleDB.account.keybinds ~= nil and world.bindings.Z == "ACTIONBUTTON1", "the account's bindings wait for a character that uses them")
+  login("Aly"); identical(bound, defaultBindings, "which puts them back at its next login, the feature being off"); assert(LittleTurtleDB.account.keybinds == nil)
+
+  -- upgrading from the setup-window version: obsolete keys go, the choices stay, the new flow runs once
+  newWorld()
+  LittleTurtleDB = { version = 1, debug = false, setupShown = true,
+    enabled = { Layout = true, Keybinds = true, GameSettings = false, OneForAllSetup = true, PartyQuests = true },
+    modules = { Keybinds = { applied = true, modifiers = { bar1 = "NONE", bar2 = "ALT", bar3 = "SHIFT", extra = "CTRL" } }, PartyQuests = { active = true, minimap = true } } }
+  login("Aly", { layout = 2 })
+  assert(LittleTurtleDB.version == 2 and LittleTurtleDB.setupShown == nil and LittleTurtleDB.modules.Keybinds.applied == nil)
+  assert(st("layout").status == "applied" and st("keybinds").status == "applied" and st("oneforall").status == "applied" and intro()._shown, "runs once on the upgraded character")
+  assert(st("settings") == nil and status("settings") == "off" and equal(world.cvars, accountDefaults), "a module that was switched off stays off")
+  assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5" and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1", "with the modifiers chosen in the old setup window")
+  login("Aly"); assert(saves == 0 and not intro() and LittleTurtleDB.version == 2)
+  say("AUTO OK")
 end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Always reversible: each feature is a switch; off puts back exactly what was there before
+lua.execute(r'''
+do
+  -- a character with things of its own: a character layout active, two saved layouts
+  newWorld()
+  world.layouts = { { layoutName = "Mine", layoutType = 1 }, { layoutName = "Alt", layoutType = 2 } }
+  login("Aly", { layout = 4, wait = false })   -- "Alt": two presets, then the second saved layout
+  world.ofa.qol.lootFeed = true                -- changed in OneForAll this session; it saves its profile at logout
+  local before = { bound = copy(bound), saved = copy(world.bindings), clicks = copy(clicks), cvars = copy(world.cvars), mine = copy(me.cvars),
+    char = copy(me.ofa), ofa = copy(world.ofa) }
+  local function ofaIsBack()
+    identical(me.ofa, before.char, "OneForAll's character settings")
+    for _, k in ipairs({ "qol", "nearbyAlertsEnabled", "dungeonBrowse", "window" }) do identical(world.ofa[k], before.ofa[k], "OneForAll's live "..k) end
+    identical(world.ofa.profiles.Default.qol, before.ofa.qol, "the profile it left holds the settings that were in use")
+    assert(world.ofa.profiles.LittleTurtle ~= nil, "the LittleTurtle profile stays in OneForAll's list")
+  end
+  runTimers(); assert(allApplied())
+  assert(world.ofa.profiles.Default.qol.lootFeed == true and world.ofa.profiles.Default.windowAlpha == 1 and world.ofa.profiles.Default.tabs[1] == "dungeons",
+    "the settings in use were saved into the profile being left, as a switch in OneForAll does")
+  assert(me.activeLayout == 4 and world.layouts[2].layoutName == "LittleTurtle" and world.layouts[3].layoutName == "Alt", "our layout went in before the character layouts")
+  identical(st("layout").backup, { index = 4, name = "Alt", layoutType = 2 })
+
+  -- layout, from its checkbox on the options panel: back on "Alt", wherever it sits now
+  tick("LittleTurtle_Layout_enabled", false)
+  assert(me.activeLayout == 5 and world.layouts[me.activeLayout - 2].layoutName == "Alt", "the layout that was active before, active layout is "..me.activeLayout)
+  assert(#world.layouts == 3 and world.layouts[2].layoutName == "LittleTurtle" and layoutSaves == 1, "our layout stays installed")
+  assert(st("layout") == nil and status("layout") == "off" and not ns.modules.Layout.enabled and ns.db.enabled.Layout == false)
+  -- keybindings, with /lt disable: every key's old command, the self-cast modifier, saved
+  lt("disable keybinds")
+  identical(bound, before.bound, "every key's old command"); identical(world.bindings, before.saved, "saved"); identical(clicks, before.clicks); identical(world.clicks, before.clicks)
+  assert(count(overrides) == 0 and st("keybinds") == nil and LittleTurtleDB.account.keybinds == nil, "the overrides and the backup are gone")
+  -- game settings, with /lt toggle: every setting's old value, bar 3 hidden again and bar 2 still shown
+  lt("toggle gamesettings")
+  identical(world.cvars, before.cvars, "the account's settings"); identical(me.cvars, before.mine, "the character's settings and the bars")
+  assert(st("settings") == nil and LittleTurtleDB.account.cvars == nil)
+  -- OneForAll, with /lt restore: the profile it was on
+  lt("restore oneforall")
+  assert(me.ofa.profile == "Default"); ofaIsBack(); assert(st("oneforall") == nil)
+  -- nothing of a backup is left
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+  for _, key in ipairs(featureKeys) do assert(status(key) == "off") end
+
+  -- switching on again takes a fresh backup of what is there now, then applies
+  SetBinding("Q", "MYQ"); SetBinding("H", "JUMP"); SaveBindings(1); world.cvars.statusTextDisplay = "PERCENT"; me.activeLayout = 1
+  me.ofa.profile = "Mine"; world.ofa.profiles.Mine = { qol = { lootFeed = true }, windowAlpha = 0.5 }; world.ofa.qol = { lootFeed = true }; world.ofa.window.alpha = 0.5
+  tick("LittleTurtle_Layout_enabled", true); lt("enable keybinds"); lt("toggle settings"); lt("enable oneforall")
+  assert(allApplied())
+  assert(LittleTurtleDB.account.keybinds.keys.Q == "MYQ" and LittleTurtleDB.account.cvars.statusTextDisplay == "PERCENT" and st("oneforall").backup.profile == "Mine", "a fresh backup")
+  identical(st("layout").backup, { index = 1 })
+  assert(layoutSaves == 1 and me.activeLayout == 4, "the installed layout is only activated")
+  lt("restore all")
+  assert(bound.Q == "MYQ" and bound.H == "JUMP" and world.bindings.Q == "MYQ" and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 1 and me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true
+    and world.ofa.qol.autoAccept == nil and world.ofa.window.alpha == 0.5, "/lt restore all puts back what was there this time")
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+  chat = {}; lt("restore all"); assert(said("already switched off") and #chat == 4)
+  chat = {}; lt("restore nonsense"); lt("restore"); assert(#chat == 2 and chat[1]:find("usage: /lt restore <layout|keybinds|settings|oneforall|all>", 1, true) and chat[2] == chat[1])
+
+  -- combat: a switch flipped in combat does nothing until combat ends, and chat says so
+  for _, key in ipairs(featureKeys) do
+    combat = true; chat = {}
+    local calm = plain({ bound, world.cvars, me.cvars, me.activeLayout, me.ofa, world.ofa })
+    lt("enable "..key)
+    identical(plain({ bound, world.cvars, me.cvars, me.activeLayout, me.ofa, world.ofa }), calm, key.." is not applied in combat")
+    assert(st(key) == nil and status(key) == "waiting" and said("combat") and said("applied when combat ends"), key.." waits and says so")
+    combat = false; fire("PLAYER_REGEN_ENABLED")
+    assert(st(key).status == "applied" and status(key) == "applied", key.." is applied when combat ends")
+    combat = true; chat = {}
+    calm = plain({ bound, world.cvars, me.cvars, me.activeLayout, me.ofa, world.ofa })
+    lt("disable "..key)
+    identical(plain({ bound, world.cvars, me.cvars, me.activeLayout, me.ofa, world.ofa }), calm, key.." is not put back in combat")
+    assert(st(key) ~= nil and status(key) == "waiting" and said("put back when combat ends"))
+    combat = false; fire("PLAYER_REGEN_ENABLED")
+    assert(st(key) == nil and status(key) == "off", key.." is put back when combat ends")
+  end
+  assert(bound.Q == "MYQ" and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 1 and me.ofa.profile == "Mine")
+  -- flipped back before combat ends: nothing is left waiting
+  lt("enable keybinds"); combat = true; lt("disable keybinds"); lt("enable keybinds")
+  assert(status("keybinds") == "applied"); combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(bound.Z == "ACTIONBUTTON1" and st("keybinds").status == "applied" and LittleTurtleDB.account.keybinds.keys.Q == "MYQ")
+  lt("disable keybinds"); assert(bound.Q == "MYQ")
+
+  -- a client with the game's own "show action bar" settings: shown and hidden through those
+  newWorld(); proxyBars = true; login("Aly")
+  assert(proxyCalls == 1 and me.cvars.enableMultiActionBars == "3", "only the hidden bar is shown")
+  identical(st("settings").backup.bars, { [3] = false })
+  lt("restore settings"); assert(proxyCalls == 2 and me.cvars.enableMultiActionBars == "1")
+
+  -- the switches are for the account: another character puts its own things back at its next login
+  newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }
+  login("Aly", { layout = 2 })
+  login("Bo", { class = "HUNTER", layout = 3, cvars = { enableMultiActionBars = "0", autoLootDefault = "1" } })
+  assert(allApplied() and me.activeLayout == 4)
+  login("Aly"); lt("restore all")
+  assert(me.activeLayout == 2 and equal(bound, defaultBindings) and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and me.ofa.profile == "Default")
+  login("Bo")
+  assert(me.activeLayout == 3 and me.cvars.enableMultiActionBars == "0" and me.cvars.autoLootDefault == "1" and me.cvars.combinedBags == "0" and me.ofa.profile == "Default" and count(overrides) == 0)
+  identical(LittleTurtleDB.chars["Bo-Realm"].features, {}); identical(LittleTurtleDB.account, {})
+  assert(equal(bound, defaultBindings) and equal(world.cvars, accountDefaults) and not intro() and #errors == 0, "what the account shares was already back")
+  login("Bo"); assert(#chat == 0, "and nothing more after that")
+
+  -- putting back fails: reported, the backup kept, not tried again by itself
+  newWorld(); login("Aly")
+  bindingError = "binding exploded"; chat = {}
+  lt("restore keybinds")
+  bindingError = nil
+  assert(#errors == 1 and errors[1]:find("binding exploded", 1, true) and said("couldn't put back what was there before: binding exploded"))
+  assert(st("keybinds").restoreError == "binding exploded" and LittleTurtleDB.account.keybinds.keys.Q == "STRAFELEFT" and bound.Z == "ACTIONBUTTON1", "the backup is kept")
+  local kind, words = status("keybinds"); assert(kind == "failed" and words:find("couldn't be put back: binding exploded", 1, true))
+  login("Aly"); assert(#errors == 0 and st("keybinds").restoreError and bound.Z == "ACTIONBUTTON1" and saves == 0, "not tried again by itself")
+  lt("restore keybinds"); identical(bound, defaultBindings, "/lt restore tries again"); assert(st("keybinds") == nil and LittleTurtleDB.account.keybinds == nil)
+
+  -- a character that changed between the account's bindings and its own after the setup: only the
+  -- backup of the bindings in use now is put back, and into those
+  newWorld(); login("Aly")
+  local cyKeys = copy(defaultBindings); cyKeys.Q = "CYQ"
+  login("Cy", { set = 2, bindings = cyKeys, clicks = { SELFCAST = "ALT" } }); assert(st("keybinds").set == 2 and me.bindings.Z == "ACTIONBUTTON1")
+  me.set = 1; login("Cy"); assert(bound.Z == "ACTIONBUTTON1" and saves == 0, "now on the account's bindings, which are LittleTurtle's too")
+  lt("restore keybinds")
+  identical(bound, defaultBindings, "the account's keys are back"); identical(world.bindings, defaultBindings)
+  assert(me.bindings.Z == "ACTIONBUTTON1" and me.bindings.Q == "ACTIONBUTTON5" and LittleTurtleDB.account.keybinds == nil and st("keybinds") == nil, "its own set, not in use, is not touched")
+  newWorld(); login("Aly"); me.set = 2; me.bindings, me.clicks = copy(world.bindings), copy(world.clicks)
+  login("Aly"); chat = {}; lt("restore keybinds")
+  assert(bound.Z == "ACTIONBUTTON1" and saves == 0 and said("left as they are") and LittleTurtleDB.account.keybinds.keys.Z == "TOGGLESHEATH", "the account's backup is not spent on another set")
+
+  -- what the player has moved on from by hand is left alone
+  newWorld(); login("Aly", { layout = 2 })
+  me.activeLayout = 1; me.ofa.profile = "Mine"; world.ofa.qol = { lootFeed = true }
+  chat = {}; lt("restore layout"); lt("restore oneforall")
+  assert(me.activeLayout == 1 and me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true and world.ofa.qol.autoAccept == nil and said("left as it is"))
+  assert(st("layout") == nil and st("oneforall") == nil)
+  -- going back saves the settings in use into the LittleTurtle profile, as a switch in OneForAll does
+  newWorld(); login("Aly"); world.ofa.qol.sellJunk = false; lt("restore oneforall")
+  assert(world.ofa.profiles.LittleTurtle.qol.sellJunk == false and world.ofa.profiles.LittleTurtle.qol.autoAccept == true and me.ofa.profile == "Default" and world.ofa.qol.autoAccept == false)
+  -- the profile it was on was deleted in OneForAll since: the settings saved at the time are used
+  newWorld(); login("Aly"); world.ofa.profiles.Default = nil; lt("restore oneforall")
+  assert(me.ofa.profile == "Default" and world.ofa.qol.autoAccept == false and world.ofa.qol.lootFeed == false and world.ofa.window.alpha == 1 and me.ofa.tabs[1] == "dungeons" and st("oneforall") == nil)
+  -- and a layout that was deleted since can't be gone back to
+  newWorld(); world.layouts = { { layoutName = "Alt", layoutType = 2 } }; login("Aly", { layout = 3 })
+  assert(me.activeLayout == 3 and world.layouts[1].layoutName == "LittleTurtle" and st("layout").backup.name == "Alt")
+  table.remove(world.layouts, 2); chat = {}; lt("restore layout")
+  assert(me.activeLayout == 1 and said("no longer exists") and st("layout") == nil)
+  say("RESTORE OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# The help window: opens once per character after the first setup, and says how things stand
+lua.execute(r'''
+do
+  newWorld(); login("Aly", { layout = 2 })
+  local w = intro()
+  assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[1] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
+  assert(frames.LittleTurtleSetupFrame == nil, "the setup window is gone")
+  assert(w.heading._text == "What LittleTurtle has set up" and w.progress._text == "Page 1 of 6" and not w.back._shown and w.next._shown)
+  for _, title in ipairs({ "Interface layout", "Keybindings", "OneForAll settings" }) do
+    assert(w.body._text:find(title..": |cff40ff40Applied|r", 1, true), title.." on the overview")
+  end
+  assert(w.body._text:find("Game settings: |cff40ff40Applied (not on this client: swing timer, quest levels in the quest log)|r", 1, true))
+  assert(w.body._text:find("Party quest sharing: |cff40ff40On|r", 1, true))
+  assert(w.body._text:find("Options > AddOns > LittleTurtle", 1, true) and w.body._text:find("puts back what was there before", 1, true))
+  -- a reload is wanted: the secure button that runs /reload (addons can't reload the interface themselves)
+  local r = frames.LittleTurtleIntroReload
+  assert(r and r._shown and r._parent == w and r._template:find("SecureActionButtonTemplate", 1, true) and r._attr_type == "macro" and r._attr_macrotext == "/reload")
+  assert(w.status._text == "Reload the interface so everything takes effect.")
+  -- sized to its longest page
+  assert(w.body._width == 436 and w._height > 360 and w._height <= 768 - 120, "height "..tostring(w._height))
+
+  -- a page per feature: where it stands and what it does
+  w.next:Click(); local t = w.body._text
+  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 6" and w.back._shown)
+  assert(t:find("^|cff40ff40Applied|r") and t:find('layout called "LittleTurtle"', 1, true) and t:find("one of the game's built-in layouts", 1, true) and t:find("Switching Interface layout off goes back to it", 1, true))
+  w.next:Click(); t = w.body._text
+  assert(w.heading._text == "Keybindings" and t:find("^|cff40ff40Applied|r"))
+  assert(t:find("1 2 3 4 on the top row, Q E R F in the middle, Z X C V on the bottom", 1, true), "the keys as they read on screen")
+  assert(t:find("Action bar 1: no modifier", 1, true) and t:find("Action bar 2 (bottom left): Ctrl", 1, true) and t:find("Action bar 3 (bottom right): Shift", 1, true))
+  assert(t:find("Stance bar (this character's extra bar): Alt with 1 2 3 4 Q E R F", 1, true), "which bar this class's keys drive")
+  assert(t:find("G interacts", 1, true) and t:find("A and D strafe", 1, true) and t:find("5 to =", 1, true))
+  assert(t:find("Alt-Z hide the interface, Alt-X sit or move down, Alt-C character window, Alt-V show enemy nameplates, Alt-G target last hostile, Alt-T reply to a whisper", 1, true))
+  assert(t:find("/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt", 1, true) and t:find("puts back the keys that were bound before", 1, true))
+  -- it follows the modifiers as they change
+  lt("keybinds bar2=alt"); t = w.body._text
+  assert(t:find("Action bar 2 (bottom left): Alt", 1, true) and t:find("extra bar): Ctrl with 1 2 3 4 Q E R F", 1, true) and t:find("Ctrl-Z hide the interface", 1, true) and t:find("Ctrl-G target last hostile", 1, true))
+  box("LittleTurtle_Keybinds_extra").setting:SetValue("NONE"); t = w.body._text
+  assert(t:find("Action bar 1: Ctrl", 1, true) and t:find("extra bar): 1 2 3 4 Q E R F with no modifier", 1, true) and t:find("Z hide the interface, X sit", 1, true) and not t:find("target last hostile", 1, true))
+  lt("keybinds bar1=none bar2=ctrl bar3=shift extra=alt")
+  w.next:Click(); t = w.body._text
+  assert(w.heading._text == "Game settings" and t:find("^|cff40ff40Applied %(not on this client: swing timer") and t:find("two extra bottom action bars", 1, true))
+  for _, entry in ipairs(ns.gameSettings) do assert(t:find("- "..entry[3], 1, true), "lists "..entry[3]) end
+  w.next:Click(); t = w.body._text
+  assert(w.heading._text == "OneForAll settings" and t:find('"LittleTurtle" profile', 1, true) and t:find('the profile "Default"', 1, true) and t:find("switches back to it", 1, true))
+  w.next:Click(); t = w.body._text
+  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 6 of 6" and not w.next._shown and t:find("^|cff40ff40On|r") and t:find("Share button", 1, true))
+  w.back:Click(); assert(w.heading._text == "OneForAll settings" and w.next._shown)
+
+  -- its buttons: Options opens the panel, Close and the title bar's X close it
+  assert(opened == 0); w.options:Click(); assert(opened == 1 and not w._shown, "Options opens the panel")
+  -- /lt help and the button on the options panel open it again, on its first page
+  lt("help"); assert(w._shown and w.heading._text == "What LittleTurtle has set up")
+  w.close:Click(); assert(not w._shown)
+  assert(panel[1].kind == "button"); panel[1].click(); assert(w._shown); w.CloseButton:Click(); assert(not w._shown)
+  -- only /lt: the game's own /help is left alone, and /lt setup is no more
+  assert(SLASH_LITTLETURTLE1 == "/lt" and SLASH_LITTLETURTLE2 == "/littleturtle" and SLASH_LITTLETURTLE3 == nil and SlashCmdList.HELP == nil and count(SlashCmdList) == 1)
+  chat = {}; lt("setup"); assert(not w._shown and said("/lt help - ") and said("/lt restore - ") and said("/lt keybinds - ") and not said("/lt setup"), "an unknown word lists the commands")
+  local listed = #chat; chat = {}; lt("commands"); assert(#chat == listed)
+
+  -- how things stand: switched off, waiting for combat, couldn't be applied
+  lt("help"); lt("disable layout")
+  assert(w.body._text:find("Interface layout: |cff999999Switched off|r", 1, true), "an open window follows what happens")
+  combat = true; lt("enable layout")
+  assert(w.body._text:find("Interface layout: |cffffd100Waiting for combat to end|r", 1, true))
+  -- with the secure button on it, the window can be neither opened nor closed in combat
+  chat = {}; w.close:Click(); assert(w._shown and w.status._text:find("closes when it ends", 1, true))
+  assert(ns:ShowIntro() == false and said("can't be opened in combat"))
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(not w._shown and st("layout").status == "applied", "closed, and applied, when combat ends")
+  editModeError = "edit mode exploded"; lt("layout"); editModeError = nil
+  lt("help"); assert(w.body._text:find("Interface layout: |cffff4040Couldn't apply: edit mode exploded|r", 1, true), "a failed step, with the reason")
+  w.next:Click(); assert(w.heading._text == "Interface layout" and w.body._text:find("^|cffff4040Couldn't apply: edit mode exploded|r"))
+  tick("LittleTurtle_PartyQuests_enabled", false); lt("help"); assert(w.body._text:find("Party quest sharing: |cff999999Switched off|r", 1, true))
+  tick("LittleTurtle_PartyQuests_enabled", true)
+
+  -- the next login: not by itself again; from /lt help it opens without a Reload button, nothing having changed
+  login("Aly"); assert(not intro(), "once per character")
+  lt("help"); w = intro()
+  assert(w._shown and frames.LittleTurtleIntroReload == nil and w.status._text == "" and w.reload == nil, "no reload offered when none is needed")
+  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Interface layout: |cffff4040Couldn't apply", 1, true))
+  -- without a secure button on it, it opens and closes in combat too
+  w.close:Click(); combat = true; lt("help"); assert(w._shown); w.close:Click(); assert(not w._shown); combat = false
+  -- a step that wants a reload brings the button
+  lt("help"); lt("layout")
+  assert(frames.LittleTurtleIntroReload and frames.LittleTurtleIntroReload._shown and w.status._text:find("Reload the interface", 1, true))
+
+  -- only the keybindings on: they want no reload, so none is offered after the first setup either
+  newWorld(); LittleTurtleDB = { enabled = { Layout = false, GameSettings = false, OneForAllSetup = false } }
+  login("Aly", { layout = 2 }); w = intro()
+  assert(w and w._shown and frames.LittleTurtleIntroReload == nil and w.status._text == "")
+  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Game settings: |cff999999Switched off|r", 1, true))
+  assert(bound.Z == "ACTIONBUTTON1" and #world.layouts == 0 and equal(world.cvars, accountDefaults) and me.ofa.profile == "Default")
+  -- on a client where the secure button can't be made, the window says to type /reload
+  failTemplates["UIPanelButtonTemplate, SecureActionButtonTemplate"] = true
+  lt("enable settings")
+  assert(frames.LittleTurtleIntroReload == nil and w.status._text == "Type /reload so everything takes effect.")
+  -- everything switched off before a character's first login: nothing is applied, nothing opens
+  newWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+  login("Aly", { layout = 2 }); assert(untouched(2) and not intro() and #chat == 0)
+  -- a step switched on later, from another character, is applied here at the next login: the
+  -- window does not open by itself a second time for that
+  newWorld(); LittleTurtleDB = { enabled = { Layout = false } }
+  login("Aly", { layout = 2 }); assert(intro()._shown and st("layout") == nil and me.activeLayout == 2)
+  login("Bo"); lt("enable layout")
+  login("Aly"); assert(st("layout").status == "applied" and me.activeLayout == 3 and said("switched to the 'LittleTurtle' layout") and not intro(), "applied, without the window")
+  -- each character gets it once
+  newWorld(); login("Aly"); assert(intro()._shown); login("Bo"); assert(intro()._shown); login("Aly"); assert(not intro()); login("Bo"); assert(not intro())
+  say("INTRO OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Party quest sharing
+lua.execute(r'''
+newWorld(); login("Aly")
 local mm = frames.LittleTurtleMinimapButton; assert(mm and mm._shown)
 fire("QUEST_ACCEPTED", 1)
 local p = frames.LittleTurtleSharePrompt; assert(p and p._shown and p.button._text=="Share: Quest1")
@@ -447,7 +1130,8 @@ p.button:Click(); assert(pushed[2]==7 and not p._shown)
 mm._scripts.OnClick(mm, "LeftButton"); assert(p._shown and p.button._text=="Share: Quest1 (+1 more)" and #pushed==2)
 mm._scripts.OnClick(mm, "LeftButton"); assert(pushed[3]==1 and p.button._text=="Share: Quest7")
 p.close:Click(); assert(not p._shown)
-mm._scripts.OnClick(mm, "RightButton"); assert(ns.modules.PartyQuests.db.active==true)
+-- right-click: the options
+opened = 0; mm._scripts.OnClick(mm, "RightButton"); assert(opened == 1 and ns.modules.PartyQuests.db.active==true)
 ns.modules.PartyQuests.db.active=false; ns.modules.PartyQuests:OnOptionChanged("active", false)
 fire("QUEST_ACCEPTED", 11); assert(not p._shown)
 ns.modules.PartyQuests.db.active=true
@@ -459,5 +1143,5 @@ fire("QUEST_ACCEPTED", 12); assert(not p._shown, "solo: nothing queued")
 inGroup=true; inRaid=true; fire("QUEST_ACCEPTED", 12); assert(not p._shown); inRaid=false
 fire("QUEST_ACCEPTED", 12); assert(p._shown); clock = 500; p.button:Click(); assert(#pushed==3 and not p._shown, "stale dropped")
 SlashCmdList.LITTLETURTLE("disable partyquests"); assert(not mm._shown and not registered.QUEST_ACCEPTED)
-print("PARTY OK")
+say("PARTY OK")
 ''')
