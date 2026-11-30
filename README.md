@@ -14,12 +14,13 @@ they do.
 - WoW: Forever (interface 16001)
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
+- Auctionator (installed alongside; LittleTurtle still loads without it)
 
 ## Install
 
-Install LittleTurtle with the CurseForge app (or WowUp): it installs OneForAll and Spoken: English
-automatically. A manual zip download does not; in that case install those two yourself and copy this
-folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
+Install LittleTurtle with the CurseForge app (or WowUp): it installs OneForAll, Spoken: English and
+Auctionator automatically. A manual zip download does not; in that case install those yourself
+(LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
 ## Commands
 
