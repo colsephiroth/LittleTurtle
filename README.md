@@ -1,4 +1,4 @@
-# LittleTurtle
+# Little Turtle Forever
 
 A better out-of-the-box experience for World of Warcraft: Forever: the setup the game arguably
 should have shipped with.
