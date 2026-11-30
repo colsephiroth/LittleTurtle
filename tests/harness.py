@@ -16,7 +16,9 @@ local function mock(name)
     if k=="IsShown" then return function(s) return s._shown end end
     if k=="SetAttribute" then return function(s,a,v) s["_attr_"..a]=v end end
     if k=="Click" then return function(s) s._scripts.OnClick(s) end end
-    if k=="TitleText" or k=="TitleContainer" or k=="StartMoving" or k=="StopMovingOrSizing" then return nil end
+    if k=="SetChecked" then return function(s,v) s._checked=not not v end end
+    if k=="GetChecked" then return function(s) return s._checked end end
+    if k=="TitleText" or k=="TitleContainer" or k=="StartMoving" or k=="StopMovingOrSizing" or k=="Text" or k=="text" then return nil end
     return function() end
   end })
 end
@@ -68,6 +70,59 @@ QuestLogPushQuest = function() pushed[#pushed+1] = selected end
 Minimap = CreateFrame("Frame","Minimap")
 clock = 100; GetTime = function() return clock end
 fire("ADDON_LOADED","LittleTurtle"); fire("PLAYER_LOGIN")
+-- setup window: a checkbox per step (ticked by default), one "Apply selected" at the end
+do
+  local calls = {}
+  local keys = {}
+  for key, step in pairs(ns.setupSteps) do
+    keys[#keys+1] = key
+    step.apply = function() calls[#calls+1] = key return true end
+  end
+  assert(#keys == 4, "four setup steps registered, got "..#keys)
+  local printed = {}
+  local realPrint = ns.Print
+  ns.Print = function(_, ...) printed[#printed+1] = table.concat({...}, " ") end
+  ns.setupSteps.oneforall.apply = function() calls[#calls+1] = "oneforall" error("boom") end
+
+  SlashCmdList.LITTLETURTLE("setup")
+  local w = frames.LittleTurtleSetupFrame
+  assert(w and w._shown and w.primary._text == "Start" and not w.check._shown)
+  w.primary:Click()
+  assert(w.heading._text == "Interface layout" and w.check._shown and w.check._checked == true, "ticked by default")
+  assert(w.check.label._text == "Use the LittleTurtle layout")
+  assert(w.primary._text == "Next" and not w.secondary._shown, "no Apply/Skip on step pages")
+  w.primary:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == true)
+  w.check:SetChecked(false); w.check:Click()                  -- untick keybindings
+  w.primary:Click(); assert(w.heading._text == "Game settings" and w.check._checked == true)
+  w.back:Click(); assert(w.heading._text == "Keybindings" and w.check._checked == false, "paging keeps the choice")
+  w.primary:Click(); w.primary:Click(); assert(w.heading._text == "OneForAll settings")
+  w.primary:Click()
+  assert(w.heading._text == "Ready to apply" and not w.check._shown and w.primary._text == "Apply selected")
+  assert(w.body._text:find("Keybindings: |cff999999skipped", 1, true) and w.body._text:find("Interface layout: |cff40ff40will be applied", 1, true))
+  assert(#calls == 0, "nothing applied while paging")
+
+  combat = true; w.primary:Click()
+  assert(#calls == 0 and w.status._text:find("combat"), "combat guard"); combat = false
+
+  w.primary:Click()
+  assert(#calls == 3 and calls[1] == "layout" and calls[2] == "settings" and calls[3] == "oneforall", "ticked steps applied in order")
+  assert(w.heading._text == "All done" and not w.back._shown)
+  assert(w.body._text:find("Keybindings: |cff999999Skipped", 1, true), "unticked step reported skipped")
+  assert(w.body._text:find("OneForAll settings: |cffff4040Couldn't apply", 1, true) and printed[1]:find("boom"), "failure reported")
+  assert(w.reload and w.reload._shown and w.reload._attr_macrotext == "/reload" and not w.primary._shown, "secure reload offered")
+  w.secondary:Click(); assert(not w._shown)
+
+  -- reopening starts fresh; unticking everything leaves nothing to apply
+  calls = {}
+  SlashCmdList.LITTLETURTLE("setup")
+  assert(w._shown and w.heading._text == "Welcome to LittleTurtle" and not w.reload._shown)
+  w.primary:Click()
+  for _ = 1, 4 do assert(w.check._checked == true); w.check:SetChecked(false); w.check:Click(); w.primary:Click() end
+  assert(w.heading._text == "Ready to apply" and w.primary._text == "Close" and w.body._text:find("nothing will change"))
+  w.primary:Click(); assert(not w._shown and #calls == 0)
+  ns.Print = realPrint
+  print("SETUP OK")
+end
 local mm = frames.LittleTurtleMinimapButton; assert(mm and mm._shown)
 fire("QUEST_ACCEPTED", 1)
 local p = frames.LittleTurtleSharePrompt; assert(p and p._shown and p.button._text=="Share: Quest1")

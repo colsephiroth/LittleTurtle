@@ -4,7 +4,8 @@ A better out-of-the-box experience for World of Warcraft: Forever: the setup the
 should have shipped with.
 
 On first login a short setup window offers a sensible interface layout, keybindings and game
-settings, one step at a time, and nothing changes unless you click Apply. LittleTurtle also pulls in
+settings, one page each with a checkbox (ticked by default, untick what you don't want), and nothing
+changes until you click Apply selected on the last page. LittleTurtle also pulls in
 a small set of recommended addons as dependencies, and builds on them rather than repeating what
 they do.
 

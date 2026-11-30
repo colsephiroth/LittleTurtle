@@ -79,6 +79,7 @@ function M:OnEnable()
     ns:RegisterSetupStep({
         key = "oneforall", order = 4,
         title = "OneForAll settings",
+        label = "Use the LittleTurtle OneForAll profile",
         text = "Switches OneForAll to the LittleTurtle profile: automatic quest accept and turn-in, selling junk and repairing, the loot feed, quest markers, node glow, movable windows and the other quality-of-life options.\n\nYour current OneForAll profile is kept, and you can switch back in OneForAll's Settings > Profiles.",
         apply = function() return M:Apply() end,
     })

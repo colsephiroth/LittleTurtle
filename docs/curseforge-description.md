@@ -6,7 +6,7 @@
 
 A better out-of-the-box experience for World of Warcraft: Forever.
 
-Install this one addon with the CurseForge app. It brings a small set of recommended addons with it, and on your first login a short setup window walks you through a sensible interface layout, keybindings and game settings. Every step is Apply or Skip, and nothing changes unless you click Apply.
+Install this one addon with the CurseForge app. It brings a small set of recommended addons with it, and on your first login a short setup window walks you through a sensible interface layout, keybindings and game settings. Each step has a checkbox, ticked by default: untick anything you don't want, and nothing changes until you click Apply selected on the last page.
 
 Everything keeps the standard Blizzard look. LittleTurtle does not reskin the interface.
 

@@ -54,6 +54,7 @@ function M:OnEnable()
     ns:RegisterSetupStep({
         key = "keybinds", order = 2,
         title = "Keybindings",
+        label = "Use these keybindings",
         text = "Binds Q, E, R, F, Z, X, C and V to the main action bar, Ctrl with those keys to the bottom left bar, and Shift with those keys to the bottom right bar. The 5 to = keys are unbound.\n\nThis replaces whatever those keys do now.",
         apply = function() return M:Apply() end,
     })

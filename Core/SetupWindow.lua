@@ -1,11 +1,15 @@
 -- LittleTurtle: the setup window. A short step-by-step flow in a standard Blizzard-style frame.
 -- Opens once on first login and any time with /lt setup.
 --
+-- Each step gets a page with a checkbox (ticked by default). Paging changes nothing; the last
+-- page lists the choices and one "Apply selected" click runs the ticked steps in order.
+--
 -- Modules add a step with:
 --   ns:RegisterSetupStep({
 --       key = "layout", order = 1,
 --       title = "Interface layout",
 --       text = "What this step does, in a sentence or two.",
+--       label = "Use the LittleTurtle layout",   -- the checkbox text
 --       apply = function() return true end,   -- return true when it worked
 --   })
 local _, ns = ...
@@ -20,13 +24,15 @@ function ns:UnregisterSetupStep(key)
     self.setupSteps[key] = nil
 end
 
-local WIDTH, HEIGHT = 440, 300
+local WIDTH, HEIGHT = 440, 330
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff999999"
 
 local frame          -- built on first use
 local pages          -- welcome, one per step, finish
 local pageIndex = 1
+local checked = {}   -- checked[key] = true when the step's box is ticked
 local results = {}   -- results[key] = "applied" | "skipped" | "failed"
+local done = false   -- true once "Apply selected" has run
 
 local function BuildPages()
     local steps = {}
@@ -41,6 +47,14 @@ local function BuildPages()
     end
     pages[#pages + 1] = { kind = "finish" }
     return #steps
+end
+
+local function Steps()
+    local steps = {}
+    for i = 2, #pages - 1 do
+        steps[#steps + 1] = pages[i].step
+    end
+    return steps
 end
 
 local function MakeButton(parent, width)
@@ -111,6 +125,27 @@ local function CreateWindow()
     f.status:SetPoint("RIGHT", f, "RIGHT", -22, 0)
     f.status:SetJustifyH("LEFT")
 
+    -- The step's checkbox: the game's standard check button, with its label to the right.
+    local okCheck, check = pcall(CreateFrame, "CheckButton", "LittleTurtleSetupCheck", f, "UICheckButtonTemplate")
+    if not okCheck or not check then
+        check = CreateFrame("CheckButton", "LittleTurtleSetupCheck", f)
+        check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+        check:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
+        check:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
+        check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    end
+    check:SetSize(26, 26)
+    check:SetPoint("BOTTOMLEFT", 18, 44)
+    local label = check.Text or check.text
+    if not label then
+        label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        label:SetPoint("LEFT", check, "RIGHT", 2, 1)
+    end
+    label:SetFontObject("GameFontHighlight")
+    check.label = label
+    check:Hide()
+    f.check = check
+
     f.back = MakeButton(f, 80)
     f.back:SetPoint("BOTTOMLEFT", 16, 14)
     f.back:SetText("Back")
@@ -163,12 +198,39 @@ local function StatusLine(result)
     return ""
 end
 
+local function AnyChecked()
+    for _, step in ipairs(Steps()) do
+        if checked[step.key] then return true end
+    end
+    return false
+end
+
+-- The one place anything is changed: runs the ticked steps in order.
+local function ApplySelected()
+    if InCombat() then
+        frame.status:SetText(RED .. "You're in combat. Click Apply selected again when it ends.|r")
+        return
+    end
+    for _, step in ipairs(Steps()) do
+        if checked[step.key] then
+            local ok, worked = pcall(step.apply)
+            if not ok then ns:Print(step.title .. ": " .. tostring(worked)) end
+            results[step.key] = (ok and worked) and "applied" or "failed"
+        else
+            results[step.key] = "skipped"
+        end
+    end
+    done = true
+    Render()
+end
+
 function Render()
     local page = pages[pageIndex]
     local stepCount = #pages - 2
     local f = frame
 
-    f.back:SetShown(pageIndex > 1)
+    f.back:SetShown(pageIndex > 1 and not done)
+    f.check:Hide()
     f.primary:Show()
     if f.reload and f.reload:IsShown() and not InCombat() then f.reload:Hide() end
     f.status:SetText("")
@@ -182,7 +244,7 @@ function Render()
             f.primary:SetScript("OnClick", function() f:Hide() end)
             f.secondary:Hide()
         else
-            f.body:SetText(("LittleTurtle gives you a better starting setup than the game's defaults. This will walk you through %d quick steps. You choose Apply or Skip on each one, and nothing changes until you click Apply.\n\nYou can open this window again at any time with /lt setup."):format(stepCount))
+            f.body:SetText(("LittleTurtle gives you a better starting setup than the game's defaults. The next %d pages each show one change with a checkbox: untick anything you don't want. Nothing changes until you click Apply selected on the last page.\n\nYou can open this window again at any time with /lt setup."):format(stepCount))
             f.primary:SetText("Start")
             f.primary:SetScript("OnClick", function() GoTo(2) end)
             f.secondary:Show()
@@ -195,33 +257,37 @@ function Render()
         f.heading:SetText(step.title)
         f.progress:SetText(("Step %d of %d"):format(pageIndex - 1, stepCount))
         f.body:SetText(step.text)
-        f.status:SetText(StatusLine(results[step.key]))
+        f.check.label:SetText(step.label or ("Include: " .. step.title))
+        -- Let the label be clicked too, like the game's own options.
+        f.check:SetHitRectInsets(0, -((f.check.label:GetStringWidth() or 0) + 4), 0, 0)
+        f.check:SetChecked(checked[step.key])
+        f.check:Show()
+        f.primary:SetText("Next")
+        f.primary:SetScript("OnClick", function() GoTo(pageIndex + 1) end)
+        f.secondary:Hide()
 
-        if results[step.key] == "applied" then
-            f.primary:SetText("Next")
-            f.primary:SetScript("OnClick", function() GoTo(pageIndex + 1) end)
-            f.secondary:Hide()
-        else
-            f.primary:SetText("Apply")
-            f.primary:SetScript("OnClick", function()
-                local ok, worked = pcall(step.apply)
-                if not ok then ns:Print(step.title .. ": " .. tostring(worked)) end
-                results[step.key] = (ok and worked) and "applied" or "failed"
-                Render()
-            end)
-            f.secondary:Show()
-            f.secondary:SetText("Skip")
-            f.secondary:SetScript("OnClick", function()
-                results[step.key] = "skipped"
-                GoTo(pageIndex + 1)
-            end)
+    elseif not done then -- last page: review the choices, then one click applies them
+        f.heading:SetText("Ready to apply")
+        local lines = {}
+        for _, step in ipairs(Steps()) do
+            lines[#lines + 1] = step.title .. ": " .. (checked[step.key] and (GREEN .. "will be applied|r") or (GREY .. "skipped|r"))
         end
+        if AnyChecked() then
+            lines[#lines + 1] = "\nNothing has changed yet. Click Apply selected to make these changes, or go Back to change your choices."
+            f.primary:SetText("Apply selected")
+            f.primary:SetScript("OnClick", ApplySelected)
+        else
+            lines[#lines + 1] = "\nEvery step is unticked, so nothing will change."
+            f.primary:SetText("Close")
+            f.primary:SetScript("OnClick", function() f:Hide() end)
+        end
+        f.body:SetText(table.concat(lines, "\n"))
+        f.secondary:Hide()
 
-    else -- finish
+    else -- applied: show what happened
         f.heading:SetText("All done")
         local lines, anyApplied = {}, false
-        for i = 2, #pages - 1 do
-            local step = pages[i].step
+        for _, step in ipairs(Steps()) do
             local result = results[step.key] or "skipped"
             if result == "applied" then anyApplied = true end
             lines[#lines + 1] = step.title .. ": " .. StatusLine(result)
@@ -250,9 +316,21 @@ function ns:ShowSetup()
     if not frame then
         frame = CreateWindow()
         frame.back:SetScript("OnClick", function() GoTo(pageIndex - 1) end)
+        frame.check:SetScript("OnClick", function(button)
+            local page = pages[pageIndex]
+            if not page.step then return end
+            local on = button:GetChecked() and true or false
+            checked[page.step.key] = on
+            if PlaySound and SOUNDKIT then
+                PlaySound(on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+            end
+        end)
     end
     BuildPages()
-    results = {}
+    checked, results, done = {}, {}, false
+    for _, step in ipairs(Steps()) do
+        checked[step.key] = true -- the recommended setup, so every box starts ticked
+    end
     pageIndex = 1
     Render()
     frame:Show()

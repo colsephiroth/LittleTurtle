@@ -16,7 +16,7 @@ Tests for any new feature or dependency:
 ## Rules the owner has set
 
 - **Blizzard-native look.** No reskins (no ElvUI, EllesmereUI, Bartender, Plater-style replacements). Use the game's standard frame templates, fonts and buttons.
-- **Nothing silent.** Layout, keybindings, settings and addon configuration apply only when the player clicks Apply or runs a command. Never at login.
+- **Nothing silent.** Layout, keybindings, settings and addon configuration apply only when the player clicks Apply selected in the setup window or runs a command. Never at login. The setup window's checkboxes only record choices; paging through it changes nothing.
 - **No duplication.** Do not reimplement what a dependency already does. The first example module (auto-sell and repair) was removed for this reason.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag unprompted.
 - Minimap button does not toggle anything; toggles live in the options panel.
@@ -29,7 +29,7 @@ Least certain parts, most likely to need fixes:
 
 - `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`, `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to be preset count + position in the saved list.
 - `Modules/GameSettings.lua`: showing action bars 2 and 3 through `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)`, with a CVar fallback. Some CVar names may not exist on Forever; the command reports those.
-- `Core/SetupWindow.lua`: appearance (template `BasicFrameTemplateWithInset`, spacing, text fit) and the secure reload button.
+- `Core/SetupWindow.lua`: appearance (template `BasicFrameTemplateWithInset`, spacing, text fit), the step checkbox (`UICheckButtonTemplate`, its `.Text` label, clickable label via hit-rect insets) and the secure reload button.
 - `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table, type, name, default).
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly (see below).
 - `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
@@ -57,7 +57,7 @@ Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[ke
 Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options
 Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle)
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
-Core/SetupWindow.lua      setup wizard; ns:RegisterSetupStep{key, order, title, text, apply}
+Core/SetupWindow.lua      setup wizard: a checkbox page per step, one "Apply selected" at the end; ns:RegisterSetupStep{key, order, title, text, label, apply}
 Core/Boot.lua             ADDON_LOADED: db, modules, settings. PLAYER_LOGIN: enable modules, first-run window
 Modules/Layout*.lua       /lt layout, bundled Edit Mode layout string (LayoutData.lua)
 Modules/Keybind*.lua      /lt keybinds, bundled bindings (KeybindData.lua)
@@ -98,7 +98,7 @@ pip install lupa
 python3 tests/harness.py .
 ```
 
-It loads the addon under Lua 5.1 against mocked game functions and clicks through the setup window, the OneForAll step and party quest sharing. Expect `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
+It loads the addon under Lua 5.1 against mocked game functions and clicks through the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `SETUP OK` first and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
 
 ## Owner's machine (Windows)
 
