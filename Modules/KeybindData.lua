@@ -1,32 +1,40 @@
 -- LittleTurtle: the keybinding scheme applied by /lt keybinds and the setup window.
 --
--- Every bar uses the same twelve keys in the same order; what differs is the modifier held with
--- them. The player picks the modifier for each section on the setup window's keybinding page; the
--- defaults below are the owner's own setup. The rest of the file is the handful of other keys the
--- step sets, and what it clears first.
+-- Every bar uses the same keys; what differs is the modifier held with them. The player picks the
+-- modifier for each section on the setup window's keybinding page; the defaults below are the
+-- owner's own setup. The rest of the file is the handful of other keys the step sets, and what it
+-- clears first.
 local _, ns = ...
 
-ns.keybindData = {
-    -- Button 1 gets the first key, button 12 the last.
-    keys = { "1", "2", "3", "4", "Q", "E", "R", "F", "Z", "X", "C", "V" },
+-- The key for each button of an action bar, button 1 first.
+-- The bundled Edit Mode layout draws each action bar four buttons wide and three rows tall, and
+-- the game fills those bars from the bottom row up (button 1 is bottom left). So the order is the
+-- keyboard's rows reversed, and on screen a bar reads like the keyboard: 1 2 3 4 on the top row,
+-- Q E R F in the middle, Z X C V on the bottom. It only reads right with that layout: on a bar
+-- that is one row, or fills from the top, the same keys are simply in this order.
+local actionBarKeys = { "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "4" }
 
+-- The key for each button of the extra bar (pet, stance or totem), button 1 first. Those bars
+-- are a single row, so the order is plain left to right. The bar gets as many buttons as there
+-- are keys here.
+local extraBarKeys = { "1", "2", "3", "4", "Q", "E", "R", "F" }
+
+ns.keybindData = {
     -- The choices, in the order the setup page shows them. Each one is used by exactly one section.
     modifiers = { "NONE", "CTRL", "SHIFT", "ALT" },
     modifierNames = { NONE = "None", CTRL = "Ctrl", SHIFT = "Shift", ALT = "Alt" },
 
     -- The sections, in the order the setup page shows them. `command` is the binding command
-    -- with %d for the button number. The `extra` section has no command of its own: it follows
-    -- the character's class (see extraBars below).
+    -- with %d for the button number, and `keys` the key for each button (see the two lists above).
+    -- The `extra` section has no command of its own: it follows the character's class (see
+    -- extraBars below). Its keys are the bar's buttons; the rest of its layer carries the
+    -- bindings in `extraTail` below.
     sections = {
-        { key = "bar1", label = "Action bar 1", command = "ACTIONBUTTON%d", default = "NONE" },
-        { key = "bar2", label = "Action bar 2 (bottom left)", command = "MULTIACTIONBAR1BUTTON%d", default = "CTRL" },
-        { key = "bar3", label = "Action bar 3 (bottom right)", command = "MULTIACTIONBAR2BUTTON%d", default = "SHIFT" },
-        { key = "extra", label = "Pet, stance or totem bar", extra = true, default = "ALT" },
+        { key = "bar1", label = "Action bar 1", command = "ACTIONBUTTON%d", default = "NONE", keys = actionBarKeys },
+        { key = "bar2", label = "Action bar 2 (bottom left)", command = "MULTIACTIONBAR1BUTTON%d", default = "CTRL", keys = actionBarKeys },
+        { key = "bar3", label = "Action bar 3 (bottom right)", command = "MULTIACTIONBAR2BUTTON%d", default = "SHIFT", keys = actionBarKeys },
+        { key = "extra", label = "Pet, stance or totem bar", extra = true, default = "ALT", keys = extraBarKeys },
     },
-
-    -- The extra section only takes the first few keys of the order (1 2 3 4 Q E R F) for its
-    -- bar's buttons; the rest of its layer carries the bindings in `extraTail` below.
-    extraButtons = 8,
 
     -- A key can hold one binding, so the extra section's keys go to the one bar the character's
     -- class uses. `count` is how many buttons that bar has. A bar whose first command does not
@@ -63,8 +71,8 @@ ns.keybindData = {
     -- They are bound with the extra section's modifier (Alt by default), on the keys of its layer
     -- that the extra bar doesn't use, so they move with that modifier and can't collide with an
     -- action bar. Sheathe weapon (was Z) is left unbound.
-    -- Two cases are skipped when applying: a key the extra bar itself uses (if extraButtons is
-    -- raised past 8), and a key that `fixed` already sets (bare G, when the modifier is None).
+    -- Two cases are skipped when applying: a key the extra bar itself uses (if it is given more
+    -- keys), and a key that `fixed` already sets (bare G, when the modifier is None).
     -- Every key already bound to one of these commands is unbound first, so nothing lingers from
     -- the defaults or from an earlier apply with a different modifier.
     extraTail = {
