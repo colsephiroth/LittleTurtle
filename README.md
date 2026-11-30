@@ -16,7 +16,9 @@ they do.
 
 ## Install
 
-Copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
+Install LittleTurtle with the CurseForge app (or WowUp): it installs OneForAll and Spoken: English
+automatically. A manual zip download does not; in that case install those two yourself and copy this
+folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
 ## Commands
 
@@ -28,6 +30,7 @@ Copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 | `/lt layout` | Install and activate the bundled Edit Mode layout as "LittleTurtle" |
 | `/lt keybinds` | Apply the bundled keybindings |
 | `/lt settings` | Apply the bundled game settings and show the extra action bars |
+| `/lt oneforall` | Switch OneForAll to the bundled LittleTurtle profile |
 | `/lt setup` | Open the setup window (also opens once on first login) |
 | `/lt debug` | Toggle debug messages |
 

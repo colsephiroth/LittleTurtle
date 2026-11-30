@@ -121,12 +121,33 @@ local function CreateWindow()
     f.secondary = MakeButton(f, 90)
     f.secondary:SetPoint("RIGHT", f.primary, "LEFT", -6, 0)
 
+    -- Addons may not reload the interface themselves on Forever, so reloading goes through a
+    -- secure button that runs /reload. It sits on the frame at the primary button's spot (a secure
+    -- button cannot be anchored to an ordinary one) and is only shown on the last page.
+    local okReload, reload = pcall(CreateFrame, "Button", "LittleTurtleSetupReload", f, "UIPanelButtonTemplate, SecureActionButtonTemplate")
+    if okReload and reload then
+        reload:SetSize(110, 24)
+        reload:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
+        reload:SetText("Reload UI")
+        reload:RegisterForClicks("AnyUp", "AnyDown")
+        reload:SetAttribute("type", "macro")
+        reload:SetAttribute("macrotext", "/reload")
+        reload:Hide()
+        f.reload = reload
+    end
+
     return f
 end
 
 local Render -- forward declaration
 
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown()
+end
+
 local function GoTo(index)
+    -- The secure reload button can't be hidden in combat, so stay on the last page until it ends.
+    if frame.reload and frame.reload:IsShown() and InCombat() then return end
     pageIndex = math.max(1, math.min(index, #pages))
     Render()
 end
@@ -148,6 +169,8 @@ function Render()
     local f = frame
 
     f.back:SetShown(pageIndex > 1)
+    f.primary:Show()
+    if f.reload and f.reload:IsShown() and not InCombat() then f.reload:Hide() end
     f.status:SetText("")
     f.progress:SetText("")
 
@@ -203,16 +226,21 @@ function Render()
             if result == "applied" then anyApplied = true end
             lines[#lines + 1] = step.title .. ": " .. StatusLine(result)
         end
-        if anyApplied then
-            lines[#lines + 1] = "\nReload the interface so everything shows correctly."
+        local canReload = anyApplied and f.reload and not InCombat()
+        if canReload then
+            lines[#lines + 1] = "\nReload the interface so everything takes effect."
+        elseif anyApplied then
+            lines[#lines + 1] = "\nType /reload so everything takes effect."
         end
         f.body:SetText(table.concat(lines, "\n"))
-        f.primary:SetText(anyApplied and "Reload UI" or "Close")
-        f.primary:SetScript("OnClick", function()
-            f:Hide()
-            if anyApplied then ReloadUI() end
-        end)
-        f.secondary:SetShown(anyApplied)
+        if canReload then
+            f.primary:Hide()
+            f.reload:Show()
+        else
+            f.primary:SetText("Close")
+            f.primary:SetScript("OnClick", function() f:Hide() end)
+        end
+        f.secondary:SetShown(canReload)
         f.secondary:SetText("Close")
         f.secondary:SetScript("OnClick", function() f:Hide() end)
     end

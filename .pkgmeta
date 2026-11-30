@@ -1,0 +1,9 @@
+package-as: LittleTurtle
+
+# Addons the CurseForge app installs automatically alongside LittleTurtle.
+required-dependencies:
+  - oneforall-forever
+  - spoken-english
+
+ignore:
+  - README.md
