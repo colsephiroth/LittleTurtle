@@ -47,5 +47,3 @@ Use the CurseForge app or WowUp so these are installed automatically.
 | `/lt oneforall` | Apply the OneForAll profile again |
 | `/lt share` | Offer all your quests to the party |
 | `/lt list` | Show which parts are switched on |
-
-Source and issues: https://github.com/colsephiroth/LittleTurtle
