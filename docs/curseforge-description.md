@@ -33,7 +33,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **Auctionator:** a simpler auction house with shopping lists.
 - **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
 
-Use the CurseForge app or WowUp so these are installed automatically.
+Use the CurseForge app so these are installed automatically.
 
 ## Commands
 
