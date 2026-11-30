@@ -113,6 +113,8 @@ python3 tests/harness.py .
 
 It loads the addon under Lua 5.1 against mocked game functions, checks the options panel (the mock layout records headers and checkboxes in the order added: the sections, what sits under each, the flat fallback without the header function, the `order` field) and clicks through the keybinding page (modifier grid, what Apply binds, the class-following overrides), the setup window (checkbox defaults, paging, unticking, the combat guard, the final apply) and party quest sharing. Expect `OPTIONS OK`, `KEYS OK`, then `SETUP OK`, and `PARTY OK` on the last line. It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it when adding modules.
 
+CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`. At the owner's request (2026-11-30) a pull request into `main` from a branch of this repository is merged automatically (rebase, branch deleted) once the harness passes. Open it as a draft to hold it back. The workflow's token cannot merge a pull request that changes `.github/workflows`, so merge those by hand. Merging is not releasing: a release is still a `v*` tag, on the owner's say-so.
+
 ## Owner's machine (Windows)
 
 - Game: `C:\Program Files (x86)\World of Warcraft\_forever_\`

@@ -1,0 +1,64 @@
+# Runs the mocked-API test harness on every pull request and on pushes to main.
+#
+# A pull request into main from a branch of this repository is merged automatically (rebase,
+# branch deleted) once the harness passes. To hold one back, open it as a draft: drafts are
+# tested but not merged, and marking a draft ready merges it if the harness passes. Pull
+# requests from forks are tested but never merged from here.
+#
+# One limit: the workflow's own token may not merge a pull request that changes files under
+# .github/workflows, so those are merged by hand.
+name: Tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install lupa==2.8
+
+      # The harness exits non-zero on a failed assertion; PARTY OK is its last line when
+      # every block ran.
+      - name: Run the harness
+        run: |
+          python3 tests/harness.py . | tee harness.log
+          tail -n 1 harness.log | grep -qx "PARTY OK"
+
+  automerge:
+    needs: harness
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # --match-head-commit: merge only the commit the harness just tested.
+      - name: Merge the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --rebase --delete-branch
+          --match-head-commit "$HEAD_SHA"
