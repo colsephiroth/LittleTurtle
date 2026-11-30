@@ -3,11 +3,11 @@
 A better out-of-the-box experience for World of Warcraft: Forever: the setup the game arguably
 should have shipped with.
 
-On first login a short setup window offers a sensible interface layout, keybindings and game
-settings, one page each with a checkbox (ticked by default, untick what you don't want), and nothing
-changes until you click Apply selected on the last page. LittleTurtle also pulls in
-a small set of recommended addons as dependencies, and builds on them rather than repeating what
-they do.
+The first time you log in on a character, LittleTurtle sets up a sensible interface layout,
+keybindings, game settings and OneForAll profile. Everything is on by default and always
+reversible: what was there before is saved first, and each step has a switch that puts it back.
+A help window then explains what was set up. LittleTurtle also pulls in a small set of recommended
+addons as dependencies, and builds on them rather than repeating what they do.
 
 ## Requirements
 
@@ -22,32 +22,72 @@ Install LittleTurtle with the CurseForge app (or WowUp): it installs OneForAll, 
 Auctionator automatically. A manual zip download does not; in that case install those yourself
 (LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
+When you update a copy by hand, restart the game completely. This version added and renamed files
+(`Core\Setup.lua`, `Core\IntroWindow.lua` in place of `Core\SetupWindow.lua`), and the game only
+picks up new files when it starts; `/reload` is not enough.
+
+## What happens on first login
+
+A few seconds after a character's first login, once the world has loaded and you are out of combat
+(otherwise when combat ends), LittleTurtle applies these four steps in order:
+
+| Step | What it does | What is saved first |
+| --- | --- | --- |
+| Interface layout | Adds a "LittleTurtle" layout to Edit Mode and switches to it | Which layout was active |
+| Keybindings | The key scheme described under Keybindings below | The command of every key it binds or unbinds, and the self-cast modifier |
+| Game settings | Shows action bars 2 and 3 and sets the bundled game options | The old value of every option it changes, and whether the bars were shown |
+| OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
+
+Then the help window opens, once per character, and says what was applied. If a step could not be
+applied it says why; that step is not tried again by itself.
+
+Each step is applied once. LittleTurtle does not set anything again at later logins, so a key or an
+option you change by hand afterwards stays as you set it. The one exception is described under
+Keybindings below.
+
+What the game keeps for the whole account (the account's key bindings, account-wide options, the
+installed layout and the stored OneForAll profile) is set up and backed up once, not again for each
+character. What it keeps per character is done on each character's first login.
+
+## Undoing it
+
+Every step is a switch under Setup in the options (Options > AddOns > LittleTurtle, or `/lt`).
+Switching one off puts back what was there before: the layout that was active, the old command of
+each key, the old value of each option, the OneForAll profile. Switching it on again saves what is
+there at that moment and applies the step again. `/lt restore <step>` and `/lt restore all` do the
+same as switching off.
+
+The switches are for the whole account. A character you are not logged in on puts its own things
+back the next time it logs in. The LittleTurtle layout and OneForAll profile stay installed, so you
+can still pick them by hand. A layout or OneForAll profile you have chosen yourself since is not
+changed back. Nothing is changed in combat: it waits until combat ends and says so in chat.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `/lt` | Open the options panel |
-| `/lt list` | Show modules and whether they are on |
-| `/lt enable\|disable\|toggle <module>` | Switch a module |
-| `/lt layout` | Install and activate the bundled Edit Mode layout as "LittleTurtle" |
-| `/lt keybinds` | Apply the LittleTurtle keybindings, with the modifiers chosen in the setup window |
-| `/lt settings` | Apply the bundled game settings and show the extra action bars |
-| `/lt oneforall` | Switch OneForAll to the bundled LittleTurtle profile |
-| `/lt setup` | Open the setup window (also opens once on first login) |
+| `/lt help` | Open the help window: what has been set up on this character, and how to undo it |
+| `/lt restore <layout\|keybinds\|settings\|oneforall\|all>` | Switch a step off and put back what was there before |
+| `/lt layout` | Switch the step on and apply it again now: the layout is put back to the bundled version and activated |
+| `/lt keybinds` | The same for the keybindings. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
+| `/lt settings` | The same for the game settings and the extra action bars |
+| `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt share` | Offer every shareable quest in your log to the party |
+| `/lt list` | Show modules and whether they are on |
+| `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
+| `/lt commands` | List the commands in chat |
 | `/lt debug` | Toggle debug messages |
-
-Layout, keybindings and settings are only applied when you run the command, never at login. The one
-exception is described under Keybindings below.
 
 ## Options
 
-`/lt` opens the options panel (Options > AddOns > LittleTurtle). It is split into sections, each
-under a header:
+`/lt` opens the options panel (Options > AddOns > LittleTurtle). At the top is a button that opens
+the help window. Below it the panel is split into sections, each under a header:
 
 | Section | What is in it |
 | --- | --- |
-| Setup | A checkbox each for Layout, Keybinds, Game settings and OneForAll setup. Unticking one removes its `/lt` command and its page in the setup window. |
+| Setup | A switch each for Interface layout, Keybindings, Game settings and OneForAll settings. On means applied; switching one off puts back what was there before. |
+| Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
 | Party quest sharing | Enable (the whole feature), Share quests while in a party, Minimap button |
 | Advanced | Debug messages |
 
@@ -66,7 +106,7 @@ sit on the keyboard:
 The game fills those bars from the bottom row up, which is why button 1 is on `Z`. With another
 layout the keys stay on the same buttons, so the rows may read differently.
 
-The setup window's keybinding page lets you choose the modifiers:
+You choose the modifiers under Keybinding modifiers in the options, or with `/lt keybinds`:
 
 | Bar | Default modifier |
 | --- | --- |
@@ -75,16 +115,17 @@ The setup window's keybinding page lets you choose the modifiers:
 | Action bar 3 (bottom right) | Shift |
 | Pet, stance or totem bar (first eight buttons) | Alt |
 
-Each modifier is used by one bar, so choosing one that is taken swaps the two. `/lt keybinds` applies
-the same choice again.
+Each modifier is used by one bar, so choosing one that is taken swaps the two. While Keybindings is
+switched on, a change binds the keys again straight away: first back to the keys from before
+LittleTurtle, then with the new modifiers, so switching Keybindings off later still returns the keys
+you had.
 
 The last row follows your class. Those bars are a single row, so their first eight buttons take
-`1 2 3 4 Q E R F` from left to right. A key can only
-hold one binding, so on hunters and warlocks those keys drive the pet bar, on shamans the totem bar
-(where the game has one), and on every other class the stance bar. Once you have applied the
-keybindings, LittleTurtle points those keys at the right bar each time you log in, on every
-character. These are temporary bindings that are never saved, and they stop when you switch the
-Keybinds module off.
+`1 2 3 4 Q E R F` from left to right. A key can only hold one binding, so on hunters and warlocks
+those keys drive the pet bar, on shamans the totem bar (where the game has one), and on every other
+class the stance bar. This is the one thing LittleTurtle does at every login: while Keybindings is
+switched on, it points those keys at the right bar for the character. These are temporary bindings
+that are never saved, and they stop when you switch Keybindings off.
 
 The rest of that row's layer (`Z X C V`, and `G` and `T`) holds what the bar keys used to do. With
 the default Alt:
@@ -101,9 +142,9 @@ the default Alt:
 They move with the row's modifier. If you give that row no modifier, `G` stays Interact and target
 last hostile is left without a key.
 
-The step also binds `G` to interact with your target and `A` and `D` to strafe instead of turn, and
-unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys. Sheathe weapon
-ends up without a key.
+The step also binds `G` to interact with your target and `A` and `D` to strafe instead of turn,
+unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys, and turns
+self-cast on a modifier key off. Sheathe weapon ends up without a key.
 
 ## Leveling with friends
 
@@ -117,4 +158,17 @@ options.
 
 Each feature is one file in `Modules\`, listed in `LittleTurtle.toc`. See the header of
 `Core\Modules.lua` for the module template, including how a module chooses its section and place
-on the options panel.
+on the options panel, and the header of `Core\Setup.lua` for a feature that changes something the
+game keeps and so has to save it first and be able to put it back.
+
+## Testing
+
+```
+pip install lupa
+python3 tests/harness.py .
+```
+
+This loads the addon against a mocked game and checks its behaviour; it should end with `PARTY OK`.
+It cannot show that the real game behaves the same. To try a change in game, copy the folder into
+`Interface\AddOns` and `/reload`; if you added or renamed a file, restart the game completely
+instead, because new files are only picked up when it starts.
