@@ -23,6 +23,7 @@ Everything keeps the standard Blizzard look. LittleTurtle does not reskin the in
 
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
+- **Auctionator:** a simpler auction house with shopping lists. OneForAll uses its prices.
 
 Use the CurseForge app or WowUp so these are installed automatically. A manual zip download only contains LittleTurtle.
 

@@ -4,6 +4,7 @@ package-as: LittleTurtle
 required-dependencies:
   - oneforall-forever
   - spoken-english
+  - auctionator
 
 ignore:
   - README.md
