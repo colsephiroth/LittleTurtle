@@ -4,6 +4,9 @@ local addonName, ns = ...
 
 ns.name = addonName
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")) or "dev"
+-- Released builds have the real version filled in by the packager; a copy straight from the
+-- repository still has the placeholder.
+if ns.version:find("^@") then ns.version = "dev" end
 
 local PREFIX = "|cff4fc37aLittleTurtle|r: "
 

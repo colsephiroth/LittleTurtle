@@ -1,0 +1,38 @@
+<!-- Text for the CurseForge project page. Summary goes in the short "Summary" field. -->
+
+**Summary:** A better out-of-the-box setup for WoW: Forever. One install brings recommended addons and a short setup window for layout, keybindings and settings.
+
+# LittleTurtle
+
+A better out-of-the-box experience for World of Warcraft: Forever.
+
+Install this one addon with the CurseForge app. It brings a small set of recommended addons with it, and on your first login a short setup window walks you through a sensible interface layout, keybindings and game settings. Every step is Apply or Skip, and nothing changes unless you click Apply.
+
+Everything keeps the standard Blizzard look. LittleTurtle does not reskin the interface.
+
+## What you get
+
+- **Setup window** on first login (open it again with `/lt setup`):
+  - **Interface layout:** adds a "LittleTurtle" layout to Edit Mode and switches to it. Your existing layouts are kept.
+  - **Keybindings:** Q, E, R, F, Z, X, C, V for the main action bar, with Ctrl and Shift versions for the two bottom bars.
+  - **Game settings:** extra action bars, auto-loot, nameplates with class colours, health and mana text, target of target, cooldown numbers, combined bags, swing timer and quest levels.
+  - **OneForAll settings:** switches OneForAll to a tuned profile. Your current profile is kept.
+- **Leveling with friends:** when you accept a quest in a party, a Share button offers it to your group with one click. A minimap button offers all your quests at once.
+
+## Installed with it
+
+- **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
+- **Spoken: English:** voiced quests, gossip, zone lore and books.
+
+Use the CurseForge app or WowUp so these are installed automatically. A manual zip download only contains LittleTurtle.
+
+## Commands
+
+`/lt` options · `/lt setup` setup window · `/lt layout` · `/lt keybinds` · `/lt settings` · `/lt oneforall` · `/lt share` · `/lt list`
+
+## Notes
+
+- The layout was made on one screen size, so some frames may sit slightly differently on yours. Adjust them in Edit Mode.
+- Nothing is applied in combat.
+
+Source and issues: https://github.com/colsephiroth/LittleTurtle
