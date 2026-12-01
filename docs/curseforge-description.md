@@ -1,7 +1,3 @@
-<!-- Text for the CurseForge project page. Summary goes in the short "Summary" field. -->
-
-**Summary:** A better out-of-the-box setup for WoW: Forever. One install brings recommended addons and sets up layout, keybindings and settings on first login, with a switch to undo each.
-
 # LittleTurtle Forever
 
 A better out-of-the-box experience for World of Warcraft: Forever.
