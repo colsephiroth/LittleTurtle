@@ -10,6 +10,7 @@ required-dependencies:
   - baganator
   - shortest-path-forever
   - openmap
+  - forever-fishing
 
 ignore:
   - README.md

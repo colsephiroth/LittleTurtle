@@ -15,12 +15,12 @@ rather than repeating what they do.
 - WoW: Forever (interface 16001)
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
-- Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever and OpenMap (installed alongside; LittleTurtle still loads without them). They stay on their own settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and OpenMap
+- Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap and Forever Fishing (installed alongside; LittleTurtle still loads without them). They stay on their own settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and OpenMap
 
 ## Install
 
 Install LittleTurtle with the CurseForge app: it installs OneForAll, Spoken: English,
-Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever and OpenMap automatically. A manual zip download does not; in that case install those yourself
+Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap and Forever Fishing automatically. A manual zip download does not; in that case install those yourself
 (LittleTurtle needs the first two to load) and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
 
 OpenMap is the large one: about 230 MB to download and 600 MB on disk, nearly all of it map art.
