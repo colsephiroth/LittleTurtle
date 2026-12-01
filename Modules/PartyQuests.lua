@@ -5,19 +5,24 @@
 -- directly from a mouse click, never from an event or a timer, and never in combat. So accepted
 -- quests are queued and a small "Share" button appears; each click shares one quest.
 --
--- Sharing is switched on or off in the options (Options > AddOns > LittleTurtle).
+-- Sharing is the module's own switch: "Enable" under Party quest sharing in the options, and the
+-- right-click on the minimap button (the owner, 2026-12-01: "the minimap button for party quest
+-- sharing should toggle whether it's active on right click"). Both write the same saved value,
+-- which is one for the account like every module's.
 -- Minimap button: left-click offers your quests to the party (shares the next waiting quest, or
--- queues every shareable quest in your log), right-click opens the options. Command: /lt share.
+-- queues every shareable quest in your log), right-click switches sharing on or off. While it is
+-- off the button stays, dimmed, and a left-click only says so; "Minimap button" in the options
+-- hides the button itself. Command: /lt share.
 local _, ns = ...
 
 local M = ns:NewModule("PartyQuests", {
     title = "Party quest sharing",
-    desc = "Leveling with friends: offers each quest you accept to your party with one click.",
+    desc = "Offers the quests you accept to your party with one click. Right-clicking the minimap button switches it on or off too.",
     defaultEnabled = true,
     order = 50, -- a section of its own on the options panel, after Setup
     options = {
-        { key = "active", name = "Share quests while in a party", tooltip = "Offer every quest you accept to your party with a one-click Share button.", default = true },
-        { key = "minimap", name = "Minimap button", tooltip = "Show the LittleTurtle button on the minimap.", default = true },
+        { key = "active", name = "Share button when you accept a quest", tooltip = "In a party, show a Share button for each quest you accept. Off: only the minimap button and /lt share offer quests.", default = true },
+        { key = "minimap", name = "Minimap button", tooltip = "Show the LittleTurtle button on the minimap. It stays there, dimmed, while sharing is off.", default = true },
     },
 })
 
@@ -205,15 +210,47 @@ local function PlaceMinimapButton()
     minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
 end
 
+-- The state and what the two clicks do. While sharing is off a left-click does nothing, so only
+-- the right-click is named.
 local function ShowTooltip(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine("LittleTurtle")
-    GameTooltip:AddLine("Share on quest accept: " .. (M.db.active and "|cff40ff40on|r" or "|cffff4040off|r"), 1, 1, 1)
-    GameTooltip:AddLine("Left-click: offer my quests to the party", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Right-click: options", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Drag: move this button", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine(M.title .. ": " .. (M.enabled and "|cff40ff40On|r" or "|cff999999Off|r"), 1, 1, 1)
+    if M.enabled then
+        GameTooltip:AddLine("Left-click: offer all your quests", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: switch sharing off", 0.8, 0.8, 0.8)
+    else
+        GameTooltip:AddLine("Right-click: switch sharing on", 0.8, 0.8, 0.8)
+    end
+    GameTooltip:AddLine("Drag: move the button", 0.8, 0.8, 0.8)
     GameTooltip:Show()
+end
+
+-- For a left-click and /lt share while sharing is off.
+local function SayOff()
+    M:Print(M.db.minimap and "sharing is off. Right-click the minimap button to switch it on."
+        or "sharing is off. Switch it on in the options (/lt).")
+end
+
+-- The right-click: the module's switch, the same one as "Enable" in the options. One line in
+-- chat says where it stands now.
+function M:Toggle()
+    ns:SetModuleEnabled(self, not self.enabled)
+    ns:RefreshSwitch(self) -- the checkbox on an open options panel follows
+    self:Print(self.enabled and "switched on." or "switched off.")
+end
+
+-- The left-click and /lt share: offers the quests in the log, or shares the next one that waits.
+-- `clicked` says that this runs straight from a mouse click, which the game requires for sharing.
+function M:Offer(clicked)
+    if not self.enabled then
+        SayOff()
+    elseif clicked and #pending > 0 then
+        ShareNext()
+    else
+        self:QueueAll()
+    end
 end
 
 local function CreateMinimapButton()
@@ -240,14 +277,14 @@ local function CreateMinimapButton()
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     border:SetPoint("TOPLEFT")
 
-    b:SetScript("OnClick", function(_, mouseButton)
+    b:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
-            ns:OpenSettings()
-        elseif #pending > 0 then
-            ShareNext() -- a click on this button counts as the click the game requires
+            M:Toggle()
         else
-            M:QueueAll()
+            M:Offer(true) -- a click on this button counts as the click the game requires
         end
+        -- the tooltip that is up says how things stand now
+        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then ShowTooltip(self) end
     end)
     b:SetScript("OnEnter", ShowTooltip)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -266,17 +303,20 @@ local function CreateMinimapButton()
     return b
 end
 
+-- The button is there while "Minimap button" is ticked, whether sharing is on or off: it is
+-- what switches sharing on again. Off, its icon is grey and dimmed, the way the game shows a
+-- button that is not active.
 function UpdateMinimapButton()
-    local wanted = M.enabled and M.db.minimap and Minimap ~= nil
+    local wanted = M.db and M.db.minimap and Minimap ~= nil
     if not wanted then
         if minimapButton then minimapButton:Hide() end
         return
     end
     if not minimapButton then minimapButton = CreateMinimapButton() end
     PlaceMinimapButton()
-    if minimapButton.icon.SetDesaturated then
-        minimapButton.icon:SetDesaturated(not M.db.active)
-    end
+    local icon, dim = minimapButton.icon, M.enabled and 1 or 0.6
+    if icon.SetDesaturated then icon:SetDesaturated(not M.enabled) end
+    if icon.SetVertexColor then icon:SetVertexColor(dim, dim, dim) end
     minimapButton:Show()
 end
 
@@ -286,12 +326,9 @@ end
 function M:OnOptionChanged(key, value)
     if key == "minimap" then
         UpdateMinimapButton()
-    elseif key == "active" then
-        if not value then
-            pending = {}
-            UpdatePrompt()
-        end
-        UpdateMinimapButton()
+    elseif key == "active" and not value then
+        pending = {}
+        UpdatePrompt()
     end
 end
 
@@ -312,15 +349,26 @@ ns:RegisterIntroPage({
     end,
 })
 
+-- /lt share stays while sharing is off, and then says so, like the left-click.
+ns:RegisterCommand("share", function() M:Offer(false) end, "offer all my quests to the party")
+
+-- The minimap button does not wait for the module to be switched on: it is made at login, also
+-- while sharing is off.
+local atLogin = {}
+function M:OnInitialize()
+    ns:RegisterEvent(atLogin, "PLAYER_LOGIN", function()
+        ns:UnregisterEvent(atLogin, "PLAYER_LOGIN")
+        UpdateMinimapButton()
+    end)
+end
+
 function M:OnEnable()
     self:RegisterEvent("QUEST_ACCEPTED", "OnQuestAccepted")
     self:RegisterEvent("GROUP_ROSTER_UPDATE", "OnGroupChanged")
-    ns:RegisterCommand("share", function() M:QueueAll() end, "offer all my quests to the party")
     UpdateMinimapButton()
 end
 
 function M:OnDisable()
-    ns:UnregisterCommand("share")
     pending = {}
     UpdatePrompt()
     UpdateMinimapButton()

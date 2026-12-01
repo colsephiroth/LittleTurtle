@@ -95,6 +95,8 @@ local function mock(name)
     if k=="SetAttribute" then return function(s,a,v) s["_attr_"..a]=v end end
     if k=="Click" then return function(s) s._scripts.OnClick(s) end end
     if k=="SetChecked" then return function(s,v) s._checked=not not v end end
+    if k=="SetDesaturated" then return function(s,v) s._desaturated=not not v end end
+    if k=="SetVertexColor" then return function(s,r,g,b) s._colour={ r, g, b } end end
     if k=="GetChecked" then return function(s) return s._checked end end
     if k=="SetSize" then return function(s,w,h) s._width=w s._height=h end end
     if k=="SetWidth" then return function(s,v) s._width=v end end
@@ -126,6 +128,13 @@ SlashCmdList = {}
 C_AddOns = { GetAddOnMetadata = function(addon) return addon == "OneForAll" and "6.5.0" or "0.1.0" end,
   IsAddOnLoaded = function(addon) local loaded = world.addons[addon] == true return loaded, loaded end }
 ReloadUI = function() error("ReloadUI is protected") end
+-- the game's tooltip: who it is shown for, and its lines
+GameTooltip = { lines = {} }
+function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+function GameTooltip:Show() end
+function GameTooltip:Hide() self.owner, self.lines = nil, {} end
+function GameTooltip:IsOwned(frame) return self.owner == frame end
 
 -- the options panel ------------------------------------------------------------------------------
 -- What its layout holds, in the order it was added: a header { kind="header", name }, a checkbox or
@@ -134,8 +143,11 @@ panel = {}; opened = 0
 Settings = { VarType = { Boolean = "boolean", String = "string" } }
 local layout = { AddInitializer = function(_, initializer) panel[#panel+1] = initializer end }
 function Settings.RegisterVerticalLayoutCategory(n) return { GetID=function() return 7 end }, layout end
+-- `shown` is what its checkbox displays once it has been told to update. Telling it also runs its
+-- callback with the value it has, as the game's does.
 function Settings.RegisterAddOnSetting(category, variable, key, tbl, kind, name, default)
-  return { variable=variable, key=key, tbl=tbl, name=name, default=default, SetValueChangedCallback=function(s, fn) s.changed=fn end }
+  return { variable=variable, key=key, tbl=tbl, name=name, default=default, SetValueChangedCallback=function(s, fn) s.changed=fn end,
+    NotifyUpdate=function(s) s.shown = s.tbl[s.key] if s.changed then s.changed(s, s.tbl[s.key]) end end }
 end
 -- as in the game, a control is added to its category's layout when it is created
 function Settings.CreateCheckbox(category, setting, tooltip)
@@ -684,7 +696,7 @@ do
     "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
   local mods = list("# Keybinding modifiers", dropdowns)
   local party = { "# Party quest sharing", "LittleTurtle_PartyQuests_enabled=Enable",
-    "LittleTurtle_PartyQuests_active=Share quests while in a party", "LittleTurtle_PartyQuests_minimap=Minimap button" }
+    "LittleTurtle_PartyQuests_active=Share button when you accept a quest", "LittleTurtle_PartyQuests_minimap=Minimap button" }
   local advanced = { "# Advanced", "LittleTurtle_debug=Debug messages" }
   local sectioned = list(help, setup, mods, party, advanced)
 
@@ -788,7 +800,7 @@ do
     "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
     "LittleTurtle_PartyQuests_enabled=Party quest sharing",
-    "LittleTurtle_PartyQuests_active=Party quest sharing: Share quests while in a party",
+    "LittleTurtle_PartyQuests_active=Party quest sharing: Share button when you accept a quest",
     "LittleTurtle_PartyQuests_minimap=Party quest sharing: Minimap button", "LittleTurtle_debug=Debug messages")
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
@@ -4453,10 +4465,18 @@ end
 ''')
 
 # ---------------------------------------------------------------------------------------------
-# Party quest sharing
+# Party quest sharing: a Share button for each accepted quest, and the minimap button, whose
+# right-click switches sharing on or off
 lua.execute(r'''
 newWorld(); login("Aly")
+local P = ns.modules.PartyQuests
 local mm = frames.LittleTurtleMinimapButton; assert(mm and mm._shown)
+local function click(button) mm._scripts.OnClick(mm, button) end
+local function dimmed() return mm.icon._desaturated == true and mm.icon._colour[1] < 1 end
+local function bright() return mm.icon._desaturated == false and mm.icon._colour[1] == 1 end
+-- what the tooltip says when the mouse is on the button
+local function tip() mm._scripts.OnEnter(mm) local lines = copy(GameTooltip.lines) mm._scripts.OnLeave(mm) return lines end
+assert(P.enabled and bright(), "on by default, and the button shows it")
 fire("QUEST_ACCEPTED", 1)
 local p = frames.LittleTurtleSharePrompt; assert(p and p._shown and p.button._text=="Share: Quest1")
 assert(#pushed==0, "nothing shared without a click")
@@ -4467,21 +4487,86 @@ combat = true; p.button:Click(); assert(#pushed==0 and p._shown); combat = false
 p.button:Click(); assert(pushed[1]==1 and selected==99 and p.button._text=="Share: Quest7")
 p.button:Click(); assert(pushed[2]==7 and not p._shown)
 -- minimap left-click: queues all, then shares next
-mm._scripts.OnClick(mm, "LeftButton"); assert(p._shown and p.button._text=="Share: Quest1 (+1 more)" and #pushed==2)
-mm._scripts.OnClick(mm, "LeftButton"); assert(pushed[3]==1 and p.button._text=="Share: Quest7")
+click("LeftButton"); assert(p._shown and p.button._text=="Share: Quest1 (+1 more)" and #pushed==2)
+click("LeftButton"); assert(pushed[3]==1 and p.button._text=="Share: Quest7")
 p.close:Click(); assert(not p._shown)
--- right-click: the options
-opened = 0; mm._scripts.OnClick(mm, "RightButton"); assert(opened == 1 and ns.modules.PartyQuests.db.active==true)
-ns.modules.PartyQuests.db.active=false; ns.modules.PartyQuests:OnOptionChanged("active", false)
-fire("QUEST_ACCEPTED", 11); assert(not p._shown)
-ns.modules.PartyQuests.db.active=true
 assert(ns.commands.party==nil)
--- share all
+-- /lt share does what the left-click does when nothing waits
 SlashCmdList.LITTLETURTLE("share"); assert(p._shown and p.button._text=="Share: Quest1 (+1 more)")
 inGroup=false; fire("GROUP_ROSTER_UPDATE"); assert(not p._shown)
 fire("QUEST_ACCEPTED", 12); assert(not p._shown, "solo: nothing queued")
 inGroup=true; inRaid=true; fire("QUEST_ACCEPTED", 12); assert(not p._shown); inRaid=false
 fire("QUEST_ACCEPTED", 12); assert(p._shown); clock = 500; p.button:Click(); assert(#pushed==3 and not p._shown, "stale dropped")
-SlashCmdList.LITTLETURTLE("disable partyquests"); assert(not mm._shown and not registered.QUEST_ACCEPTED)
+clock = 100
+
+-- The tooltip: the state and the two clicks
+identical(tip(), { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer all your quests", "Right-click: switch sharing off", "Drag: move the button" })
+
+-- Right-click switches sharing off (the owner, 2026-12-01). It is the module's own switch, the
+-- one behind "Enable" on the options panel: the same saved value, one for the account.
+local enable = box("LittleTurtle_PartyQuests_enabled").setting
+assert(enable.tbl == LittleTurtleDB.enabled and enable.key == "PartyQuests" and enable.tbl[enable.key] == true)
+fire("QUEST_ACCEPTED", 1); assert(p._shown, "a quest is waiting")
+opened = 0; chat = {}; click("RightButton")
+assert(not P.enabled and LittleTurtleDB.enabled.PartyQuests == false and enable.tbl[enable.key] == false and enable.shown == false, "off, and the checkbox on the options panel agrees")
+assert(opened == 0, "it no longer opens the options")
+assert(#chat == 1 and chat[1] == "|cff4fc37aLittleTurtle|r: |cffaaaaaaParty quest sharing|r - switched off.", "one short line with the new state: "..tostring(chat[1]))
+assert(mm._shown and dimmed(), "the button stays on the minimap, dimmed")
+assert(not p._shown and not registered.QUEST_ACCEPTED and not registered.GROUP_ROSTER_UPDATE, "the quest that was waiting is dropped, and no new ones are noticed")
+identical(tip(), { "LittleTurtle", "Party quest sharing: |cff999999Off|r", "Right-click: switch sharing on", "Drag: move the button" })
+-- while it is off: no Share button for an accepted quest, and a left-click shares nothing and says why
+fire("QUEST_ACCEPTED", 13); assert(not p._shown, "no Share button while sharing is off")
+local before = #pushed; chat = {}; click("LeftButton")
+assert(#pushed == before and not p._shown and #chat == 1 and chat[1]:find("sharing is off. Right-click the minimap button to switch it on.", 1, true), "a left-click only says that it is off: "..tostring(chat[1]))
+chat = {}; SlashCmdList.LITTLETURTLE("share"); assert(#pushed == before and not p._shown and #chat == 1 and chat[1]:find("sharing is off.", 1, true), "/lt share too")
+assert(ns.commands.share ~= nil, "the command stays while sharing is off")
+-- right-click again: on, with one line, and everything works as before
+chat = {}; click("RightButton")
+assert(P.enabled and LittleTurtleDB.enabled.PartyQuests == true and enable.shown == true and bright() and mm._shown)
+assert(#chat == 1 and chat[1] == "|cff4fc37aLittleTurtle|r: |cffaaaaaaParty quest sharing|r - switched on.", tostring(chat[1]))
+fire("QUEST_ACCEPTED", 13); assert(p._shown and p.button._text == "Share: Quest13")
+click("LeftButton"); assert(pushed[#pushed] == 13 and not p._shown, "the left-click shares again")
+-- a tooltip that is up while the button is clicked follows
+mm._scripts.OnEnter(mm); click("RightButton"); assert(GameTooltip.lines[2] == "Party quest sharing: |cff999999Off|r" and GameTooltip.lines[3] == "Right-click: switch sharing on")
+click("RightButton"); assert(GameTooltip.lines[2] == "Party quest sharing: |cff40ff40On|r"); mm._scripts.OnLeave(mm)
+click("RightButton"); assert(#GameTooltip.lines == 0, "and none is put up when the mouse is not on the button"); click("RightButton")
+
+-- The checkbox on the options panel, and /lt toggle, are the same switch: the button follows them
+tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and mm._shown and dimmed(), "unticked: off, the button dimmed")
+click("RightButton"); assert(P.enabled and enable.tbl[enable.key] == true and enable.shown == true and bright(), "and the right-click ticks it again")
+SlashCmdList.LITTLETURTLE("disable partyquests"); assert(not P.enabled and mm._shown and dimmed() and not registered.QUEST_ACCEPTED)
+SlashCmdList.LITTLETURTLE("toggle partyquests"); assert(P.enabled and bright() and registered.QUEST_ACCEPTED ~= nil)
+
+-- "Minimap button" hides the button itself, whether sharing is on or off; remembered like the other choices
+assert(P.db.minimap == true and P.db == LittleTurtleDB.modules.PartyQuests, "on by default")
+tick("LittleTurtle_PartyQuests_minimap", false); assert(not mm._shown and P.enabled, "hidden; sharing stays on")
+fire("QUEST_ACCEPTED", 14); assert(p._shown, "and still works without the button"); p.close:Click()
+SlashCmdList.LITTLETURTLE("disable partyquests"); assert(not mm._shown, "and it stays hidden when sharing goes off")
+chat = {}; SlashCmdList.LITTLETURTLE("share"); assert(chat[1]:find("sharing is off. Switch it on in the options (/lt).", 1, true), "with no button to right-click, the options are named: "..tostring(chat[1]))
+tick("LittleTurtle_PartyQuests_minimap", true); assert(mm._shown and dimmed(), "shown again, dimmed while sharing is off")
+SlashCmdList.LITTLETURTLE("enable partyquests"); assert(bright())
+
+-- "Share button when you accept a quest" unticked: sharing is still on, by the minimap button and /lt share only
+tick("LittleTurtle_PartyQuests_active", false)
+assert(P.enabled and bright() and mm._shown, "sharing is on, and the button is not dimmed for it")
+fire("QUEST_ACCEPTED", 15); assert(not p._shown, "no Share button on accepting a quest")
+click("LeftButton"); assert(p._shown and p.button._text == "Share: Quest1 (+1 more)", "the left-click still offers the quests"); p.close:Click()
+tick("LittleTurtle_PartyQuests_active", true)
+
+-- Switched off, it stays off at the next login, for every character: the button is there, dimmed,
+-- and a right-click switches sharing on again
+click("RightButton"); assert(not P.enabled)
+login("Bo")
+P, mm, p = ns.modules.PartyQuests, frames.LittleTurtleMinimapButton, nil
+assert(not P.enabled and LittleTurtleDB.enabled.PartyQuests == false and mm and mm._shown and dimmed() and not registered.QUEST_ACCEPTED, "off for the account, with the button there")
+fire("QUEST_ACCEPTED", 1); assert(frames.LittleTurtleSharePrompt == nil)
+chat = {}; click("LeftButton"); assert(#chat == 1 and chat[1]:find("sharing is off", 1, true) and frames.LittleTurtleSharePrompt == nil)
+click("RightButton"); assert(P.enabled and bright() and registered.QUEST_ACCEPTED ~= nil)
+fire("QUEST_ACCEPTED", 1); assert(frames.LittleTurtleSharePrompt._shown)
+login("Aly"); assert(ns.modules.PartyQuests.enabled and frames.LittleTurtleMinimapButton._shown, "and on again for the account")
+-- with the button unticked, none is made at login, on or off
+LittleTurtleDB.modules.PartyQuests.minimap = false; login("Aly"); assert(frames.LittleTurtleMinimapButton == nil and ns.modules.PartyQuests.enabled)
+LittleTurtleDB.enabled.PartyQuests = false; login("Aly"); assert(frames.LittleTurtleMinimapButton == nil and not ns.modules.PartyQuests.enabled)
+tick("LittleTurtle_PartyQuests_minimap", true); assert(frames.LittleTurtleMinimapButton._shown, "ticked: there it is")
 say("PARTY OK")
 ''')
