@@ -32,6 +32,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **Baganator:** one bag window with search and an optional category view.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
+- **Forever Fishing:** one-button fishing, lure and gear handling, and a catch journal.
 
 Use the CurseForge app so these are installed automatically.
 
