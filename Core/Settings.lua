@@ -12,6 +12,7 @@ local _, ns = ...
 local ADVANCED = "Advanced"
 
 local dropdowns = {} -- { setting = ..., get = ... } for each dropdown on the panel
+local switches = {}  -- switches[module name] = the setting behind that module's on/off checkbox
 
 local function VariableName(...)
     return "LittleTurtle_" .. table.concat({ ... }, "_")
@@ -97,7 +98,7 @@ function ns:InitSettings()
 
     local category, layout = Settings.RegisterVerticalLayoutCategory("LittleTurtle")
     local canAdd = layout ~= nil and layout.AddInitializer ~= nil
-    dropdowns = {}
+    dropdowns, switches = {}, {}
 
     -- Near the top: the window that explains what has been set up.
     if canAdd and type(CreateSettingsButtonInitializer) == "function" then
@@ -123,7 +124,7 @@ function ns:InitSettings()
             if not option then
                 -- Under a header that is the module's own title, the label doesn't repeat it.
                 local own = sectioned and section.name == module.title
-                AddCheckbox(category, VariableName(module.name, "enabled"), module.name, self.db.enabled,
+                switches[module.name] = AddCheckbox(category, VariableName(module.name, "enabled"), module.name, self.db.enabled,
                     own and "Enable" or module.title, module.desc, module.defaultEnabled,
                     function(value) ns:SetModuleEnabled(module, value) end)
             else
@@ -170,6 +171,14 @@ function ns:RefreshOptions()
             setting:SetValue(entry.get()) -- the value it already has, so nothing is applied twice
         end
     end
+end
+
+-- Makes a module's on/off checkbox show the saved value, after something other than the panel
+-- has flipped the switch (the minimap button). The checkbox reads the same saved value, so a
+-- panel that is opened later is right anyway; this is for one that is open.
+function ns:RefreshSwitch(module)
+    local setting = switches[module.name]
+    if setting and setting.NotifyUpdate then setting:NotifyUpdate() end
 end
 
 function ns:OpenSettings()
