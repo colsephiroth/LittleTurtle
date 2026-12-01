@@ -10,8 +10,12 @@ starts a new session on a character: everything unsaved is dropped, the
 saved variables go through a plain-data copy as they would through their file, and the addon is
 loaded again from the .toc. That is what lets "the next login" and "a second character" be tested.
 
-It prints OPTIONS OK, KEYS OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK and PARTY OK (last). It is a
-mock: it proves logic and syntax, not that the real client behaves the same.
+The bindings have the game's defaults behind them (LoadBindings brings them back), a list of
+binding commands with their keys (GetNumBindings, GetBinding), and customise() for a player who
+has changed, cleared and added keys, also to macros and other addons' buttons.
+
+It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK and PARTY OK
+(last). It is a mock: it proves logic and syntax, not that the real client behaves the same.
 """
 import sys, lupa.lua51 as l
 root=sys.argv[1]; lua=l.LuaRuntime()
@@ -189,15 +193,48 @@ function Settings.SetValue(name, value)
 end
 
 -- the world: what the game keeps between sessions ---------------------------------------------
--- the game's default bindings that matter here
+-- the game's default bindings that matter here, which LoadBindings(the default set) brings back
 defaultBindings = { Q="STRAFELEFT", E="STRAFERIGHT", R="REPLY", F="INTERACTTARGET", Z="TOGGLESHEATH", X="SITORSTAND",
   C="TOGGLECHARACTER0", V="NAMEPLATES", A="TURNLEFT", D="TURNRIGHT", G="TARGETLASTHOSTILE", T="ATTACKTARGET",
   ["SHIFT-UP"]="PREVIOUSACTIONPAGE", ["SHIFT-DOWN"]="NEXTACTIONPAGE",
   ["SHIFT-MOUSEWHEELUP"]="PREVIOUSACTIONPAGE", ["SHIFT-MOUSEWHEELDOWN"]="NEXTACTIONPAGE",
-  ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK" }
+  ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK",
+  B="OPENALLBAGS", SPACE="JUMP", NUMLOCK="TOGGLEAUTORUN", BUTTON1="CAMERAORSELECTORMOVE", BUTTON2="TURNORACTION" }
 for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0","-","=" }) do defaultBindings[k] = "ACTIONBUTTON"..i end
 for i = 1, 6 do defaultBindings["SHIFT-"..i] = "ACTIONPAGE"..i end
 for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0" }) do defaultBindings["CTRL-"..k] = "BONUSACTIONBUTTON"..i end
+defaultClicks = { SELFCAST = "ALT" }
+-- The binding commands this client has, which GetBinding lists: the game's own (no totem bar),
+-- and one that another addon added. Anything else a key is bound to (a spell, a macro, an item,
+-- a click on a button) is in no list.
+function allCommands()
+  local list, seen = {}, {}
+  local function add(command) if not seen[command] then seen[command] = true list[#list+1] = command end end
+  for i = 1, 12 do add("ACTIONBUTTON"..i) add("MULTIACTIONBAR1BUTTON"..i) add("MULTIACTIONBAR2BUTTON"..i) end
+  for i = 1, 10 do add("BONUSACTIONBUTTON"..i) add("SHAPESHIFTBUTTON"..i) end
+  local rest = {}
+  for _, command in pairs(defaultBindings) do rest[#rest+1] = command end
+  table.sort(rest)
+  for _, command in ipairs(rest) do add(command) end
+  add("OTHERADDON_TOGGLE")
+  return list
+end
+-- A player who has made the keybindings their own, in the game's key bindings panel and in other
+-- addons. Every kind of difference from the defaults is in here.
+function customise(bindings, modifiedClicks)
+  bindings.Q = "TOGGLEAUTORUN"                               -- a default key bound to another command
+  bindings.B = nil                                           -- a default key the player unbound; LittleTurtle never binds it
+  bindings.V = nil                                           -- and one that LittleTurtle's keys include
+  bindings["CTRL-F5"] = "MACRO Heal"                         -- a macro
+  bindings["ALT-B"] = "CLICK OtherAddonButton1:LeftButton"   -- another addon's button
+  bindings["SHIFT-MOUSEWHEELUP"] = "SPELL Ghost Wolf"        -- a spell, on a key that has a default
+  bindings["ALT-CTRL-SHIFT-F9"] = "ITEM Hearthstone"         -- an item, with every modifier
+  bindings.H = "OTHERADDON_TOGGLE"                           -- a command another addon added
+  bindings.BUTTON4 = "JUMP"                                  -- a second key for a command (Space is the default)
+  bindings.PADLSHOULDER = "JUMP"                             -- and a third: a gamepad button, which only the game's list knows
+  modifiedClicks.SELFCAST = "CTRL"
+  return bindings
+end
 -- settings the game keeps for the whole account, and the ones it keeps per character. One already
 -- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
@@ -227,7 +264,7 @@ trackingDefaults = { Erzsuche = true, Banker = true, Mailbox = true, Repair = tr
   Battlemaster = false, TrainerClass = true, TrainerProfession = false, Auctioneer = false, TrivialQuests = false }
 function newWorld()
   world = {
-    bindings = copy(defaultBindings), clicks = { SELFCAST = "ALT" },   -- the account's saved bindings
+    bindings = copy(defaultBindings), clicks = copy(defaultClicks),    -- the account's saved bindings
     cvars = copy(accountDefaults),
     layouts = {},                                                       -- Edit Mode's saved layouts
     ofa = { profiles = { Default = ofaDefault() }, qol = ofaDefault().qol, nearbyAlertsEnabled = false, window = { alpha = 1 }, dungeonBrowse = { onlyFit = true } },
@@ -236,8 +273,11 @@ function newWorld()
     chars = {},
   }
   LittleTurtleDB = nil
-  bindingCommands = { "ACTIONBUTTON1", "BONUSACTIONBUTTON1", "SHAPESHIFTBUTTON1" }   -- no totem bar on this client
+  bindingCommands = allCommands()
   unknownEvents, failTemplates, proxyBars, editModeError, bindingError = {}, {}, false, nil, nil
+  -- the modern client: the default binding set is named by an enum, and there is no DEFAULT_BINDINGS
+  Enum.BindingSet, DEFAULT_BINDINGS, defaultSet, refused, bareBindings = { Default = 0, Account = 1, Character = 2 }, nil, 0, {}, false
+  GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
 end
 
@@ -287,6 +327,7 @@ function login(name, o)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
   overrides, registered, timers, frames, chat, errors, panel = {}, {}, {}, {}, {}, {}, {}
   saves, layoutSaves, editModeReads, opened, proxyCalls = 0, 0, 0, 0, 0
+  ops, resets = {}, 0
   combat = o.combat or false
   UISpecialFrames = {}
   Minimap = CreateFrame("Frame", "Minimap")
@@ -303,15 +344,40 @@ UnitName = function() return playerName end
 GetNormalizedRealmName = function() return "Realm" end
 UnitClass = function() return me.class, me.class end
 InCombatLockdown = function() return combat end
+-- bindings: `bound` is what is in force this session; only SaveBindings makes it last. `ops` is
+-- what was done to them this session, in order ("load 0", "bind Q", "unbind Q", "save 1"), and
+-- `resets` how often the defaults were loaded. Nothing of this may happen in combat.
+ops, resets, bindingInCombat = {}, 0, false
+local function did(op) ops[#ops+1] = op if combat then bindingInCombat = true end end
+function keysOf(command) local keys = {} for k, c in pairs(bound) do if c == command then keys[#keys+1] = k end end table.sort(keys) return unpack(keys) end
 GetNumBindings = function() return #bindingCommands end
-GetBinding = function(i) return bindingCommands[i] end
--- bindings: `bound` is what is in force this session; only SaveBindings makes it last
-SetBinding = function(k, c) if bindingError then error(bindingError) end bound[k] = c return true end
+-- the command, its category, then its keys (bareBindings: a client that gives the command only)
+GetBinding = function(i)
+  local command = bindingCommands[i]
+  if not command then return nil end
+  if bareBindings then return command end
+  return command, "BINDING_HEADER_OTHER", keysOf(command)
+end
+-- refused[action]: an action this client's SetBinding does not take
+SetBinding = function(k, c)
+  if bindingError then error(bindingError) end
+  if c and refused[c] then return nil end
+  did((c and "bind " or "unbind ")..k); bound[k] = c
+  return true
+end
 GetBindingAction = function(k) return bound[k] or "" end
-GetBindingKey = function(command) local keys = {} for k, c in pairs(bound) do if c == command then keys[#keys+1] = k end end table.sort(keys) return unpack(keys) end
+GetBindingKey = keysOf
 GetCurrentBindingSet = function() return me.set end
+-- the defaults (`defaultSet` is the number this client knows them by), or a saved set again
+LoadBindings = function(set)
+  did("load "..tostring(set))
+  if set == defaultSet then bound, clicks, resets = copy(defaultBindings), copy(defaultClicks), resets + 1
+  elseif set == 1 then bound, clicks = copy(world.bindings), copy(world.clicks)
+  elseif set == 2 and me.bindings then bound, clicks = copy(me.bindings), copy(me.clicks)
+  else error("LoadBindings: there is no binding set "..tostring(set)) end
+end
 SaveBindings = function(set)
-  saves = saves + 1
+  did("save "..tostring(set)); saves = saves + 1
   if set == 2 then me.bindings, me.clicks = copy(bound), copy(clicks) else world.bindings, world.clicks = copy(bound), copy(clicks) end
 end
 SetModifiedClick = function(action, modifier) clicks[action] = modifier end
@@ -393,6 +459,30 @@ function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c a
 function status(key) return ns:FeatureStatus(ns.features[key]) end
 function intro() return frames.LittleTurtleIntroFrame end
 featureKeys = { "layout", "keybinds", "settings", "oneforall" }
+-- What every apply of the keybindings ends at: the game's defaults with LittleTurtle's keys on top.
+-- p1, p2, p3 and px are what is held with action bars 1 to 3 and with the extra bar ("", "CTRL-",
+-- "SHIFT-" or "ALT-"). With `base`, the keys go on top of those bindings instead: what the version
+-- before 2026-11-30 did, which layered its keys over the player's own.
+function scheme(p1, p2, p3, px, base)
+  local e = copy(base or defaultBindings)
+  -- unbound by command: action bar paging, the default pet bar keys, the six displaced defaults
+  local displaced = { TOGGLEUI = true, SITORSTAND = true, TOGGLECHARACTER0 = true, NAMEPLATES = true, TARGETLASTHOSTILE = true, REPLY = true }
+  for k, c in pairs(copy(e)) do
+    if c:find("^ACTIONPAGE%d$") or c == "PREVIOUSACTIONPAGE" or c == "NEXTACTIONPAGE" or c:find("^BONUSACTIONBUTTON%d+$") or displaced[c] then e[k] = nil end
+  end
+  e.G, e.A, e.D = "INTERACTTARGET", "STRAFELEFT", "STRAFERIGHT"
+  for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do e[k] = nil end
+  for i, k in ipairs({ "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "4" }) do
+    e[p1..k], e[p2..k], e[p3..k] = "ACTIONBUTTON"..i, "MULTIACTIONBAR1BUTTON"..i, "MULTIACTIONBAR2BUTTON"..i
+  end
+  -- the extra bar's own keys hold nothing real (an override takes them); the rest of its layer
+  -- carries the displaced defaults, except bare G, which interacts
+  for _, k in ipairs({ "1", "2", "3", "4", "Q", "E", "R", "F" }) do e[px..k] = nil end
+  for k, c in pairs({ Z = "TOGGLEUI", X = "SITORSTAND", C = "TOGGLECHARACTER0", V = "NAMEPLATES", G = "TARGETLASTHOSTILE", T = "REPLY" }) do
+    if not (px == "" and k == "G") then e[px..k] = c end
+  end
+  return e
+end
 -- true while a fresh world on a new character (active layout `layoutIndex`) is exactly as the game left it
 function untouched(layoutIndex)
   return equal(bound, defaultBindings) and equal(world.bindings, defaultBindings) and clicks.SELFCAST == "ALT" and world.clicks.SELFCAST == "ALT"
@@ -493,6 +583,10 @@ do
     local module = feature.module
     assert(module.section == "Setup" and module.desc:find("Switching it off") and module.desc:find("before"), module.name.."'s tooltip says how it is undone")
   end
+  -- the keybindings' tooltip also says what happens to the player's own keys
+  local tip = ns.modules.Keybinds.desc
+  assert(tip:find("saved first", 1, true) and tip:find("reset to the game's defaults before LittleTurtle's are applied", 1, true)
+    and tip:find("Switching it off puts back the keybindings you had before, including keys bound in other addons", 1, true), "the keybindings tooltip: "..tip)
   -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
   assert(ns.modules.Keybinds.optionsSection == "Keybinding modifiers")
   for i, section in ipairs({ "bar1", "bar2", "bar3", "extra" }) do
@@ -626,13 +720,17 @@ do
     assert(clicks.SELFCAST == "NONE")
     identical(world.bindings, bound, "what is bound is also saved")
   end
-  -- the backup: every key in it holds what the game had before LittleTurtle, and every key that
-  -- is not what the game had is in it
+  -- the backup: the snapshot is every keybinding there was before LittleTurtle, all of them and
+  -- nothing else, with the self-cast modifier beside it
   local function backupIsOriginal(store, original)
-    for k, command in pairs(store.keys) do assert(command == (original[k] or ""), "the backup of "..k.." is "..tostring(command)) end
-    for k in pairs(original) do if bound[k] ~= original[k] then assert(store.keys[k] ~= nil, k.." was changed without a backup") end end
-    for k in pairs(bound) do if bound[k] ~= original[k] then assert(store.keys[k] ~= nil, k.." was bound without a backup") end end
-    assert(store.clicks.SELFCAST == "ALT", "the self-cast modifier is backed up")
+    identical(store.snapshot, original, "the snapshot is the keybindings from before LittleTurtle")
+    assert(store.keys == nil and store.clicks.SELFCAST == "ALT", "the self-cast modifier is backed up")
+  end
+  -- one apply: the game's defaults are loaded first, LittleTurtle's keys bound on them, and that is saved
+  local function oneApply(what)
+    assert(resets == 1 and ops[1] == "load 0" and ops[#ops] == "save 1", what..": reset, bind, save; got "..tostring(ops[1]).." ... "..tostring(ops[#ops]))
+    for i = 2, #ops - 1 do assert(ops[i]:find("^bind ") or ops[i]:find("^unbind "), what..": "..ops[i].." in the middle") end
+    ops, resets = {}, 0
   end
 
   newWorld(); login("Aly", { wait = false })
@@ -651,11 +749,12 @@ do
     "the extra bar is one row: its buttons stay in plain key order")
   others()
   assert(bound["SHIFT-R"] == "MULTIACTIONBAR2BUTTON7" and bound["CTRL-R"] == "MULTIACTIONBAR1BUTTON7" and bound.T == "ATTACKTARGET")
-  assert(saves == 1, "saved once")
+  assert(saves == 1, "saved once"); oneApply("the first apply")
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-"), "the game's defaults with LittleTurtle's keys on top")
   local store = LittleTurtleDB.account.keybinds
   backupIsOriginal(store, defaultBindings)
-  assert(store.keys.Q == "STRAFELEFT" and store.keys["5"] == "ACTIONBUTTON5" and store.keys["SHIFT-UP"] == "PREVIOUSACTIONPAGE" and store.keys["CTRL-1"] == "BONUSACTIONBUTTON1"
-    and store.keys["ALT-Z"] == "TOGGLEUI" and store.keys["ALT-T"] == "" and store.keys.T == nil, "written keys, keys unbound by command, and keys that had nothing")
+  assert(store.snapshot.Q == "STRAFELEFT" and store.snapshot["5"] == "ACTIONBUTTON5" and store.snapshot["SHIFT-UP"] == "PREVIOUSACTIONPAGE" and store.snapshot.T == "ATTACKTARGET"
+    and store.snapshot["ALT-T"] == nil and store.modifiers == "NONE CTRL SHIFT ALT", "keys LittleTurtle binds, keys it leaves alone, and nothing for a key that had nothing")
 
   -- the dropdowns on the options panel
   local dd = {}
@@ -676,8 +775,10 @@ do
   others()
   assert(bound["ALT-G"] == nil and bound["ALT-T"] == nil, "nothing is left behind on the old layer")
   assert(K.db.modifiers.bar2 == "ALT" and K.db.modifiers.extra == "CTRL" and saves == 2)
+  oneApply("a modifier change")   -- the same path as the first apply: no going back to the earlier keys first
+  identical(bound, scheme("", "ALT-", "SHIFT-", "CTRL-"), "the defaults with the keys on their new modifiers")
   backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)   -- still the keys from before LittleTurtle
-  assert(LittleTurtleDB.account.keybinds.keys["ALT-Z"] == "TOGGLEUI" and LittleTurtleDB.account.keybinds.keys["CTRL-G"] == "")
+  assert(LittleTurtleDB.account.keybinds.modifiers == "NONE ALT SHIFT CTRL")
   dd.bar2:SetValue("ALT"); assert(saves == 2, "choosing the modifier it has changes nothing")
   -- a client whose settings have no NotifyUpdate: the other dropdown is set to the value it has
   for _, s in ipairs(sections) do dd[s].NotifyUpdate = nil end
@@ -686,13 +787,14 @@ do
   bar("CTRL-", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("SHIFT-", "MULTIACTIONBAR2BUTTON%d")
   extra("", "SHAPESHIFTBUTTON%d"); others()   -- with no modifier the bare keys are overridden and G stays Interact
   assert(bound["CTRL-G"] == nil and bound["CTRL-T"] == nil, "the Ctrl layer's leftovers are unbound")
-  assert(bound.T == "REPLY" and saves == 3, "bound once per change")
+  assert(bound.T == "REPLY" and saves == 3, "bound once per change"); oneApply("another change")
+  identical(bound, scheme("CTRL-", "ALT-", "SHIFT-", ""))
   backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
-  -- each change starts again from the keys the game had, so a key the scheme no longer uses gets
-  -- its old command back: T, once the extra bar's layer is off the bare keys
+  -- each change starts again from the game's defaults, so a key the scheme no longer uses has
+  -- its default again: T, once the extra bar's layer is off the bare keys
   dd.extra:SetValue("CTRL")
   shows({ "NONE", "ALT", "SHIFT", "CTRL" })
-  assert(bound.T == "ATTACKTARGET", "T is "..tostring(bound.T))
+  assert(bound.T == "ATTACKTARGET", "T is "..tostring(bound.T)); oneApply("and back")
   bar("", "ACTIONBUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
   backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
   dd.extra:SetValue("NONE"); shows({ "CTRL", "ALT", "SHIFT", "NONE" })
@@ -714,6 +816,7 @@ do
   backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
   lt("keybinds BAR1=Shift Bar3=None extra=ctrl bar2=alt"); shows({ "SHIFT", "ALT", "NONE", "CTRL" })
   bar("SHIFT-", "ACTIONBUTTON%d"); bar("ALT-", "MULTIACTIONBAR1BUTTON%d"); bar("", "MULTIACTIONBAR2BUTTON%d"); extra("CTRL-", "SHAPESHIFTBUTTON%d"); others()
+  identical(bound, scheme("SHIFT-", "ALT-", "", "CTRL-"))
   lt("keybinds bar1=none bar2=ctrl bar3=shift extra=alt"); shows({ "NONE", "CTRL", "SHIFT", "ALT" })
   -- what can't be read changes nothing
   local calm, calmSaves = copy(bound), saves
@@ -723,8 +826,10 @@ do
     assert(equal(bound, calm) and saves == calmSaves and chat[#chat]:find("usage: /lt keybinds", 1, true), "'"..bad.."' is refused")
     shows({ "NONE", "CTRL", "SHIFT", "ALT" })
   end
-  -- plain /lt keybinds binds the same keys again
-  bound.Z = "JUMP"; lt("keybinds"); assert(bound.Z == "ACTIONBUTTON1" and saves == calmSaves + 1)
+  -- plain /lt keybinds binds the same keys again, from the defaults: a key bound by hand since is cleared
+  bound.Z = "JUMP"; bound.H = "JUMP"; ops, resets = {}, 0
+  lt("keybinds"); assert(bound.Z == "ACTIONBUTTON1" and bound.H == nil and saves == calmSaves + 1); oneApply("/lt keybinds")
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-"))
   backupIsOriginal(LittleTurtleDB.account.keybinds, defaultBindings)
   K.db.modifiers = { bar1 = "ALT", bar2 = "ALT", bar3 = "SHIFT", extra = "NONE" }
   assert(K:Modifiers().bar1 == "NONE" and K:Modifiers().extra == "ALT", "a broken saved choice falls back to the defaults")
@@ -734,6 +839,7 @@ do
   combat = true; calm = copy(bound); chat = {}
   dd.bar3:SetValue("ALT")
   assert(equal(bound, calm) and K.db.modifiers.bar3 == "ALT" and said("combat") and status("keybinds") == "waiting", "no binding in combat")
+  assert(not bindingInCombat, "the bindings were not touched in combat")
   combat = false; fire("PLAYER_REGEN_ENABLED")
   bar("ALT-", "MULTIACTIONBAR2BUTTON%d"); extra("SHIFT-", "SHAPESHIFTBUTTON%d"); others()
   assert(status("keybinds") == "applied")
@@ -746,7 +852,7 @@ do
   assert(count(overrides) == 0, "a new character: nothing before its first pass")
   runTimers()
   assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1" and overrides["ALT-F"] == "BONUSACTIONBUTTON8" and overrides["ALT-Z"] == nil and count(overrides) == 8, "hunter: pet bar")
-  assert(saves == 0 and st("keybinds").status == "applied" and st("keybinds").backup.keys == nil, "not bound again from a second character")
+  assert(saves == 0 and #ops == 0 and st("keybinds").status == "applied" and st("keybinds").backup.snapshot == nil, "neither reset nor bound again from a second character")
   identical(LittleTurtleDB.account.keybinds, accountBackup, "no second backup of LittleTurtle's own keys")
   login("Lock", { class = "WARLOCK" }); assert(overrides["ALT-Q"] == "BONUSACTIONBUTTON5", "warlock: pet bar")
   login("Sham", { class = "SHAMAN" }); assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and count(overrides) == 8, "shaman without a totem bar: stance bar")
@@ -761,9 +867,300 @@ do
   login("Hun", { combat = true, wait = false }); assert(count(overrides) == 0, "not set in combat")
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(overrides["ALT-1"] == "BONUSACTIONBUTTON1", "set when combat ends")
   combat = true; lt("disable keybinds"); assert(count(overrides) == 8 and bound.Z == "ACTIONBUTTON1", "nothing cleared or put back in combat")
+  assert(not bindingInCombat)
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(count(overrides) == 0, "cleared when combat ends")
   identical(bound, defaultBindings, "and the keys are back")
   say("KEYS OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Keybindings on a player who has their own: everything is saved first (the snapshot), the keys are
+# reset to the game's defaults, LittleTurtle's go on top; switching it off puts every key back
+lua.execute(r'''
+do
+  local function store() return LittleTurtleDB.account.keybinds end
+  local function ours() return scheme("", "CTRL-", "SHIFT-", "ALT-") end   -- with the default modifiers
+  local onlyKeybinds = { Layout = false, GameSettings = false, OneForAllSetup = false }
+  -- a new world whose account bindings are a player's own; returns them
+  local function playerWorld()
+    newWorld(); LittleTurtleDB = { enabled = copy(onlyKeybinds) }
+    return copy(customise(world.bindings, world.clicks))
+  end
+  -- the three ways of switching the feature off
+  local offs = { checkbox = function() tick("LittleTurtle_Keybinds_enabled", false) end, restore = function() lt("restore keybinds") end, disable = function() lt("disable keybinds") end }
+
+  local mine = playerWorld()
+  assert(not equal(mine, defaultBindings) and mine.B == nil and mine.V == nil and mine.SPACE == "JUMP" and world.clicks.SELFCAST == "CTRL")
+
+  -- The snapshot comes first. Seen at the moment the defaults are loaded: it is stored, it is
+  -- complete, and nothing has been changed yet.
+  local seen
+  local realLoad = LoadBindings
+  LoadBindings = function(set)
+    if not seen then
+      seen = { snapshot = copy(store() and store().snapshot), clicks = copy(store() and store().clicks), bound = copy(bound), live = copy(clicks),
+        saved = copy(world.bindings), ops = #ops, saves = saves }
+    end
+    return realLoad(set)
+  end
+  login("Aly")
+  LoadBindings = realLoad
+  assert(seen and seen.ops == 0 and seen.saves == 0, "the snapshot is taken before anything is done to the bindings")
+  identical(seen.snapshot, mine, "the snapshot holds every keybinding the player has, before anything changes")
+  identical(seen.bound, mine, "nothing had changed when it was taken"); identical(seen.saved, mine)
+  assert(seen.clicks.SELFCAST == "CTRL" and seen.live.SELFCAST == "CTRL", "the self-cast modifier is saved before the reset as well")
+  local snapshot = store().snapshot
+  identical(snapshot, mine, "and that is what is kept"); assert(store().keys == nil and store().clicks.SELFCAST == "CTRL")
+  assert(snapshot.Q == "TOGGLEAUTORUN", "a default key the player bound to something else")
+  assert(snapshot.B == nil and snapshot.V == nil, "a default key the player unbound is not in it: not in it means not bound")
+  assert(snapshot["CTRL-F5"] == "MACRO Heal" and snapshot["ALT-B"] == "CLICK OtherAddonButton1:LeftButton" and snapshot["SHIFT-MOUSEWHEELUP"] == "SPELL Ghost Wolf"
+    and snapshot["ALT-CTRL-SHIFT-F9"] == "ITEM Hearthstone", "keys bound to a macro, another addon's button, a spell and an item, which no list of commands has")
+  assert(snapshot.SPACE == "JUMP" and snapshot.BUTTON4 == "JUMP" and snapshot.PADLSHOULDER == "JUMP", "every key of a command, also a key that is not among the ones asked for by name")
+  assert(snapshot.H == "OTHERADDON_TOGGLE" and snapshot.T == "ATTACKTARGET" and snapshot.BUTTON1 == "CAMERAORSELECTORMOVE", "another addon's command, and keys LittleTurtle never binds")
+  for key in pairs(snapshot) do assert(type(key) == "string" and not key:find("BINDING_HEADER", 1, true), "a category is not a key: "..key) end
+
+  -- Then the reset to the game's defaults, then LittleTurtle's keys, then saved: the result is the
+  -- defaults with the scheme on top, whatever the player had
+  assert(ops[1] == "load 0" and ops[#ops] == "save 1" and resets == 1 and saves == 1, "reset first, saved last: "..ops[1].." ... "..ops[#ops])
+  identical(bound, ours(), "the game's defaults with LittleTurtle's keys on top"); identical(world.bindings, bound, "saved")
+  for _, key in ipairs({ "CTRL-F5", "ALT-B", "ALT-CTRL-SHIFT-F9", "H", "BUTTON4", "PADLSHOULDER", "SHIFT-MOUSEWHEELUP" }) do assert(bound[key] == nil, "the player's "..key.." is cleared") end
+  assert(bound.B == "OPENALLBAGS" and bound.Q == "ACTIONBUTTON5" and bound.V == "ACTIONBUTTON4" and bound.SPACE == "JUMP", "defaults the player had changed are defaults again, under the scheme")
+  assert(clicks.SELFCAST == "NONE" and world.clicks.SELFCAST == "NONE" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and st("keybinds").status == "applied")
+  assert(said(("the %d keybindings you had are saved"):format(count(mine))) and said("reset to the game's defaults"), "chat says what happened to the player's keys")
+
+  -- Every apply takes the same path, and none of them overwrites the snapshot.
+  -- /lt keybinds, after the player has bound more by hand:
+  SetBinding("F10", "MACRO Other"); SetBinding("Z", "JUMP"); SaveBindings(1)
+  ops, resets, chat = {}, 0, {}
+  lt("keybinds")
+  identical(store().snapshot, mine, "a second apply does not overwrite the snapshot"); assert(store().clicks.SELFCAST == "CTRL", "nor the self-cast modifier")
+  assert(ops[1] == "load 0" and ops[#ops] == "save 1" and resets == 1 and not said("you had are saved"), "reset, bind, save")
+  identical(bound, ours(), "the defaults and the scheme again: what was bound by hand since is cleared"); identical(world.bindings, bound)
+  -- a modifier changed in the options:
+  ops, resets = {}, 0
+  box("LittleTurtle_Keybinds_bar2").setting:SetValue("ALT")
+  assert(ops[1] == "load 0" and ops[#ops] == "save 1" and resets == 1, "a modifier change resets first as well; nothing is bound back before it")
+  identical(store().snapshot, mine, "a modifier change does not overwrite the snapshot")
+  identical(bound, scheme("", "ALT-", "SHIFT-", "CTRL-"), "the defaults and the scheme with the new modifiers"); identical(world.bindings, bound)
+  ops, resets = {}, 0
+  lt("keybinds bar1=shift bar3=none")
+  assert(ops[1] == "load 0" and resets == 1); identical(store().snapshot, mine)
+  identical(bound, scheme("SHIFT-", "ALT-", "", "CTRL-")); identical(world.bindings, bound)
+  -- nothing at a later login
+  login("Aly"); assert(#ops == 0 and saves == 0 and #chat == 0, "applied once: nothing at a later login"); identical(store().snapshot, mine)
+
+  -- Combat: neither an apply nor a restore touches the bindings; both run when combat ends
+  combat = true; chat = {}
+  local calm = copy(bound)
+  lt("keybinds bar1=none bar2=ctrl bar3=shift extra=alt")
+  assert(#ops == 0 and equal(bound, calm) and status("keybinds") == "waiting" and said("applied when combat ends"), "no reset and no binding in combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(ops[1] == "load 0" and ops[#ops] == "save 1"); identical(bound, ours()); identical(store().snapshot, mine)
+  combat = true; chat = {}; ops, resets = {}, 0
+  offs.checkbox()
+  assert(#ops == 0 and equal(bound, ours()) and equal(store().snapshot, mine) and count(overrides) == 8 and said("put back when combat ends"), "nothing is put back in combat")
+  assert(not bindingInCombat, "the bindings were never touched in combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+
+  -- Switching it off puts the snapshot back exactly: the whole map, in force and saved
+  local function isBack(how)
+    assert(ops[1] == "load 0" and ops[#ops] == "save 1" and resets == 1, how..": the defaults first, saved last")
+    identical(bound, mine, how..": every key as it was"); identical(world.bindings, mine, how..": and saved")
+    assert(bound.B == nil and bound.V == nil, how..": default keys the player had unbound are unbound again")
+    assert(bound["CTRL-F5"] == "MACRO Heal" and bound["ALT-B"] == "CLICK OtherAddonButton1:LeftButton" and bound.PADLSHOULDER == "JUMP" and bound.Q == "TOGGLEAUTORUN", how)
+    assert(clicks.SELFCAST == "CTRL" and world.clicks.SELFCAST == "CTRL", how..": the self-cast modifier")
+    assert(count(overrides) == 0 and store() == nil and st("keybinds") == nil and status("keybinds") == "off", how..": the overrides and the snapshot are gone")
+    assert(said(("the %d keybindings from before are back"):format(count(mine))), how..": chat says so")
+  end
+  isBack("after combat")
+  for _, how in ipairs({ "checkbox", "restore", "disable" }) do
+    -- on again: a fresh snapshot of what is there at that moment
+    mine[how == "checkbox" and "F11" or how == "restore" and "F12" or "SPACE"] = how ~= "disable" and "MACRO "..how or nil
+    for key in pairs(copy(bound)) do if mine[key] == nil then SetBinding(key) end end
+    for key, action in pairs(mine) do SetBinding(key, action) end
+    SaveBindings(1)
+    lt("enable keybinds")
+    identical(store().snapshot, mine, how..": a fresh snapshot when it is switched on again"); identical(bound, ours())
+    ops, resets, chat = {}, 0, {}
+    offs[how](); isBack(how)
+  end
+  assert(mine.F11 == "MACRO checkbox" and mine.F12 == "MACRO restore" and mine.SPACE == nil)
+
+  -- a key that won't take what it had (this client's SetBinding refusing a macro): the restore says
+  -- which, keeps the snapshot, and saves the rest
+  lt("enable keybinds"); refused["MACRO Heal"] = true; chat, ops, resets = {}, {}, 0
+  lt("restore keybinds")
+  assert(said("couldn't put back what was there before: 1 key would not take what it had before (CTRL-F5). Everything else is back and saved"), tostring(chat[#chat]))
+  assert(st("keybinds").restoreError and select(1, status("keybinds")) == "failed" and #errors == 0)
+  identical(store().snapshot, mine, "a restore that is not exact keeps the snapshot")
+  local nearly = copy(mine); nearly["CTRL-F5"] = nil
+  identical(bound, nearly, "everything else is back"); identical(world.bindings, nearly, "and saved")
+  login("Aly"); assert(#ops == 0 and st("keybinds").restoreError, "not tried again by itself")
+  refused = {}; chat, ops, resets = {}, {}, 0
+  lt("restore keybinds"); isBack("the second try")
+
+  -- an apply that stops on an error after the reset: what is saved is in force again, the snapshot
+  -- is kept for the next try, and a second character does not take it for a finished setup
+  mine = playerWorld()
+  login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
+  assert(st("keybinds").status == "failed" and st("keybinds").reason == "binding exploded" and #errors == 1)
+  assert(table.concat(ops, ", ") == "load 0, load 1", "the reset, the error, then the saved bindings again: "..table.concat(ops, ", "))
+  identical(bound, mine, "the player's keybindings are in force again"); identical(world.bindings, mine, "nothing was saved")
+  assert(clicks.SELFCAST == "CTRL" and count(overrides) == 0 and saves == 0)
+  identical(store().snapshot, mine); assert(store().modifiers == nil, "not marked as bound")
+  login("Bo", { class = "HUNTER" })
+  assert(st("keybinds").status == "applied" and ops[1] == "load 0" and ops[#ops] == "save 1", "the second character does bind")
+  identical(store().snapshot, mine, "with the snapshot from the first try, not a new one"); identical(bound, ours())
+  chat, ops, resets = {}, {}, 0
+  lt("restore keybinds"); isBack("from the second character")
+
+  -- the default set: the modern enum, the older constant, or neither (both are 0)
+  for _, client in ipairs({ { enum = 7, set = 7 }, { constant = 7, set = 7 }, { enum = 7, constant = 3, set = 7 }, { set = 0 } }) do
+    mine = playerWorld()
+    Enum.BindingSet, DEFAULT_BINDINGS, defaultSet = client.enum and { Default = client.enum } or nil, client.constant, client.set
+    login("Aly")
+    assert(ops[1] == "load "..client.set and st("keybinds").status == "applied", "the defaults are loaded by the name this client has for them, got "..tostring(ops[1]))
+    identical(bound, ours()); identical(store().snapshot, mine)
+    ops, resets, chat = {}, 0, {}
+    lt("restore keybinds"); assert(ops[1] == "load "..client.set); identical(bound, mine); assert(store() == nil)
+  end
+  -- a client that can't reset the keybindings: nothing is changed and nothing is saved as "before"
+  mine = playerWorld()
+  LoadBindings = nil
+  login("Aly")
+  assert(st("keybinds").status == "failed" and st("keybinds").reason:find("this client has no LoadBindings", 1, true) and #errors == 0, tostring(st("keybinds").reason))
+  assert(#ops == 0 and store() == nil and count(overrides) == 0); identical(bound, mine)
+  LoadBindings = realLoad
+  login("Aly"); assert(#ops == 0, "not tried again by itself")
+  lt("keybinds"); identical(bound, ours()); identical(store().snapshot, mine)
+  -- nor can it put them back without that function: the snapshot waits
+  LoadBindings = nil; chat, ops = {}, {}
+  lt("restore keybinds")
+  assert(said("couldn't put back what was there before: this client has no LoadBindings") and #ops == 0 and st("keybinds").restoreError)
+  identical(store().snapshot, mine); identical(bound, ours())
+  LoadBindings = realLoad; chat, ops, resets = {}, {}, 0
+  lt("restore keybinds"); isBack("with the function back")
+  -- the two ways of finding a command's keys: either one is enough for the whole snapshot
+  mine = playerWorld(); GetBindingKey = nil
+  login("Aly"); identical(store().snapshot, mine, "from what GetBinding returns after the command")
+  assert(bound["SHIFT-UP"] == "PREVIOUSACTIONPAGE" and bound.Z == "ACTIONBUTTON1", "without GetBindingKey nothing can be unbound by command; the rest is bound")
+  GetBindingKey = keysOf; ops, resets, chat = {}, 0, {}
+  lt("restore keybinds"); isBack("without GetBindingKey at the apply")
+  mine = playerWorld(); bareBindings = true
+  login("Aly"); identical(store().snapshot, mine, "from GetBindingKey, on a client whose GetBinding gives the command only"); identical(bound, ours())
+  ops, resets, chat = {}, 0, {}
+  lt("restore keybinds"); isBack("with a bare GetBinding")
+
+  -- The account's bindings and a character's own are two things: each has its own snapshot, kept
+  -- with the account or with the character, and is put back into its own set
+  mine = playerWorld()
+  login("Aly")
+  local cy = copy(defaultBindings); cy.E = "CYE"; cy.B = nil; cy["ALT-F1"] = "MACRO Cy"; cy.PADRSHOULDER = "JUMP"
+  login("Cy", { set = 2, bindings = cy, clicks = { SELFCAST = "SHIFT" } })
+  assert(st("keybinds").set == 2 and ops[1] == "load 0" and ops[#ops] == "save 2", "its own set is reset and saved")
+  identical(st("keybinds").backup.snapshot, cy, "the character's own keys, with the character"); assert(st("keybinds").backup.clicks.SELFCAST == "SHIFT")
+  identical(store().snapshot, mine, "the account's snapshot is not touched"); assert(store().clicks.SELFCAST == "CTRL")
+  identical(bound, ours()); identical(me.bindings, ours()); identical(world.bindings, ours())
+  ops, resets = {}, 0
+  lt("restore keybinds")
+  assert(ops[1] == "load 0" and ops[#ops] == "save 2" and resets == 1)
+  identical(bound, cy, "the character's own keys are back"); identical(me.bindings, cy, "in its own set"); assert(clicks.SELFCAST == "SHIFT" and me.clicks.SELFCAST == "SHIFT")
+  identical(world.bindings, ours(), "the account's bindings wait for a character that uses them"); identical(store().snapshot, mine)
+  login("Aly"); identical(bound, mine, "which puts them back at its next login"); identical(world.bindings, mine)
+  assert(store() == nil and st("keybinds") == nil and world.clicks.SELFCAST == "CTRL")
+  login("Cy"); identical(bound, cy); assert(#ops == 0)
+
+  -- An account set up by the version before 2026-11-30. That one bound its keys over the
+  -- player's own and kept, for each key it bound or unbound, the command the key had: `keys`,
+  -- not a snapshot. `late` is a key the player bound by hand after that setup.
+  local function oldWorld(late)
+    local before = playerWorld()
+    local layered = scheme("", "CTRL-", "SHIFT-", "ALT-", before)
+    local keys = {}
+    for key in pairs(layered) do if layered[key] ~= before[key] then keys[key] = before[key] or "" end end
+    for key in pairs(before) do if layered[key] ~= before[key] then keys[key] = before[key] end end
+    for _, key in ipairs({ "ALT-1", "ALT-2", "ALT-Q" }) do assert(keys[key] == nil); keys[key] = "" end   -- unbound, and had nothing
+    if late then layered[late], before[late] = "MACRO Late", "MACRO Late" end
+    return before, layered, { keys = keys, clicks = { SELFCAST = "CTRL" }, modifiers = "NONE CTRL SHIFT ALT" }
+  end
+  local function oldAccount(late)
+    local before, layered, backup = oldWorld(late)
+    world.bindings, world.clicks = copy(layered), { SELFCAST = "NONE" }
+    LittleTurtleDB = { version = 2, enabled = copy(onlyKeybinds), account = { keybinds = backup },
+      chars = { ["Aly-Realm"] = { introShown = true, features = { keybinds = { status = "applied", set = 1, backup = {} } } } } }
+    return before, layered, copy(backup)
+  end
+  -- nothing happens by itself: applied once stays applied once, and the backup stays what it is
+  local before, layered, backup = oldAccount("F12")
+  assert(backup.keys.Q == "TOGGLEAUTORUN" and backup.keys.V == "" and backup.keys["CTRL-F5"] == nil and backup.keys.F12 == nil, "only the keys LittleTurtle touched")
+  login("Aly")
+  assert(#ops == 0 and saves == 0 and #chat == 0 and not intro() and status("keybinds") == "applied" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "no apply at the login after the update")
+  identical(store(), backup, "the old backup is not turned into anything else"); identical(bound, layered)
+  login("Aly"); assert(#ops == 0); identical(store(), backup)
+  -- a second character on the same bindings: still nothing
+  login("Bo"); assert(#ops == 0 and st("keybinds").status == "applied" and said("already set up from another character")); identical(store(), backup)
+  -- switching it off puts such a backup back the way it was made: key by key, without a reset,
+  -- so a key it does not hold (bound by hand since) stays
+  for _, how in ipairs({ "checkbox", "restore", "disable" }) do
+    before, layered, backup = oldAccount("F12")
+    login("Aly"); ops, resets = {}, 0
+    offs[how]()
+    assert(resets == 0 and ops[#ops] == "save 1", how..": no reset for a backup that does not hold every key")
+    identical(bound, before, how..": the keys from before, and the one bound since"); identical(world.bindings, before)
+    assert(bound.F12 == "MACRO Late" and bound.V == nil and bound["CTRL-F5"] == "MACRO Heal" and clicks.SELFCAST == "CTRL" and world.clicks.SELFCAST == "CTRL")
+    assert(store() == nil and st("keybinds") == nil and count(overrides) == 0)
+  end
+  -- an apply for another reason takes the new path. The old backup is put back first, in the
+  -- bindings in force, and then a real snapshot is taken of what is there: every key
+  for _, reason in ipairs({ "command", "dropdown" }) do
+    before, layered, backup = oldAccount("F12")
+    login("Aly"); ops, resets = {}, 0
+    if reason == "command" then lt("keybinds") else box("LittleTurtle_Keybinds_bar2").setting:SetValue("ALT") end
+    local first
+    for i, op in ipairs(ops) do
+      if op == "load 0" then first = first or i else assert(first or op:find("^bind ") or op:find("^unbind "), reason..": "..op.." before the reset") end
+    end
+    assert(first and first > 1 and resets == 1 and ops[#ops] == "save 1" and saves == 1, reason..": the old keys are put back, then the reset")
+    identical(store().snapshot, before, reason..": the snapshot is every key from before LittleTurtle, and the one bound since")
+    assert(store().keys == nil and store().clicks.SELFCAST == "CTRL", reason..": the old list is gone, its job done")
+    if reason == "command" then identical(bound, ours()) else identical(bound, scheme("", "ALT-", "SHIFT-", "CTRL-")) end
+    identical(world.bindings, bound)
+    ops, resets, chat = {}, 0, {}
+    lt("restore keybinds")
+    assert(ops[1] == "load 0" and resets == 1); identical(bound, before, reason..": and switching off puts all of it back"); identical(world.bindings, before)
+    assert(clicks.SELFCAST == "CTRL" and store() == nil)
+  end
+  -- such an apply stopping on an error. While the old keys are being put back: nothing has been
+  -- saved as "before" yet, the old backup is whole, and what is saved is in force again
+  before, layered, backup = oldAccount("F12")
+  login("Aly"); bindingError = "binding exploded"; ops = {}
+  lt("keybinds"); bindingError = nil
+  assert(st("keybinds").status == "failed" and table.concat(ops, ", ") == "load 1", "the saved bindings are loaded again: "..table.concat(ops, ", "))
+  identical(store(), backup, "the old backup is as it was"); identical(bound, layered); identical(world.bindings, layered)
+  ops, resets = {}, 0
+  lt("restore keybinds"); assert(resets == 0); identical(bound, before, "and still puts everything back"); identical(world.bindings, before)
+  -- or at the reset, after the snapshot was taken: the snapshot is the keys from before, and stays
+  before, layered, backup = oldAccount("F12")
+  login("Aly"); defaultSet = 99; ops = {}
+  lt("keybinds"); defaultSet = 0
+  assert(st("keybinds").status == "failed" and st("keybinds").reason:find("there is no binding set 0", 1, true), tostring(st("keybinds").reason))
+  identical(store().snapshot, before, "taken from the bindings in force, with the old keys put back"); assert(store().keys == nil and store().clicks.SELFCAST == "CTRL")
+  assert(ops[#ops - 1] == "load 0" and ops[#ops] == "load 1" and saves == 0); identical(bound, layered, "what is saved is in force again"); identical(world.bindings, layered)
+  ops, resets, chat = {}, 0, {}
+  lt("restore keybinds")
+  assert(ops[1] == "load 0" and resets == 1); identical(bound, before); identical(world.bindings, before); assert(store() == nil and clicks.SELFCAST == "CTRL")
+  -- the same for a character with its own bindings, whose old backup is with the character
+  before, layered, backup = oldWorld()
+  newWorld(); LittleTurtleDB = { version = 2, enabled = copy(onlyKeybinds),
+    chars = { ["Cy-Realm"] = { introShown = true, features = { keybinds = { status = "applied", set = 2, backup = backup } } } } }
+  login("Cy", { set = 2, bindings = layered, clicks = { SELFCAST = "NONE" } })
+  assert(#ops == 0 and st("keybinds").backup.keys.Q == "TOGGLEAUTORUN" and st("keybinds").backup.snapshot == nil)
+  lt("restore keybinds")
+  assert(resets == 0 and ops[#ops] == "save 2"); identical(bound, before); identical(me.bindings, before); identical(world.bindings, defaultBindings)
+  assert(clicks.SELFCAST == "CTRL" and st("keybinds") == nil and store() == nil)
+  assert(not bindingInCombat, "no binding was loaded, changed or saved in combat")
+  say("SNAPSHOT OK")
 end
 ''')
 
@@ -788,12 +1185,12 @@ do
   -- layout: installed as an account layout and active; before, the game's second preset was
   assert(#world.layouts == 1 and world.layouts[1].layoutName == "LittleTurtle" and world.layouts[1].layoutType == 1 and world.layouts[1].bundled and me.activeLayout == 3 and layoutSaves == 1)
   identical(st("layout").backup, { index = 2 }, "the layout that was active")
-  -- keybindings: bound and saved; every key's old command and the self-cast modifier
-  local keys = LittleTurtleDB.account.keybinds.keys
-  assert(saves == 1 and clicks.SELFCAST == "NONE" and world.clicks.SELFCAST == "NONE" and st("keybinds").set == 1)
-  assert(keys.Z == "TOGGLESHEATH" and keys.Q == "STRAFELEFT" and keys["5"] == "ACTIONBUTTON5" and keys["SHIFT-1"] == "ACTIONPAGE1" and LittleTurtleDB.account.keybinds.clicks.SELFCAST == "ALT")
-  for k, command in pairs(keys) do assert(command == (defaultBindings[k] or ""), "the backup of "..k.." is "..command) end
-  for k in pairs(defaultBindings) do if bound[k] ~= defaultBindings[k] then assert(keys[k], k.." changed without a backup") end end
+  -- keybindings: reset to the defaults, bound and saved; every keybinding there was and the self-cast modifier
+  local snapshot = LittleTurtleDB.account.keybinds.snapshot
+  assert(saves == 1 and resets == 1 and clicks.SELFCAST == "NONE" and world.clicks.SELFCAST == "NONE" and st("keybinds").set == 1)
+  assert(snapshot.Z == "TOGGLESHEATH" and snapshot.Q == "STRAFELEFT" and snapshot["5"] == "ACTIONBUTTON5" and snapshot["SHIFT-1"] == "ACTIONPAGE1" and LittleTurtleDB.account.keybinds.clicks.SELFCAST == "ALT")
+  identical(snapshot, defaultBindings, "the whole of what was bound before"); assert(LittleTurtleDB.account.keybinds.keys == nil)
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-"), "the defaults with LittleTurtle's keys"); identical(world.bindings, bound, "saved")
   -- game settings: every setting this client has is set; the old value of each one that changed,
   -- with the account or with the character as the game keeps it; the bar that was hidden
   for _, entry in ipairs(ns.gameSettings) do
@@ -910,7 +1307,7 @@ do
   -- layout: Bo's own previous layout; the installed layout is activated, not replaced
   identical(st("layout").backup, { index = 1 }); assert(me.activeLayout == 4 and layoutSaves == 0 and world.layouts[2].tweaked and #world.layouts == 2)
   -- keybindings: the account's are LittleTurtle's already
-  assert(saves == 0 and st("keybinds").backup.keys == nil and overrides["ALT-1"] == "BONUSACTIONBUTTON1")
+  assert(saves == 0 and #ops == 0 and st("keybinds").backup.snapshot == nil and overrides["ALT-1"] == "BONUSACTIONBUTTON1")
   identical(LittleTurtleDB.account.keybinds, account.keybinds, "no second backup of the account's keys")
   -- settings: Bo's own values for what the game keeps per character; the account's are neither
   -- backed up nor set again, so the one changed by hand stays
@@ -923,17 +1320,23 @@ do
   login("Bo"); assert(saves == 0 and layoutSaves == 0 and #chat == 0 and not intro())
 
   -- a character with its own bindings: its own backup, in its own set
-  local cyKeys = copy(defaultBindings); cyKeys.Q = "CYQ"; cyKeys.H = "JUMP"
+  local cyKeys = copy(defaultBindings); cyKeys.Q = "CYQ"; cyKeys.H = "JUMP"; cyKeys.B = nil
   login("Cy", { set = 2, bindings = cyKeys, clicks = { SELFCAST = "ALT" } })
-  assert(st("keybinds").set == 2 and st("keybinds").backup.keys.Q == "CYQ" and st("keybinds").backup.clicks.SELFCAST == "ALT" and bound.Q == "ACTIONBUTTON5" and bound.H == "JUMP" and saves == 1)
-  identical(me.bindings, bound, "saved into the character's own set")
+  assert(st("keybinds").set == 2 and st("keybinds").backup.snapshot.Q == "CYQ" and st("keybinds").backup.clicks.SELFCAST == "ALT" and bound.Q == "ACTIONBUTTON5" and saves == 1)
+  identical(st("keybinds").backup.snapshot, cyKeys, "all of its own keys are saved, with the character")
+  assert(bound.H == nil and bound.B == "OPENALLBAGS", "its keys were reset to the game's defaults before LittleTurtle's were bound")
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-")); identical(me.bindings, bound, "saved into the character's own set")
+  assert(ops[1] == "load 0" and ops[#ops] == "save 2" and resets == 1)
   identical(LittleTurtleDB.account.keybinds, account.keybinds, "the account's backup is not this character's")
+  identical(world.bindings, scheme("", "CTRL-", "SHIFT-", "ALT-"), "and the account's bindings are not this character's to change")
   -- the modifiers are one choice for the account: changed elsewhere, this character's own keys follow at its next login
   login("Aly"); lt("keybinds bar2=alt"); assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5")
   login("Cy"); assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5" and bound["CTRL-Q"] == nil and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1" and saves == 1, "bound again with the new modifiers")
-  assert(st("keybinds").backup.keys.Q == "CYQ" and st("keybinds").backup.keys["ALT-Z"] == "TOGGLEUI", "keeping its backup")
-  login("Cy"); assert(saves == 0, "once")
+  identical(bound, scheme("", "ALT-", "SHIFT-", "CTRL-")); identical(me.bindings, bound)
+  identical(st("keybinds").backup.snapshot, cyKeys, "keeping its backup")
+  login("Cy"); assert(saves == 0 and #ops == 0, "once")
   lt("restore keybinds"); identical(bound, cyKeys, "its own keys are back"); identical(me.bindings, cyKeys)
+  assert(bound.H == "JUMP" and bound.B == nil and ops[1] == "load 0" and ops[#ops] == "save 2", "the key it had bound and the default key it had unbound, into its own set")
   assert(LittleTurtleDB.account.keybinds ~= nil and world.bindings.Z == "ACTIONBUTTON1", "the account's bindings wait for a character that uses them")
   login("Aly"); identical(bound, defaultBindings, "which puts them back at its next login, the feature being off"); assert(LittleTurtleDB.account.keybinds == nil)
 
@@ -948,6 +1351,7 @@ do
   assert(st("settings") == nil and status("settings") == "off" and equal(world.cvars, accountDefaults), "a module that was switched off stays off")
   assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5" and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1", "with the modifiers chosen in the old setup window")
   login("Aly"); assert(saves == 0 and not intro() and LittleTurtleDB.version == 2)
+  assert(not bindingInCombat, "no binding was loaded, changed or saved in combat")
   say("AUTO OK")
 end
 ''')
@@ -1000,7 +1404,9 @@ do
   me.ofa.profile = "Mine"; world.ofa.profiles.Mine = { qol = { lootFeed = true }, windowAlpha = 0.5 }; world.ofa.qol = { lootFeed = true }; world.ofa.window.alpha = 0.5
   tick("LittleTurtle_Layout_enabled", true); lt("enable keybinds"); lt("toggle settings"); lt("enable oneforall")
   assert(allApplied())
-  assert(LittleTurtleDB.account.keybinds.keys.Q == "MYQ" and LittleTurtleDB.account.cvars.statusTextDisplay == "PERCENT" and st("oneforall").backup.profile == "Mine", "a fresh backup")
+  assert(LittleTurtleDB.account.keybinds.snapshot.Q == "MYQ" and LittleTurtleDB.account.keybinds.snapshot.H == "JUMP" and LittleTurtleDB.account.cvars.statusTextDisplay == "PERCENT"
+    and st("oneforall").backup.profile == "Mine", "a fresh backup")
+  assert(bound.Q == "ACTIONBUTTON5" and bound.H == nil, "the keys bound by hand are cleared by the reset to the defaults")
   identical(st("layout").backup, { index = 1 })
   assert(layoutSaves == 1 and me.activeLayout == 4, "the installed layout is only activated")
   lt("restore all")
@@ -1031,7 +1437,7 @@ do
   -- flipped back before combat ends: nothing is left waiting
   lt("enable keybinds"); combat = true; lt("disable keybinds"); lt("enable keybinds")
   assert(status("keybinds") == "applied"); combat = false; fire("PLAYER_REGEN_ENABLED")
-  assert(bound.Z == "ACTIONBUTTON1" and st("keybinds").status == "applied" and LittleTurtleDB.account.keybinds.keys.Q == "MYQ")
+  assert(bound.Z == "ACTIONBUTTON1" and st("keybinds").status == "applied" and LittleTurtleDB.account.keybinds.snapshot.Q == "MYQ")
   lt("disable keybinds"); assert(bound.Q == "MYQ")
 
   -- a client with the game's own "show action bar" settings: shown and hidden through those
@@ -1054,15 +1460,21 @@ do
   login("Bo"); assert(#chat == 0, "and nothing more after that")
 
   -- putting back fails: reported, the backup kept, not tried again by itself
-  newWorld(); login("Aly")
-  bindingError = "binding exploded"; chat = {}
+  newWorld(); world.bindings.H = "JUMP"; login("Aly")
+  local mine, ours = copy(defaultBindings), copy(bound); mine.H = "JUMP"
+  bindingError = "binding exploded"; chat = {}; ops = {}
   lt("restore keybinds")
   bindingError = nil
   assert(#errors == 1 and errors[1]:find("binding exploded", 1, true) and said("couldn't put back what was there before: binding exploded"))
-  assert(st("keybinds").restoreError == "binding exploded" and LittleTurtleDB.account.keybinds.keys.Q == "STRAFELEFT" and bound.Z == "ACTIONBUTTON1", "the backup is kept")
+  assert(st("keybinds").restoreError == "binding exploded", "recorded")
+  identical(LittleTurtleDB.account.keybinds.snapshot, mine, "the backup is kept")
+  -- it stopped after the reset to the defaults: the saved keybindings are loaded again, so that
+  -- what is in force is what is saved, not half of something
+  assert(table.concat(ops, ", ") == "load 0, load 1", "reset, the error, then the saved ones again: "..table.concat(ops, ", "))
+  identical(bound, ours, "LittleTurtle's keys, as saved, are in force again"); identical(world.bindings, ours, "nothing was saved")
   local kind, words = status("keybinds"); assert(kind == "failed" and words:find("couldn't be put back: binding exploded", 1, true))
-  login("Aly"); assert(#errors == 0 and st("keybinds").restoreError and bound.Z == "ACTIONBUTTON1" and saves == 0, "not tried again by itself")
-  lt("restore keybinds"); identical(bound, defaultBindings, "/lt restore tries again"); assert(st("keybinds") == nil and LittleTurtleDB.account.keybinds == nil)
+  login("Aly"); assert(#errors == 0 and st("keybinds").restoreError and bound.Z == "ACTIONBUTTON1" and saves == 0 and #ops == 0, "not tried again by itself")
+  lt("restore keybinds"); identical(bound, mine, "/lt restore tries again"); assert(st("keybinds") == nil and LittleTurtleDB.account.keybinds == nil)
 
   -- a character that changed between the account's bindings and its own after the setup: only the
   -- backup of the bindings in use now is put back, and into those
@@ -1075,7 +1487,7 @@ do
   assert(me.bindings.Z == "ACTIONBUTTON1" and me.bindings.Q == "ACTIONBUTTON5" and LittleTurtleDB.account.keybinds == nil and st("keybinds") == nil, "its own set, not in use, is not touched")
   newWorld(); login("Aly"); me.set = 2; me.bindings, me.clicks = copy(world.bindings), copy(world.clicks)
   login("Aly"); chat = {}; lt("restore keybinds")
-  assert(bound.Z == "ACTIONBUTTON1" and saves == 0 and said("left as they are") and LittleTurtleDB.account.keybinds.keys.Z == "TOGGLESHEATH", "the account's backup is not spent on another set")
+  assert(bound.Z == "ACTIONBUTTON1" and saves == 0 and #ops == 0 and said("left as they are") and LittleTurtleDB.account.keybinds.snapshot.Z == "TOGGLESHEATH", "the account's backup is not spent on another set")
 
   -- what the player has moved on from by hand is left alone
   newWorld(); login("Aly", { layout = 2 })
@@ -1094,6 +1506,7 @@ do
   assert(me.activeLayout == 3 and world.layouts[1].layoutName == "LittleTurtle" and st("layout").backup.name == "Alt")
   table.remove(world.layouts, 2); chat = {}; lt("restore layout")
   assert(me.activeLayout == 1 and said("no longer exists") and st("layout") == nil)
+  assert(not bindingInCombat, "no binding was loaded, changed or saved in combat")
   say("RESTORE OK")
 end
 ''')
@@ -1132,7 +1545,10 @@ do
   assert(t:find("Stance bar (this character's extra bar): Alt with 1 2 3 4 Q E R F", 1, true), "which bar this class's keys drive")
   assert(t:find("G interacts", 1, true) and t:find("A and D strafe", 1, true) and t:find("5 to =", 1, true))
   assert(t:find("Alt-Z hide the interface, Alt-X sit or move down, Alt-C character window, Alt-V show enemy nameplates, Alt-G target last hostile, Alt-T reply to a whisper", 1, true))
-  assert(t:find("/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt", 1, true) and t:find("puts back the keys that were bound before", 1, true))
+  assert(t:find("/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt", 1, true))
+  assert(t:find("all keybindings are reset to the game's defaults", 1, true) and t:find("saved first", 1, true)
+    and t:find("switching Keybindings off puts every one of them back, including keys bound in other addons", 1, true), "what happens to the player's own keys, and how they come back")
+  assert(t:find("A modifier change or /lt keybinds resets and applies again", 1, true), "and to keys bound by hand afterwards")
   -- it follows the modifiers as they change
   lt("keybinds bar2=alt"); t = w.body._text
   assert(t:find("Action bar 2 (bottom left): Alt", 1, true) and t:find("extra bar): Ctrl with 1 2 3 4 Q E R F", 1, true) and t:find("Ctrl-Z hide the interface", 1, true) and t:find("Ctrl-G target last hostile", 1, true))

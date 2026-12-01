@@ -2,8 +2,8 @@
 --
 -- Every bar uses the same keys; what differs is the modifier held with them. The player picks the
 -- modifier for each section on the options panel or with /lt keybinds; the defaults below are the
--- owner's own setup. The rest of the file is the handful of other keys the feature sets, and what
--- it clears first.
+-- owner's own setup. The rest of the file is the handful of other keys the feature sets, what it
+-- clears first, and the keys it asks about when it saves the player's own keybindings.
 local _, ns = ...
 
 -- The key for each button of an action bar, button 1 first.
@@ -73,8 +73,8 @@ ns.keybindData = {
     -- action bar. Sheathe weapon (was Z) is left unbound.
     -- Two cases are skipped when applying: a key the extra bar itself uses (if it is given more
     -- keys), and a key that `fixed` already sets (bare G, when the modifier is None).
-    -- Every key already bound to one of these commands is unbound first, so nothing lingers from
-    -- the defaults or from an earlier apply with a different modifier.
+    -- Every key bound to one of these commands is unbound first, so nothing lingers from the
+    -- game's defaults, which every apply starts from.
     extraTail = {
         { "Z", "TOGGLEUI", "hide the interface; Alt-Z is also the game's default" },
         { "X", "SITORSTAND", "sit or move down; was X" },
@@ -100,3 +100,36 @@ ns.keybindData = {
 ns.modifiedClicks = {
     { "SELFCAST", "NONE" },
 }
+
+-- The keys asked about when the player's own keybindings are saved, before they are reset to the
+-- game's defaults. The game lists every binding command with its keys, so those are found
+-- whatever the key. A key bound to something that is not a command (a spell, a macro, an item, a
+-- click on another addon's button) is in no list: it is only found by asking for that key. So
+-- each key below is asked for, bare and with every combination in `snapshotModifiers`. A key
+-- that is missing here (a gamepad button, a key with the Mac's Command key) and holds such a
+-- binding is not saved, and so not put back.
+local snapshotKeys = {
+    "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/", "`",
+    "SPACE", "TAB", "ENTER", "ESCAPE", "BACKSPACE", "CAPSLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE",
+    "UP", "DOWN", "LEFT", "RIGHT", "HOME", "END", "PAGEUP", "PAGEDOWN", "INSERT", "DELETE",
+    "NUMLOCK", "NUMPADDECIMAL", "NUMPADPLUS", "NUMPADMINUS", "NUMPADMULTIPLY", "NUMPADDIVIDE", "NUMPADEQUALS",
+    "MOUSEWHEELUP", "MOUSEWHEELDOWN",
+    "LSHIFT", "RSHIFT", "LCTRL", "RCTRL", "LALT", "RALT",
+}
+for byte = ("A"):byte(), ("Z"):byte() do
+    snapshotKeys[#snapshotKeys + 1] = string.char(byte)
+end
+for digit = 0, 9 do
+    snapshotKeys[#snapshotKeys + 1] = tostring(digit)
+    snapshotKeys[#snapshotKeys + 1] = "NUMPAD" .. digit
+end
+for number = 1, 24 do
+    snapshotKeys[#snapshotKeys + 1] = "F" .. number
+end
+for number = 1, 31 do
+    snapshotKeys[#snapshotKeys + 1] = "BUTTON" .. number -- mouse buttons
+end
+ns.keybindData.snapshotKeys = snapshotKeys
+
+-- The modifiers in the order the game writes them in a key's name: ALT, then CTRL, then SHIFT.
+ns.keybindData.snapshotModifiers = { "", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-" }

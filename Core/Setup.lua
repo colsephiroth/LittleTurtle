@@ -30,7 +30,8 @@
 --                                                     --   nothing is applied and nothing is
 --                                                     --   recorded, so it is applied at the
 --                                                     --   first login that has it
---       changed = function() end,                     -- called after every apply and restore
+--       changed = function() end,                     -- called after every apply and restore,
+--                                                     --   also one that failed
 --       arguments = function(text) return true end,   -- /lt layout <text>; false stops the command
 --   })
 --

@@ -1,8 +1,15 @@
 -- LittleTurtle setup feature: the keybinding scheme (the data is in KeybindData.lua).
 --
--- Applied once (Core\Setup.lua). Before a key is bound or unbound, the command it had is saved;
--- switching the feature off binds every one of those keys back. The modifier each bar uses is
--- chosen on the options panel or with /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt.
+-- Applied once (Core\Setup.lua), and always in the same three steps (the owner's decision,
+-- 2026-11-30: "save off the current keybinds, reset everything to the default then apply our
+-- keybinds"):
+--   1. the first time only, every keybinding the player has is saved: the snapshot;
+--   2. the keybindings are reset to the game's defaults, which also clears keys the player bound
+--      in other addons;
+--   3. LittleTurtle's keys are bound on top, and the result is saved.
+-- Switching the feature off resets to the defaults once more and then makes the keybindings equal
+-- to the snapshot, key by key. The modifier each bar uses is chosen on the options panel or with
+-- /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt.
 --
 -- One part runs at every login while the feature is on, with the owner's approval (2026-11-30):
 -- a key can hold one binding, so the "extra" section's keys are pointed at the bar the
@@ -12,7 +19,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Keybinds", {
     title = "Keybindings",
-    desc = "The LittleTurtle keybindings: the same keys on every action bar, with a modifier per bar. Switching it off puts back the keys that were bound before.",
+    desc = "The LittleTurtle keybindings: the same keys on every action bar, with a modifier per bar. Your keybindings are saved first and then reset to the game's defaults before LittleTurtle's are applied. Switching it off puts back the keybindings you had before, including keys bound in other addons.",
     defaultEnabled = true,
     section = "Setup",
     order = 20,
@@ -25,6 +32,7 @@ for _, section in ipairs(data.sections) do
     if section.extra then extraKeys = section.keys end
 end
 local owner -- the frame that owns the override bindings, created on first use
+local unsaved -- the binding set being changed: from the first change until it has been saved
 
 local ACCOUNT_BINDINGS = 1 -- GetCurrentBindingSet(): 1 the account's bindings, 2 this character's own
 
@@ -97,7 +105,7 @@ function M:Modifiers()
 end
 
 -- A dropdown on the options panel was changed. With the feature on, the keys are bound again
--- right away (or when combat ends).
+-- right away (or when combat ends), the way every apply goes: the defaults, then the scheme.
 function M:SetModifier(sectionKey, modifier)
     local modifiers = self:Modifiers()
     if not Swap(modifiers, sectionKey, modifier) then return false end
@@ -139,7 +147,7 @@ do
     for _, section in ipairs(data.sections) do
         M.options[#M.options + 1] = {
             key = section.key, name = section.label, default = section.default, choices = choices,
-            tooltip = "The modifier held with this bar's keys. Each modifier is used by one bar, so picking one that is taken swaps the two. While Keybindings is on, the keys are bound again straight away.",
+            tooltip = "The modifier held with this bar's keys. Each modifier is used by one bar, so picking one that is taken swaps the two. While Keybindings is on, the keys are bound again straight away: reset to the game's defaults, then LittleTurtle's keys with the new modifiers.",
             get = function() return M:Modifiers()[section.key] end,
             set = function(value) M:SetModifier(section.key, value) end,
         }
@@ -203,13 +211,34 @@ local function BindingSet()
     return (GetCurrentBindingSet and GetCurrentBindingSet()) or ACCOUNT_BINDINGS
 end
 
+-- The game's own default bindings, as LoadBindings names them: the modern enum where the client
+-- has it, the older constant otherwise. Both are 0.
+local function DefaultSet()
+    local sets = Enum and Enum.BindingSet
+    if type(sets) == "table" and sets.Default ~= nil then return sets.Default end
+    if DEFAULT_BINDINGS ~= nil then return DEFAULT_BINDINGS end
+    return 0
+end
+
+-- The name of a function the feature can't do without and this client lacks, or nil.
+local function MissingFunction()
+    for _, name in ipairs({ "SetBinding", "SaveBindings", "LoadBindings", "GetBindingAction", "GetNumBindings", "GetBinding" }) do
+        if type(_G[name]) ~= "function" then return name end
+    end
+end
+
 -- Where the bindings of `set` are backed up. The account's bindings are shared by every
 -- character that uses them, so their backup is kept with the account: a second character must
 -- not save the first one's LittleTurtle keys as "what was there before". A character with its
 -- own bindings keeps its own backup. It holds:
---   keys[key] = the command the key had before it was first touched ("" for none)
+--   snapshot[key] = action   every keybinding there was before the feature first changed
+--                            anything. It is complete: a key that is not in it was not bound.
 --   clicks[action] = the modifier-click setting before (self-cast)
---   modifiers = the signature of the choice the keys were last bound with
+--   modifiers = the signature of the choice the keys were last bound and saved with
+-- A backup made before 2026-11-30 has `keys` where this one has `snapshot`: keys[key] = the
+-- command the key had before LittleTurtle first bound or unbound it ("" for none), and only
+-- the keys LittleTurtle touched. That is not a snapshot and is never read as one: it is put
+-- back the way it was made (PutBackOld).
 local function Store(state, set, create)
     if set ~= ACCOUNT_BINDINGS then return state.backup end
     local account = ns.db.account
@@ -217,24 +246,110 @@ local function Store(state, set, create)
     return account.keybinds
 end
 
--- Binds every backed-up key to the command it had before. The backup is left as it is.
-local function Unwind(store)
+local function HasBackup(store)
+    return store ~= nil and (store.snapshot ~= nil or store.keys ~= nil)
+end
+
+-- Every keybinding in force, as key -> action. Two sources, because neither has everything:
+--   the game's list of binding commands, each with all of its keys, whatever those keys are;
+--   the keys in the data file, each asked for by name, which is the only way to find a key
+--   bound to something that is not a command (a spell, a macro, an item, another addon's button).
+-- What is written down for a key is always what GetBindingAction says it does.
+local function Capture()
+    local map = {}
+    local function Look(key)
+        if type(key) ~= "string" or key == "" or map[key] then return end
+        local action = GetBindingAction(key)
+        if type(action) == "string" and action ~= "" then map[key] = action end
+    end
+    -- GetBinding gives the command, its category, then its keys. Everything after the command is
+    -- tried as a key, so the category (which no key is called) does no harm, and neither would a
+    -- client that leaves it out.
+    local function Keys(command, ...)
+        for i = 1, select("#", ...) do
+            Look((select(i, ...)))
+        end
+        return command
+    end
+    for i = 1, GetNumBindings() do
+        local command = Keys(GetBinding(i))
+        if GetBindingKey and type(command) == "string" then
+            Keys(command, GetBindingKey(command))
+        end
+    end
+    for _, prefix in ipairs(data.snapshotModifiers) do
+        for _, key in ipairs(data.snapshotKeys) do
+            Look(prefix .. key)
+        end
+    end
+    return map
+end
+
+-- The modifier-click settings the feature sets (self-cast), as they are now. Only those that can
+-- be read, and so put back.
+local function Clicks()
+    local clicks = {}
+    if SetModifiedClick and GetModifiedClick then
+        for _, entry in ipairs(ns.modifiedClicks or {}) do
+            clicks[entry[1]] = GetModifiedClick(entry[1])
+        end
+    end
+    return clicks
+end
+
+local function PutBackClicks(store)
+    if not SetModifiedClick then return end
+    for action, modifier in pairs(store.clicks or {}) do
+        SetModifiedClick(action, modifier)
+    end
+end
+
+-- Makes the keybindings in force equal to the snapshot: a key that is bound and is not in the
+-- snapshot is unbound (after a reset, the default keys the player had cleared), and every key in
+-- it gets its action. Returns the keys that still differ afterwards, sorted; none when it worked.
+local function Match(snapshot)
+    local current = Capture()
+    for key in pairs(current) do
+        if snapshot[key] == nil then SetBinding(key) end
+    end
+    for key, action in pairs(snapshot) do
+        if current[key] ~= action then SetBinding(key, action) end
+    end
+
+    local wrong = {}
+    for key, action in pairs(snapshot) do
+        if GetBindingAction(key) ~= action then wrong[#wrong + 1] = key end
+    end
+    for key in pairs(Capture()) do
+        if snapshot[key] == nil then wrong[#wrong + 1] = key end
+    end
+    table.sort(wrong)
+    return wrong
+end
+
+-- A backup from before 2026-11-30 (see Store): binds every key in it to the command it had.
+-- This is how that version put its keys back, and how it has to be done for such a backup: the
+-- keys it does not list were never changed, so they are left alone.
+local function PutBackOld(store)
     local count = 0
     for key, command in pairs(store.keys or {}) do
         if command ~= "" then SetBinding(key, command) else SetBinding(key) end
         count = count + 1
     end
-    if SetModifiedClick then
-        for action, modifier in pairs(store.clicks or {}) do
-            SetModifiedClick(action, modifier)
-        end
-    end
+    PutBackClicks(store)
+    return count
+end
+
+local function Count(map)
+    local count = 0
+    for _ in pairs(map) do count = count + 1 end
     return count
 end
 
 function M:Apply(state, again)
-    if not (SetBinding and SaveBindings and GetBindingAction) then
-        return false, "this client can't tell which command a key has, so the keys can't be saved first"
+    local missing = MissingFunction()
+    if missing then
+        return false, ("this client has no %s, which is needed to save the keybindings and reset them, so nothing was changed"):format(missing)
     end
     local set = BindingSet()
     local modifiers = self:Modifiers()
@@ -242,27 +357,34 @@ function M:Apply(state, again)
     local store = Store(state, set, true)
     state.set = set
 
-    if store.keys then
-        if set == ACCOUNT_BINDINGS and not again and store.modifiers == signature then
-            -- Every character shares these bindings, and they are LittleTurtle's already. Bound
-            -- once: whatever the player changed since stays.
-            return true, ("the account's keybindings were already set up from another character. %s drives the %s on this one."):format(
-                ExtraKeysText(modifiers.extra), self:ExtraBar().label)
-        end
-        -- Bound before, with these or other modifiers: back to the original keys first, so that
-        -- only what this pass writes is left, and the backup still holds the keys from before.
-        Unwind(store)
-    else
-        store.keys, store.clicks = {}, {}
+    if HasBackup(store) and set == ACCOUNT_BINDINGS and not again and store.modifiers == signature then
+        -- Every character shares these bindings, and they are LittleTurtle's already. Bound
+        -- once: whatever the player changed since stays.
+        return true, ("the account's keybindings were already set up from another character. %s drives the %s on this one."):format(
+            ExtraKeysText(modifiers.extra), self:ExtraBar().label)
     end
-    store.modifiers = signature
 
+    unsaved = set -- from here to SaveBindings; see Changed
+
+    -- 1. The snapshot, once. A later apply must not replace it: by then the keybindings in force
+    -- are LittleTurtle's own.
+    local kept
+    if not store.snapshot then
+        -- A backup from before 2026-11-30 is put back first, in the keybindings in force, so that
+        -- what is saved now is what was there before LittleTurtle and not its own keys.
+        if store.keys then PutBackOld(store) end
+        local snapshot = Capture()
+        store.snapshot, store.clicks, store.keys = snapshot, Clicks(), nil
+        kept = Count(snapshot)
+    end
+
+    -- 2. The game's defaults. This clears every key the player changed, in the game or in
+    -- another addon; they are all in the snapshot.
+    LoadBindings(DefaultSet())
+
+    -- 3. LittleTurtle's keys on top.
     local applied, failed = 0, 0
     local function Bind(key, command)
-        -- The first time a key is touched, what it had goes into the backup. Never after that.
-        if store.keys[key] == nil then
-            store.keys[key] = GetBindingAction(key) or ""
-        end
         local ok
         if command then
             ok = SetBinding(key, command)
@@ -322,12 +444,10 @@ function M:Apply(state, again)
         end
     end
 
-    -- Modifier-click settings (self-cast), only where the old one can be read and so put back.
-    if SetModifiedClick and GetModifiedClick then
+    -- Modifier-click settings (self-cast), only where the old one was read and so can be put back.
+    if SetModifiedClick then
         for _, entry in ipairs(ns.modifiedClicks or {}) do
-            local old = GetModifiedClick(entry[1])
-            if old then
-                if store.clicks[entry[1]] == nil then store.clicks[entry[1]] = old end
+            if (store.clicks or {})[entry[1]] ~= nil then
                 SetModifiedClick(entry[1], entry[2])
             end
         end
@@ -335,8 +455,11 @@ function M:Apply(state, again)
 
     -- Into the set this character uses (the account's or its own); unsaved bindings are lost.
     SaveBindings(set)
+    unsaved = nil
+    store.modifiers = signature
 
-    local message = ("%d keybindings applied and saved. %s drives the %s on this character."):format(
+    local message = ("%s reset to the game's defaults and %d LittleTurtle keybindings applied and saved. %s drives the %s on this character."):format(
+        kept and ("the %d keybindings you had are saved; switching Keybindings off puts them back. All keys were then"):format(kept) or "the keys were",
         applied, ExtraKeysText(modifiers.extra), self:ExtraBar().label)
     if failed > 0 then
         return true, message .. (" %d could not be bound; /lt debug and /lt keybinds show which."):format(failed),
@@ -349,16 +472,51 @@ function M:Restore(state)
     -- Only the backup that belongs to the bindings in use now is put back, into those bindings.
     local set = BindingSet()
     local store = Store(state, set)
-    if not (store and store.keys) then
+    if not HasBackup(store) then
         if state.set and state.set ~= set then
             return true, "this character has changed between the account's key bindings and its own since, so the ones in use now are left as they are."
         end
         return true -- nothing of ours to undo: never bound, or put back from another character
     end
-    local count = Unwind(store)
+
+    if not store.snapshot then
+        -- A backup from before 2026-11-30: only the keys LittleTurtle touched, each back on what
+        -- it had. No reset: that would clear keys this backup does not hold.
+        unsaved = set
+        local count = PutBackOld(store)
+        SaveBindings(set)
+        unsaved = nil
+        if set == ACCOUNT_BINDINGS then ns.db.account.keybinds = nil end
+        return true, ("%d keys are back on what they were bound to before."):format(count)
+    end
+
+    local missing = MissingFunction()
+    if missing then
+        return false, ("this client has no %s, which is needed to put the saved keybindings back. They are kept"):format(missing)
+    end
+
+    -- The defaults first, then every difference from the snapshot: the keys in it bound to what
+    -- they had, and the default keys that are not in it unbound again.
+    unsaved = set
+    LoadBindings(DefaultSet())
+    local wrong = Match(store.snapshot)
+    PutBackClicks(store)
     SaveBindings(set)
+    unsaved = nil
+
+    if #wrong > 0 then
+        -- Not what was there before, so the snapshot stays, for /lt restore keybinds.
+        local shown = {}
+        for i = 1, math.min(#wrong, 8) do shown[i] = wrong[i] end
+        local more = #wrong > #shown and (" and %d more"):format(#wrong - #shown) or ""
+        return false, ("%s (%s%s). Everything else is back and saved, and the keybindings saved from before are kept"):format(
+            #wrong == 1 and "1 key would not take what it had before" or ("%d keys would not take what they had before"):format(#wrong),
+            table.concat(shown, ", "), more)
+    end
+
+    local count = Count(store.snapshot)
     if set == ACCOUNT_BINDINGS then ns.db.account.keybinds = nil end
-    return true, ("%d keys are back on what they were bound to before."):format(count)
+    return true, ("the %d keybindings from before are back as they were, and saved."):format(count)
 end
 
 -- True when this character's bindings are no longer the ones the feature would bind now: the
@@ -366,7 +524,20 @@ end
 -- put back from one. They are bound again at login then.
 function M:Outdated(state)
     local store = state.set and Store(state, state.set)
-    return not (store and store.keys) or store.modifiers ~= Signature(self:Modifiers())
+    return not HasBackup(store) or store.modifiers ~= Signature(self:Modifiers())
+end
+
+-- After every apply and restore, also one that failed.
+function M:Changed()
+    if unsaved then
+        -- It stopped half-way, on an error. The saved keybindings are loaded again, as the
+        -- game's own Cancel button does, so that neither the defaults nor half a scheme stay in
+        -- force until the next reload. What was saved first is untouched.
+        local set = unsaved
+        unsaved = nil
+        if LoadBindings then pcall(LoadBindings, set) end
+    end
+    self:SyncOverrides()
 end
 
 ------------------------------------------------------------------------------------------------
@@ -420,7 +591,9 @@ function M:Describe()
     lines[#lines + 1] = "What those keys did before is on the extra bar's layer: " .. table.concat(moved, ", ") .. "."
 
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "Change the modifiers under Keybinding modifiers in the options, or with /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt. Switching Keybindings off puts back the keys that were bound before."
+    lines[#lines + 1] = "Change the modifiers under Keybinding modifiers in the options, or with /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt."
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Before these keys are applied, all keybindings are reset to the game's defaults, so keys you had bound yourself are cleared, also the ones bound in other addons. The keybindings you had are saved first: switching Keybindings off puts every one of them back, including keys bound in other addons. A modifier change or /lt keybinds resets and applies again, so a key you bind by hand afterwards lasts until then."
     return table.concat(lines, "\n")
 end
 
@@ -431,12 +604,12 @@ ns:RegisterFeature({
     key = "keybinds", order = 2,
     module = M,
     title = M.title,
-    help = "[bar1=none bar2=ctrl bar3=shift extra=alt] bind the LittleTurtle keys again, with these modifiers if given",
+    help = "[bar1=none bar2=ctrl bar3=shift extra=alt] reset the keybindings to the game's defaults and bind the LittleTurtle keys again, with these modifiers if given",
     reload = false,
     apply = function(state, again) return M:Apply(state, again) end,
     restore = function(state) return M:Restore(state) end,
     outdated = function(state) return M:Outdated(state) end,
-    changed = function() M:SyncOverrides() end,
+    changed = function() M:Changed() end,
     arguments = function(text) return M:Arguments(text) end,
     describe = function() return M:Describe() end,
 })
