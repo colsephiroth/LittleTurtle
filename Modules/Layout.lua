@@ -221,6 +221,10 @@ function M:Apply(state, force)
         shared:Settle("bundle", "same", Bundle())
     elseif layoutVerdict then
         shared:Settle("layout", layoutVerdict)
+        -- Taken over from v1 or v2 as the player's own: it came from the layout those bundled,
+        -- so a newer bundled one is known to be newer (the help page says so).
+        local from = layoutVerdict == "theirs" and shared:Before("bundle")
+        if from then shared:Settle("bundle", "same", from) end
     end
 
     if activate then
@@ -275,6 +279,19 @@ function M:Restore(state)
     return done, message
 end
 
+-- What the release v2 set (Core\Setup.lua): for the account the layout it installed, as the game
+-- has it, and the bundled text that came from; for the character, that it is on that layout.
+-- Nil when v2's layout can't be read here: an installed layout then counts as the player's.
+function M:Baseline(shared)
+    if not shared then return { active = true } end
+    if not Available() then return nil end
+    local text = ns.baseline.layoutString
+    local ok, layout = pcall(C_EditMode.ConvertStringToLayoutInfo, text)
+    if not ok or type(layout) ~= "table" then return nil end
+    layout.layoutName, layout.layoutType = LAYOUT_NAME, AccountType()
+    return { layout = Print(layout), bundle = ns.Signature(text) }
+end
+
 function M:Describe(state)
     local backup = state and state.backup
     local undo = "Switching Interface layout off goes back to the layout that was active before."
@@ -312,6 +329,7 @@ ns:RegisterFeature({
     reload = true,
     revision = 1,
     targets = function() return ns.layoutString end,
+    baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return Available() and "edit mode" or "none" end,
     ready = LayoutsLoaded,
     notReady = "Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now",

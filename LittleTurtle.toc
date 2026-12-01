@@ -23,6 +23,7 @@ Core\Setup.lua
 Core\IntroWindow.lua
 
 # Feature modules go here, one file each under Modules\ (order does not matter)
+Modules\BaselineData.lua
 Modules\LayoutData.lua
 Modules\Layout.lua
 Modules\KeybindData.lua

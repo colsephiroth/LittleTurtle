@@ -1023,6 +1023,29 @@ function M:Surroundings()
     return table.concat(around, " ")
 end
 
+-- What the release v2 set (Core\Setup.lua), by the names the ledger has for them: for the
+-- account every line of v2's data file (OneForAll's landmarks in the profile in use), for the
+-- character its minimap tracking. A part v2 never set here is not taken over at all: it has no
+-- backup table, and is applied as new.
+function M:Baseline(shared)
+    local base, values = ns.baseline.mapMarks, {}
+    if not shared then
+        for _, kind in ipairs(base.tracking) do values["t." .. kind[1]] = kind[2] end
+        return values
+    end
+    values["sp.level"] = base.shortestPath.level
+    for _, kind in ipairs(base.shortestPath.kinds) do values["sp." .. kind[1]] = kind[2] end
+    for _, pin in ipairs(base.questie) do values["q." .. pin[1]] = pin[2] end
+    for _, line in ipairs(base.openMap) do values["om." .. line[1]] = line[2] end
+    if type(OneForAllDB) == "table" then
+        local profile = OneForAllProfile()
+        for _, marks in ipairs({ base.oneForAll, base.oneForAllWithOpenMap }) do
+            for _, mark in ipairs(marks) do values[LandmarkId(profile, mark[1])] = mark[2] end
+        end
+    end
+    return values
+end
+
 -- The descriptions of the lines that are set on (or off), as "a, b and c".
 local function Join(words)
     if #words < 2 then return words[1] or "nothing" end
@@ -1194,6 +1217,7 @@ ns:RegisterFeature({
     help = "set the map and minimap marks again: town marks from Shortest Path Forever, the same marks off elsewhere",
     revision = 1,
     targets = function() return ns.mapMarks end,
+    baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return M:Surroundings() end,
     needs = function() return M:Missing() end,
     apply = function(state, force) return M:Apply(state, force) end,

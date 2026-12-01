@@ -542,6 +542,22 @@ function legacy()
     end
   end
 end
+-- Sets LittleTurtle's data files back to those of the release v2, which the addon keeps frozen
+-- (ns.baseline). As newVersion it makes a login "v2" as far as the data goes; with legacy() after
+-- it, the saved data is what v2 left behind, whatever this version has added to its setup since.
+-- (Lists the addon's files hold on to are refilled in place.)
+function asV2(ns)
+  local b = ns.baseline
+  ns.layoutString = b.layoutString
+  ns.gameSettings, ns.gameSettingsActionBars = copy(b.gameSettings), copy(b.gameSettingsActionBars)
+  ns.oneForAllProfileName, ns.oneForAllProfile = b.oneForAllProfileName, copy(b.oneForAllProfile)
+  ns.mapMarks, ns.modifiedClicks = copy(b.mapMarks), copy(b.modifiedClicks)
+  local function refill(list, from) for i = #list, 1, -1 do list[i] = nil end for i, v in ipairs(from) do list[i] = copy(v) end end
+  local k = ns.keybindData
+  refill(k.fixed, b.keybindData.fixed); refill(k.extraTail, b.keybindData.extraTail); refill(k.unbindCommands, b.keybindData.unbindCommands)
+  assert(#k.sections == #b.keybindData.sections, "the scheme has other sections than v2's: asV2 has to learn about them")
+  for i, section in ipairs(b.keybindData.sections) do refill(k.sections[i].keys, section.keys) end
+end
 -- this character's record of a setup feature, and where the feature stands
 function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c and c.features and c.features[key] end
 function status(key) return ns:FeatureStatus(ns.features[key]) end
@@ -4028,6 +4044,176 @@ do
   login("Aly", { layout = 2 }); newVersion = layoutV2
   login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1 and LittleTurtleDB.account.theirs == nil, "replaced: the game's own addition is not an edit")
   C_EditMode.SaveLayouts = realSave
+
+
+  -- Records of v1 and v2 that meet a version whose setup has moved on ---------------------------
+  -- v1 and v2 kept no note of what they had set. Their data files are kept instead, frozen
+  -- (ns.baseline, Modules/BaselineData.lua), and each thing of such a record is judged against
+  -- what v2 set: one that v2 did not set is new (saved first, then set), one that is still as v2
+  -- left it follows the data files, one that differs is the player's and is left without a word.
+  newVersion = nil; newWorld(); login("Aly")
+  assert(S(ns.baseline) == "24010f9b3759", "Modules/BaselineData.lua is the data of the release v2, frozen: it must never be edited (its signature is now "..S(ns.baseline)..")")
+  for _, feature in ipairs(ns.featureOrder) do assert(type(feature.baseline) == "function", feature.key.." does not say what v2 set") end
+  -- what each feature says v2 set is what an apply of v2's data writes into its ledger
+  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  local absent = { showSwingTimer = true, showQuestLevel = true }   -- settings this client does not have
+  for _, feature in ipairs(ns.featureOrder) do
+    for _, shared in ipairs({ true, false }) do
+      local ours
+      if shared then ours = (LittleTurtleDB.account.ours or {})[feature.key] or {} else ours = st(feature.key).ours or {} end
+      local base = feature.baseline(shared) or {}
+      for id, value in pairs(ours) do
+        assert(F(base[id]) == value, feature.key.." "..id..": v2 is said to have set "..tostring(base[id])..", and an apply of its data leaves "..tostring(value))
+      end
+      for id in pairs(base) do assert(ours[id] ~= nil or absent[id], feature.key.." "..id.." is said to be v2's, and an apply of its data does not set it") end
+    end
+  end
+  assert(count(LittleTurtleDB.account.ours.keybinds) > 80 and count(ns.features.keybinds.baseline(true)) == count(LittleTurtleDB.account.ours.keybinds), "every key, the default ones too: "..count(LittleTurtleDB.account.ours.keybinds).." and "..count(ns.features.keybinds.baseline(true)))
+
+  -- A later version of every feature, met by a record of this version and by the same record as
+  -- v2 left it. `hand` changes a few things between the setup and the update.
+  local function everything() return plain({ game = world_(), ofa = world.ofa, mine = me.ofa, openmap = world.openmap, saved = LittleTurtleDB }) end
+  local function meets(old, version, hand)
+    newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); intro().close:Click()
+    if hand then hand() end
+    logout(); if old then legacy() end
+    newVersion = version; login("Aly")
+    return everything()
+  end
+  local function later(ns) layoutV2(ns) keysV2(ns) settingsV2(ns) profileV2(ns) marksV2(ns) end
+  local allFive = "brought up to date: Interface layout, Keybindings, Game settings, OneForAll settings and Map marks."
+  -- Untouched since the setup: the two end in exactly the same place, ledgers and backups included
+  local ledgered = meets(false, later)
+  assert(line() == "|cff4fc37aLittleTurtle|r: "..allFive.." /lt help shows the details.", line())
+  local adopted = meets(true, later)
+  assert(line() == "|cff4fc37aLittleTurtle|r: "..allFive.." /lt help shows the details." and not intro() and #errors == 0, "one line, and the help window stays shut: "..line())
+  identical(adopted, ledgered, "a v2 record that meets a later version ends where a record with a ledger does")
+  -- (said in full, for the v2 record)
+  assert(turtle().length == #ns.layoutString and layoutSaves == 1, "the layout v2 installed is replaced by the newer one")
+  assert(bound.H == "INTERACTTARGET" and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and bound["ALT-T"] == nil and ops[#ops] == "save 1", "a key that is as v2 left it follows the later scheme, and one the scheme has left goes back")
+  assert(world.cvars.statusTextDisplay == "NUMERIC" and LittleTurtleDB.account.cvars.statusTextDisplay == "NONE", "a setting that is as v2 left it gets the later value; its backup is still from before LittleTurtle")
+  assert(world.cvars.chatBubbles == "0" and LittleTurtleDB.account.cvars.chatBubbles == "1" and me.cvars.lootUnderMouse == "1" and st("settings").backup.cvars.lootUnderMouse == "0", "a setting v2 did not set is saved, then set")
+  assert(world.cvars.xpBarText == "0" and LittleTurtleDB.account.cvars.xpBarText == nil and me.cvars.enableMultiActionBars == "1" and st("settings").backup.bars[3] == nil, "what v2 set and the later version does not is given back")
+  assert(world.ofa.qol.sellJunk == false and world.ofa.qol.brandNew == true and world.ofa.qol.duelOn == nil and world.ofa.window.alpha == 0.8, "the profile v2 stored follows value by value")
+  assert(world.spf.townServices == "important" and world.spf.townServiceStable == true and world.spf.townServiceRepair == false and me.tracking.Stablemaster == false and me.tracking.Banker == true
+    and pins().Repair == true and pins().Mailbox == true and landmark("lmTransport") == true and icons().unexplored == "dim" and icons().routes == true and icons().guild == true, "every part of Map marks follows")
+  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false }); assert(st("mapmarks").backup.tracking.Stablemaster == true and mstore().openmap.routes == false)
+  assert(LittleTurtleDB.account.theirs == nil and st("settings").theirs == nil and st("mapmarks").theirs == nil, "nothing is the player's own")
+  login("Aly"); assert(line() == "" and saves == 0 and layoutSaves == 0 and #painted == 0, "once")
+  -- and the switches still go back to before LittleTurtle
+  lt("restore all")
+  assert(equal(bound, defaultBindings) and equal(world.bindings, defaultBindings) and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and me.activeLayout == 2
+    and me.ofa.profile == "Default" and equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and equal(me.tracking, trackingDefaults) and equal(icons(), openMapDefaults)
+    and landmark("lmDungeons") == true, "everything from before LittleTurtle")
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+
+  -- The same with things changed by hand since the setup: each is left, in both records
+  local function byHand()
+    world.cvars.statusTextDisplay = "PERCENT"                -- a setting whose value the later version changes,
+    world.cvars.xpBarText = "2"                              --   one it no longer sets,
+    world.cvars.nameplateShowClassColor = "0"                --   one it sets as before,
+    me.cvars.autoLootDefault = "0"; me.cvars.enableMultiActionBars = "1"   -- the character's own, and action bar 3 hidden again
+    SetBinding("Z", "MACRO Mine"); SetBinding("G", "MACRO Other"); SetBinding("SPACE", "MACRO Hop"); SaveBindings(1)   -- a key of the scheme, one that leaves it, a default key
+    world.layouts[1].tweaked = true                          -- the layout, edited in Edit Mode
+    world.ofa.qol.lootFeedQuality = 3; world.ofa.qol.guildGames = false; world.ofa.qol.tipMouse = false   -- the profile: a value that changes, one that goes, one that stays
+    world.spf.townServices = "capitals"; world.spf.townServiceRepair = false; world.spf.townServiceGear = true   -- Shortest Path: the same three kinds
+    pins().Mailbox = true; pins().Innkeeper = true           -- Questie: a pin no longer set, and one still set
+    me.tracking.Repair = true; me.tracking.Banker = true; me.tracking.Mailbox = true   -- the tracking (repair is what the later version wants)
+    icons().unexplored = "show"; icons().guild = true; icons().boats = true            -- OpenMap
+    world.ofa.qol.lmTransport = true; world.ofa.qol.lmFlight = true                   -- OneForAll's landmarks
+  end
+  ledgered = meets(false, later, byHand)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, OneForAll settings and Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  adopted = meets(true, later, byHand)
+  identical(adopted, ledgered, "with hand changes, a v2 record ends where a record with a ledger does")
+  -- one line, and nothing about what is the player's: v2 never said these were LittleTurtle's
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, OneForAll settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(world.cvars.statusTextDisplay == "PERCENT" and world.cvars.xpBarText == "2" and world.cvars.nameplateShowClassColor == "0" and me.cvars.autoLootDefault == "0" and me.cvars.enableMultiActionBars == "1", "the settings changed by hand")
+  assert(bound.Z == "MACRO Mine" and bound.G == "MACRO Other" and bound.SPACE == "MACRO Hop" and turtle().tweaked and turtle().length ~= #ns.layoutString and layoutSaves == 0, "the keys, and the edited layout")
+  assert(world.ofa.qol.lootFeedQuality == 3 and world.ofa.qol.guildGames == false and world.ofa.qol.tipMouse == false, "the profile's values")
+  assert(world.spf.townServices == "capitals" and world.spf.townServiceRepair == false and world.spf.townServiceGear == true and pins().Mailbox == true and pins().Innkeeper == true
+    and me.tracking.Banker == true and me.tracking.Mailbox == true and icons().unexplored == "show" and icons().boats == true and landmark("lmFlight") == true, "what was changed in the other addons")
+  -- around them, what is new is set and what is still as v2 left it follows
+  assert(world.cvars.chatBubbles == "0" and me.cvars.lootUnderMouse == "1" and bound.H == "INTERACTTARGET" and bound["ALT-T"] == nil and world.ofa.qol.brandNew == true and world.ofa.qol.sellJunk == false
+    and world.spf.townServiceStable == true and me.tracking.Stablemaster == false and pins().Repair == true and icons().routes == true, "the rest follows")
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true, nameplateShowClassColor = true }, keybinds = { Z = true, G = true, SPACE = true }, layout = { layout = true },
+    oneforall = { ["qol.lootFeedQuality"] = true, ["qol.tipMouse"] = true },
+    mapmarks = { ["sp.level"] = true, ["sp.townServiceGear"] = true, ["q.Innkeeper"] = true, ["om.unexplored"] = true, ["om.boats"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "what is the player's own from now on")
+  identical(st("settings").theirs, { autoLootDefault = true }); identical(st("mapmarks").theirs, { ["t.Mailbox"] = true })
+  assert(LittleTurtleDB.account.cvars.xpBarText == nil and mstore().questie.Mailbox == nil and st("mapmarks").backup.tracking.Banker == nil and mstore().openmap.guild == nil, "a thing no longer set and changed by hand keeps its value and loses its backup")
+  assert(LittleTurtleDB.account.ours.layout.bundle == S(ns.baseline.layoutString), "the edited layout is known to come from the one v2 bundled")
+  login("Aly"); assert(line() == "", "said once")
+
+  -- A character on its own bindings, and one that left LittleTurtle's layout and profile, as v2 left them
+  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2, set = 2 }); intro().close:Click()
+  me.activeLayout = 2; logout(); me.ofa.profile = "Default"; legacy()
+  newVersion = later; login("Aly")
+  assert(me.bindings.H == "INTERACTTARGET" and me.bindings["5"] == "ACTIONBUTTON5" and equal(world.bindings, defaultBindings) and st("keybinds").ours.H == "INTERACTTARGET" and LittleTurtleDB.account.ours.keybinds == nil,
+    "the character's own bindings follow, by its own ledger")
+  assert(me.activeLayout == 2 and me.ofa.profile == "Default" and turtle().length == #ns.layoutString and world.ofa.profiles.LittleTurtle.qol.brandNew == true, "it stays where the player put it; the layout and the profile follow all the same")
+  identical(st("layout").theirs, { active = true }); identical(st("oneforall").theirs, { profile = true })
+
+  -- v2 on an account where a character new to LittleTurtle logs in first, with a later version:
+  -- the account's things are judged against what v2 set from there too
+  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  world.cvars.statusTextDisplay = "PERCENT"; pins().Innkeeper = true
+  logout(); legacy()
+  newVersion = later; login("Bo", { layout = 1 })
+  assert(world.cvars.statusTextDisplay == "PERCENT" and pins().Innkeeper == true, "what the player changed in the account's things is left")
+  assert(world.cvars.chatBubbles == "0" and LittleTurtleDB.account.cvars.chatBubbles == "1" and world.spf.townServices == "important" and pins().Repair == true and icons().routes == true and bound.H == "INTERACTTARGET"
+    and turtle().length == #ns.layoutString and world.ofa.profiles.LittleTurtle.qol.brandNew == true, "what is new is set, and what is as v2 left it follows")
+  assert(me.cvars.lootUnderMouse == "1" and me.activeLayout == 3 and me.ofa.profile == "LittleTurtle" and intro()._shown, "its own things are set as on any first login")
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, mapmarks = { ["q.Innkeeper"] = true } })
+  logout(); login("Aly"); assert(me.cvars.lootUnderMouse == "1" and me.tracking.Stablemaster == false and me.cvars.enableMultiActionBars == "1" and world.cvars.statusTextDisplay == "PERCENT", "and the character v2 set up follows with its own")
+
+  -- v1 (see above), meeting a later version at its first login: its keys follow in the first
+  -- version's own way, its settings and marks like v2's, and OpenMap's part comes in as new
+  local mine, layered = v1Install()
+  newVersion = function(ns) keysV2(ns) settingsV2(ns) marksV2(ns) end
+  world.cvars.nameplateShowClassColor = "0"; pins().Innkeeper = true; world.bindings.Z = "MACRO Mine"
+  login("Aly")
+  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"], expected.Z = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil, "MACRO Mine"
+  identical(bound, expected, "the later scheme on a v1 setup, at its first login with it"); assert(resets == 0 and defaultKeys() == nil and bound.NUMLOCK == "MACRO Autorun", "no default key is put back, and none looked up")
+  assert(kstore().snapshot == nil and kstore().keys.H == "OTHERADDON_TOGGLE" and kstore().keys.G == "TARGETLASTHOSTILE" and kstore().keys["5"] == nil and kstore().keys["ALT-T"] == nil, "its backup is kept its own way")
+  assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.chatBubbles == "0" and LittleTurtleDB.account.cvars.chatBubbles == "1" and world.cvars.xpBarText == "0" and world.cvars.nameplateShowClassColor == "0", "the settings")
+  assert(world.spf.townServices == "important" and pins().Repair == true and pins().Innkeeper == true and me.tracking.Stablemaster == false, "the marks v1 set")
+  assert(icons().unexplored == "dim" and icons().routes == true and icons().flight == false and icons().guild == true and landmark("lmDungeons") == false, "OpenMap's part, new to this account, as the later version has it")
+  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  identical(LittleTurtleDB.account.theirs, { settings = { nameplateShowClassColor = true }, keybinds = { Z = true }, mapmarks = { ["q.Innkeeper"] = true } })
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle, also on the key bound by hand since")
+
+  -- The modifiers changed from a character with its own bindings while the account's keys were
+  -- as v2 left them: they follow at the first login of a character that uses them, judged against
+  -- the modifiers they were last saved with. A key bound by hand since stays.
+  newVersion = asV2; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  SetBinding("CTRL-Q", "MACRO Mine"); SaveBindings(1)
+  logout(); legacy()
+  LittleTurtleDB.modules.Keybinds.modifiers = { bar1 = "NONE", bar2 = "ALT", bar3 = "SHIFT", extra = "CTRL" }
+  newVersion = nil; login("Aly")
+  local moved = scheme("", "ALT-", "SHIFT-", "CTRL-"); moved["CTRL-Q"] = "MACRO Mine"
+  identical(bound, moved, "the keys v2 bound, with the new modifiers"); identical(world.bindings, bound)
+  assert(kstore().modifiers == "NONE ALT SHIFT CTRL" and resets == 0 and ops[#ops] == "save 1" and LittleTurtleDB.account.theirs.keybinds["CTRL-Q"] == true)
+  identical(kstore().snapshot, defaultBindings); identical(kstore().touched, differing(defaultBindings, bound))
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. /lt help shows the details.", line())
+
+  -- What v2 set is only asked about where v1 or v2 left a record. A feature that was switched off
+  -- and on again with this version has no ledger either, but there the layout and the profile
+  -- that stayed installed are the player's own: looked at afresh, and not replaced because they
+  -- happen to be what v2 bundled.
+  newVersion = nil; newWorld(); login("Aly", { layout = 2 }); lt("restore layout"); lt("restore oneforall"); logout()
+  newVersion = function(ns) layoutV2(ns) profileV2(ns) end
+  login("Aly"); lt("enable layout"); lt("enable oneforall")
+  assert(turtle().length ~= #ns.layoutString and layoutSaves == 0 and me.activeLayout == 3 and LittleTurtleDB.account.theirs.layout.layout == true and LittleTurtleDB.account.ours.layout.layout == nil,
+    "the layout that stayed installed is not replaced on sight; the character goes on it")
+  local kept = world.ofa.profiles.LittleTurtle
+  assert(kept.qol.lootFeedQuality == 0 and kept.windowAlpha == 0.95 and kept.qol.brandNew == true and me.ofa.profile == "LittleTurtle", "nor are the values of the profile that stayed; only what it lacks is added")
+
+  -- A feature that does not say what v2 set takes everything that differs as the player's, as before
+  newVersion = asV2; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly"); logout(); legacy()
+  newVersion = function(ns) settingsV2(ns) ns.features.settings.baseline = nil end
+  login("Aly")
+  assert(world.cvars.statusTextDisplay == "BOTH" and world.cvars.chatBubbles == "1" and line() == "" and LittleTurtleDB.account.theirs.settings.chatBubbles == true, "nothing is set without knowing what v2 set")
 
 
   -- The help window with a great deal left to the player: every page still fits its window, a

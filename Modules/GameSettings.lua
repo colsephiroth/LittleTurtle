@@ -205,6 +205,19 @@ function M:Surroundings()
     return table.concat(missing, " ")
 end
 
+-- What the release v2 set (Core\Setup.lua), for the account or for the character: each of its
+-- settings by name, and its two action bars.
+function M:Baseline(shared)
+    local values = {}
+    for _, entry in ipairs(ns.baseline.gameSettings) do
+        if PerCharacter(entry[1]) ~= shared then values[entry[1]] = entry[2] end
+    end
+    if not shared then
+        for _, index in ipairs(ns.baseline.gameSettingsActionBars) do values["bar" .. index] = true end
+    end
+    return values
+end
+
 function M:Describe()
     local lines = { "Shows the two extra bottom action bars (2 and 3) and sets these game options:", "" }
     local kept, mine = ns:Kept(KEY), {}
@@ -234,6 +247,7 @@ ns:RegisterFeature({
     reload = true,
     revision = 1,
     targets = function() return ns.gameSettings, ns.gameSettingsActionBars end,
+    baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return M:Surroundings() end,
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
