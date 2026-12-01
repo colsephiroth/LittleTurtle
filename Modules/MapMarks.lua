@@ -4,7 +4,10 @@
 --   Town marks      Shortest Path Forever, on the map and the minimap
 --   Flight masters  Shortest Path Forever on the map, the game's own tracking on the minimap
 --   Quest marks     Questie, on the map and the minimap; on nameplates OneForAll, while its quest
---                   marks are on (the owner, 2026-12-01: "i like oneforall's nameplate marks better")
+--                   marks are on (the owner, 2026-12-01: "i like oneforall's nameplate marks better").
+--                   The objectives on the map are the game's own where Questie's first question
+--                   was answered with "Blizzard Objectives" (the Other addons feature does that
+--                   for a new player): the help page reads which it is
 --   Entrances       dungeon and raid entrances: OpenMap when it is loaded, otherwise OneForAll
 --                   (the owner, 2026-11-30: "openmap's sounds better", for its level ranges and
 --                   the click that opens its own map of the dungeon)
@@ -682,6 +685,22 @@ local function RestoreNameplates(store)
     return true
 end
 
+-- Who draws quest objectives on the map right now, for the help page: Questie (its own objective
+-- icons, enableObjectives), the game (its quest areas, the game's setting questPOI), both or
+-- neither (two answers); nil while Questie's settings can't be read. Quest givers and turn-ins
+-- are Questie's either way. Which of the two it is, is the answer to Questie's first question
+-- ("Questie Objectives" or "Blizzard Objectives"), which the Other addons feature gives for a new
+-- player, and both can be changed in Questie and in the game at any time: so it is read here,
+-- and never assumed.
+local function QuestObjectives()
+    local profile = QuestieProfile()
+    if not profile then return nil end
+    local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
+    local ok, value = false, nil
+    if getter then ok, value = pcall(getter, "questPOI") end
+    return profile.enableObjectives ~= false, ok and tostring(value) == "1"
+end
+
 -- Who draws the quest marks on nameplates right now, for the help page: OneForAll, Questie, both
 -- or neither (two answers).
 local function NameplateMarks()
@@ -1238,11 +1257,23 @@ function M:Describe(state)
     local ofa, questie = true, false
     if parts then ofa, questie = NameplateMarks() end
 
+    -- Quest marks on the map: Questie's, all of them, unless the game draws the objectives
+    -- (the "Blizzard Objectives" answer to Questie's first question), or both do, or neither.
+    local quests = "- Quests on the map and minimap: Questie"
+    local fromQuestie, fromGame = QuestObjectives()
+    if fromQuestie and fromGame then
+        quests = "- Quests: Questie, and the game draws objectives too"
+    elseif fromGame then
+        quests = "- Quests: Questie (givers, turn-ins), the game (objectives)"
+    elseif fromQuestie == false then
+        quests = "- Quests: Questie (givers, turn-ins). Objectives are off"
+    end
+
     local lines = {
         "One addon draws each kind of mark, so nothing shows twice:",
         ("- Town services: %s"):format(NAMES.shortestpath),
         ("- Flight masters: %s (map), the game (minimap)"):format(NAMES.shortestpath),
-        "- Quests on the map and minimap: Questie",
+        quests,
     }
     if ofa or questie then
         lines[#lines + 1] = "- Quest progress on nameplates: " .. (ofa and questie and "OneForAll and Questie" or ofa and "OneForAll" or "Questie")
