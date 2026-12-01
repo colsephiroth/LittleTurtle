@@ -40,7 +40,7 @@ Use the CurseForge app so these are installed automatically.
 
 - **OpenMap's first question:** the first time you open the map, OpenMap asks you to choose your map. Pick **OpenMap**. "Classic" hides the dungeon entrances; `/lt mapmarks` brings them back.
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB, and Spoken: English brings the English voice packs for quests, places, books and bosses, which are large too.
-- **Updating from an earlier version:** run `/lt mapmarks` once on each character to pick up the OpenMap settings.
+- **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is.
 
 ## Commands
 
