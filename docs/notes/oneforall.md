@@ -1,0 +1,72 @@
+# OneForAll
+
+- What is here: its licence, how its namespace and profiles work and how
+  `Modules/OneForAllSetup.lua` mirrors its profile switch, the owner's decision to leave its
+  look alone, and its map landmarks and welcome setup (which Map marks and the Other addons
+  feature deal with).
+- Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
+- Where the bundled profile came from: `bundled-data.md`.
+- Its setup window and news popup as the Other addons feature handles them:
+  `first-run-windows.md`.
+- Its quest marks on nameplates: `questie.md`.
+- `Core/OneForAll.lua` has `ns:OneForAllHandles(key)`: true when `OneForAllDB.qol[key]` is on.
+
+## The addon and its profiles
+
+- **OneForAll** (GPL-3.0, by Smoergi).
+  - Do not copy its code into this MIT project.
+  - It has no documented API, but its namespace is reachable: 6.5.0 exposes the whole addon as the
+    global table `OneForAll` (`_G[ADDON] = FLT` in its `Data.lua`), for example
+    `OneForAll:ToggleUI()`, `OneForAll:OpenPanel(key)` and the global function
+    `OneForAll_Binding("window")`.
+  - None of it is versioned, so anything that leans on it needs rechecking when OneForAll updates.
+  - OneForAll keeps one set of live tables: it copies the character's profile into them when it
+    loads (`P.Load` at `ADDON_LOADED`) and copies them back into that profile at `PLAYER_LOGOUT`,
+    which a `/reload` fires too (`P.Save`).
+  - `Modules/OneForAllSetup.lua` mirrors what its own profile switch does (`UI/Profiles.lua`,
+    functions `snapshot`, `apply`, `P.Save` and `P.Switch`): save the live tables into the profile
+    being left, store `OneForAllDB.profiles[name]`, set `OneForAllCharDB.profile`, and set the live
+    tables (`qol`, the SCALARS list, `dungeonBrowse`, `window.alpha`, char `tabs`/`tabOrder`) so its
+    logout save writes the same thing.
+  - Switching the feature off does the same in the other direction, with the profile the character
+    was on before as OneForAll has it stored now; if that profile has been deleted since, with the
+    live settings saved at the time.
+  - Checked against 6.4.0 and 6.5.0 (that part of `UI/Profiles.lua` is the same in both).
+  - Recheck that file when OneForAll's major version changes.
+
+## Its look is left alone
+
+- **OneForAll's look is left alone** (the owner's decision, 2026-11-30).
+  - LittleTurtle does not restyle OneForAll in any way: no runtime skin module, no fork or
+    relicensing to GPL to build its code in, and no theming through OneForAll's own appearance
+    settings (background colour, text colour).
+  - The owner: "i'm not interested in doing our own theming, being blizzlike is an explicit goal".
+  - Its window stays as its author ships it, and the bundled profile is not changed for looks.
+  - The only acceptable route to a native look is the author adding one (he takes requests on his
+    Discord; he removed skins on purpose in 5.7.3), and asking him is the owner's call.
+
+## Landmarks, and the welcome setup
+
+- OneForAll: `lmFlight`, `lmTransport` and `lmDungeons` are on unless saved as false (`DEFAULTS` in
+  its `QoL.lua`), and the bundled profile does not mention them, so applying that profile switches
+  them on.
+  - `lmDungeons` ("Dungeon & raid entrances" in its settings) is the one switch for both kinds of
+    entrance: in its `MapLandmarks.lua` the `dungeon` and the `raid` icon both carry
+    `key = "lmDungeons"`, an entrance shared by a raid is drawn as a raid, and nothing else reads
+    the key.
+  - Checked at 6.5.0 on 2026-12-01.
+  - With it off, two things of OneForAll's go with the icon: the click that opens the dungeon in
+    OneForAll's window, and the guild banner on an entrance while a guild member is inside
+    (`MapGuild.lua` draws it on the entrance's pin).
+  - `OneForAll.QoL.Get(key)` reads with the defaults, `OneForAll.QoL.Set(key, value)` writes and
+    applies at once (after combat, if in combat).
+  - Handled since 2026-12-01 for new players, by the Other addons feature marking the window as
+    seen: OneForAll's own welcome setup (`UI/Welcome.lua`; shown once per account, 4 seconds after a
+    login, until `OneForAllDB.welcomeSeen` is set) has a "Recommended settings" button that switches
+    every recommended option on, `lmFlight`, `lmTransport` and `lmDungeons` among them, as well as
+    options the bundled profile has off (`mmCollect`, `mapFog`).
+  - A player who clicks it after LittleTurtle's pass has the landmarks, and so the duplicates, back
+    until `/lt mapmarks`: to LittleTurtle that click is the player changing three settings by hand,
+    which keeping up to date leaves alone and shows on the help page.
+  - This touches the OneForAll feature as much as Map marks.
+  - A player who opens the window with `/ofa setup` and clicks the button is still in that position.

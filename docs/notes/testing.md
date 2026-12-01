@@ -1,0 +1,300 @@
+# Testing
+
+- What is here: how to run the harness, what its mock holds, what each of the ten blocks
+  covers, the mutation checks that were run, and CI.
+- Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
+- The ten lines, in order: `OPTIONS OK`, `KEYS OK`, `SNAPSHOT OK`, `AUTO OK`, `RESTORE OK`,
+  `INTRO OK`, `MARKS OK`, `UPDATE OK`, `ADDONS OK`, `PARTY OK`.
+
+```
+pip install lupa
+python3 tests/harness.py .
+```
+
+## The mock
+
+- It loads the addon under Lua 5.1 against a mocked game.
+- The mock keeps a world between sessions: saved bindings (the account's and a character's own, with
+  the game's defaults behind them, which `LoadBindings` brings back, a list of binding commands for
+  `GetBinding`, and the client's build for `GetBuildInfo`; `ops` records every load, bind, unbind
+  and save in order, which is how "no set is left loaded" and "nothing saved in between" are
+  checked), CVars per account and per character, Edit Mode layouts, OneForAll's data, which of
+  Shortest Path Forever, QuestieDB, Questie and OpenMap are installed (none unless a test says so,
+  which is why Map marks does nothing in the other blocks; and without `world.prompts` none of the
+  other addons has a first-time window, which is why Other addons finds nothing to answer there: its
+  mock OpenMap has both questions answered already) with Shortest Path's table, Questie's profile
+  (its townsfolk pins, `nameplateEnabled`, and its `QuestieNameplate` module with
+  `HideCurrentFrames`) and OpenMap's saved table (and its per-character one), each character's
+  minimap tracking, and LittleTurtle's saved variables, which go through a plain-data copy as they
+  would through their file.
+- `login(name, options)` starts a new session on a character, which is how "the next login" and "a
+  second character" are tested; `logout()` does what OneForAll does at logout (the live settings
+  into the character's profile).
+- `newVersion`, when a test sets it, is a function that changes LittleTurtle's data tables at every
+  login from then on, after the files are loaded: a later version of the addon.
+- `legacy()` strips the saved data down to what v1 and v2 left behind (no ledgers, nothing a record
+  was made against), and `asV2`, used as `newVersion`, sets the data files back to v2's (from
+  `ns.baseline`): the two together are a setup v2 made, whatever this version has added since.
+- `helpPage(title)` opens the help window on a page, `reads(text, lines)` compares a page line by
+  line, `pagesFit(what)` checks that every page fits the window.
+- `readme` and `curseforge` hold `README.md` and the CurseForge description.
+- The mock has two settings LittleTurtle does not set (`chatBubbles`, `lootUnderMouse`) for a later
+  version to pick up, its `ConvertStringToLayoutInfo` gives a layout that depends on the text
+  (`length`), and its OneForAll loads and saves the window's alpha with a profile.
+- The blocks:
+
+## The blocks
+
+- `OPTIONS OK`: the options panel in the order added (help button, sections, the modifier
+  dropdowns), the flat fallback, and the panel without the dropdown or button functions.
+- `KEYS OK`: on a player with the game's defaults: the key scheme as a whole map (the defaults with
+  the keys on top), the list of changed keys, the dropdowns and `/lt keybinds bar1=...` (swap, the
+  keys of the old layer back to what they were, the snapshot still holding the original keys, the
+  defaults looked up once), a key bound by hand since (kept where LittleTurtle has no key,
+  overwritten on a default key or one of its own), the class-following overrides, a second character
+  on the account's bindings.
+- `SNAPSHOT OK`: the keybindings of a player who has their own (`customise()`: default keys bound to
+  something else, one of them to a macro, one a gamepad button; defaults unbound; keys on a macro, a
+  spell, an item, another addon's button and another addon's command; a macro on one of
+  LittleTurtle's keys; a command with three keys, and one of the player's keys for a command
+  LittleTurtle moves).
+  - The lookup of the defaults by itself (no trace, nothing saved in between, kept per build, looked
+    up again after a patch or when the game does not say its build) and each way it can fail (the
+    default set not loading, a key that does not come back, the player's set not loading, an empty
+    result): an error, nothing bound, nothing kept.
+  - The snapshot complete before the first key changes; the result (every default key LittleTurtle
+    does not use on its default, every other key of the player's and of other addons as it was,
+    LittleTurtle's keys on top) and the list of changed keys; a second apply, a patch and a modifier
+    change leaving the snapshot alone, nothing of an old modifier layer left behind, and a key that
+    is back on its snapshot action being the player's again; combat; each way of switching off
+    putting back the changed keys and no others, with a key bound since left alone; keys that will
+    not go back (a macro refused, a key that will not unbind) and an apply that misses keys; errors
+    at the first key and at the save; the default set's name; missing functions (and the next login
+    trying again once the client has them); a `SetBinding` that returns nothing; a character's own
+    bindings beside the account's.
+  - Then the two older kinds of backup: one from before 2026-11-30 (left alone at login, put back
+    its own way, replaced by a real snapshot at the next apply, with errors at the lookup, while its
+    keys are put back and at the save) and a snapshot of the full-reset version (left alone at
+    login, switched off each way with and without the defaults known, in combat, with other
+    modifiers, when the lookup fails, applied over by the command and by a dropdown, never saved,
+    and with the character).
+- `AUTO OK`: the first login (waiting for the world, the order, a backup per feature), a second
+  apply leaving the backups alone, nothing at later logins, combat, a feature that errors or can't
+  apply (not tried again while nothing has changed, tried again by itself once what it could not do
+  without is there), waiting for Edit Mode, a second character, a character with its own bindings,
+  the upgrade from version 1.
+- `RESTORE OK`: each switch putting back the exact earlier values, fresh backups, combat,
+  `/lt restore`, another character restoring at login, a restore that fails.
+- `INTRO OK`: the help window opening once per character; every page's text line by line, as the
+  owner agreed it, with other modifiers (the longest name on the extra bar) and on other classes;
+  each status as a word on page 1 and a line on its own page; a long reason cut short; the Reload
+  button only when needed; `/lt help`; the options button; every page fitting its window; and the
+  docs: what left the window is in `README.md` (every game setting, a sentence per mechanic), the
+  CurseForge description names what players notice, neither uses a long dash, and the window's short
+  lists stand for settings that are really set.
+- `MARKS OK`: Map marks.
+  - All four parts with their backups and every target value, a second apply, a later login, the
+    switch off and on, Shortest Path or QuestieDB missing (nothing changed, the status, applied at a
+    later login), Questie missing and arriving later (its part set by itself at the next login, with
+    one chat line), the tracking list not there yet, a second character, `/lt oneforall` and the
+    profile switch back with Map marks on, missing `C_Minimap` functions, an error in one part,
+    combat, an addon gone at restore, the reload cases, the help page.
+  - All of that runs without OpenMap, which is the test that the feature is unchanged for players
+    who do not have it.
+  - All of that also asserts that OneForAll's entrance switch (`lmDungeons`) is never touched.
+  - Then the same ground again with OpenMap installed: its six targets with their backup (a value
+    that already matched not saved, the text "show" saved as a text and surviving the
+    saved-variables copy), OneForAll's entrances off with their backup under the profile in use, a
+    second apply, a later login, the switch off and on, a second character (also on another
+    OneForAll profile, and one whose OpenMap entrances the player has switched off since), OpenMap
+    absent or half there, OpenMap arriving after the setup (its part set by itself at the next
+    login, with the help page saying that it follows at the next login until the pass has run; or by
+    `/lt mapmarks`; or by the next character, which then also switches the entrances off in a
+    profile it otherwise leaves alone), every way of telling it or failing to (not built yet,
+    switched off, standing back, a refresh that raises an error, each piece of its namespace
+    missing), a setting it does not have (among them its entrance switch: OneForAll's then stay), an
+    error in its part (which switches nothing off in OneForAll, and gives the entrances back when it
+    happens on a later apply), combat, OpenMap gone at restore, OpenMap disabled after the setup
+    (the pass after the next login gives the entrances back to OneForAll, the page says nobody draws
+    them until then, `/lt mapmarks` and `/lt oneforall` do the same at once, OpenMap returning and
+    getting them again), OpenMap's own entrances or its whole map switched off by the player,
+    `/lt oneforall` and the profile switch back with OpenMap there, an account on which the first
+    version of the part was applied (`icons = false` with `true` in its backup: nothing by itself,
+    `/lt mapmarks` moves to the new targets, the first backup stays and restores), a character's own
+    choice for unexplored areas (left alone, mentioned on the first and on a second character, not
+    mentioned when it hides them too or is not in force), OneForAll absent or gone, the help page in
+    its states and that it fits its window in six of them, the switch's tooltip.
+  - The mock of OpenMap is the surface the feature uses and no more: `OpenMapDB.worldmap`,
+    `OpenMapCharDB.worldmap` (per character, with the own choice for unexplored areas as OpenMap
+    reads it), `OpenMap:GetModule("worldmap")` with `db`, `char`, `enabled` and `Refresh()`,
+    `OpenMap.MapStitch.IsBuilt()`, and `C_AddOns.IsAddOnLoaded("OpenMap")`.
+  - The mock of OneForAll's getter has its three landmark defaults.
+  - Questie's nameplate icons (2026-12-01): off with OneForAll's quest marks, with their backup,
+    their place in the ledger and Questie's own function called once; left alone where OneForAll
+    draws none; following by themselves when OneForAll's are switched on or off later; off before
+    LittleTurtle; switched back on by hand (kept, named on the help page, set again by
+    `/lt mapmarks`); the profile switch both ways, judged and not forced; a second character on a
+    profile without quest marks; Questie's function missing, raising an error, or its loader failing
+    (no error, no reload); a setting that can't be written; a Questie without the setting; OneForAll
+    without its getter, or gone.
+  - The help page in every state above, as whole pages, and the worst there is for it.
+- `UPDATE OK`: keeping up to date.
+  - Signatures and what a ledger holds after a first login.
+  - Then for each of the five features a later version of its data (`newVersion`): brought up to
+    date at the next login without a command, with one chat line, the help window shut, once; a
+    thing the player changed left alone, remembered, named on the feature's page and mentioned once;
+    a new thing saved first and set; a thing no longer set given back when untouched and left when
+    changed, its backup gone either way; `/lt <feature>` still setting all of it; the switch
+    afterwards still returning to before LittleTurtle; a second character after the update.
+  - Game settings also: a switched-off feature untouched, the revision, a setting the game gets
+    later.
+  - Layout also: an edited layout kept and "a newer layout is available", an edit against a position
+    a hair off, a character on another layout staying there, a deleted layout not put back, waiting
+    for Edit Mode and giving up, a first apply that gave up tried again, a client with the game's
+    own layout text, a game that adds to a layout when it saves it.
+  - OneForAll also: what OneForAll added and what the player changed left, a character on another
+    profile, a deleted profile.
+  - Keybindings also: the same keys as a first apply of the later version, only the changed keys
+    bound and one save, the snapshot and `touched` still true, a key new to the scheme taking what
+    the player had on it as its snapshot entry, modifiers changed from a character with other
+    bindings, a character's own bindings, combat, an update that fails (the saved keys in force
+    again, nothing written down, said once, not tried at every login, tried at the next change or on
+    command), a key the game refuses, no lookup of the defaults after a patch.
+  - Map marks also: every part with a changed, a new and a dropped setting, a filter choice not
+    cleared, the longest help page still fitting, OpenMap's entrances switched off by the player and
+    on again, its whole map off and on, another OneForAll profile, what it needs arriving and
+    leaving, Shortest Path's part failing, another part failing, combat, the tracking finishing
+    after the pass.
+  - Records of v2 (nothing changed or said, everything adopted, a later version followed from there,
+    hand changes left without a word, a new character logging in first) and of v1 (nothing applied
+    again, no default key put back and no lookup, OpenMap's part and OneForAll's entrances brought
+    in, a later scheme followed in v1's way, the switch still returning everything), a full-reset
+    snapshot left alone, a step that failed under an earlier version tried once.
+  - All five at once (order, not forced, one line; some switched off; one failing), a ledger not
+    saved when the apply failed, another feature not saving a half ledger, and every help page still
+    fitting its window with a great deal left to the player.
+  - Records of v1 and v2 against the frozen baseline (2026-12-01): its signature; each feature's
+    `baseline` equal to what an apply of v2's data writes into a ledger; a later version of all five
+    features met by a v2 record and by a record with a ledger, ending in exactly the same place,
+    untouched and with things changed by hand (a new thing saved and set, a thing as v2 left it
+    following, a hand change left without a word, a dropped thing given back or left); a character
+    on its own bindings; a new character logging in first; v1 at its first login; the modifiers
+    changed meanwhile; no baseline where v1 and v2 left no record; a feature without a baseline.
+  - The power bars and Questie's nameplate icons arriving on v2 and v1 records without a command,
+    with one line, also in combat and for a second character.
+  - And the worst case for the help window: every feature not up to date with a long reason, on top
+    of a great deal left to the player.
+- `ADDONS OK`: the Other addons feature (2026-12-01).
+  - With `world.prompts` set, the mock's other addons behave at login as the real ones do by their
+    source (`promptsEarly`, `promptsLate`, `promptsLogin`, `promptsWorld`; Forever Fishing with its
+    fishing bar and sound mix), `shown` counts what the player was shown, `runTimers(upTo)` runs
+    only the timers due by then, and the realm's name is nil before PLAYER_LOGIN.
+  - The block covers: what a new player met without the feature; a new install's first login (every
+    value, backup and ledger entry, what is written at the load, at the login and in the pass,
+    either order of the PLAYER_LOGIN handlers, the chat line, the page); later logins and a second
+    character; OneForAll's news; a player who had answered everything, and changes by hand
+    afterwards; `/lt addons`; the switch in every case; Questie starting or in combat; the fishing
+    levels; addons arriving or updating, a later version of the data, an account v2 set up; every
+    piece of an addon missing or raising an error; the page's states and its worst case; Map marks'
+    quest line; the early phase; the `.toc`; the docs.
+- `PARTY OK`: party quest sharing.
+  - The Share button and the left-click as before.
+  - The right-click (2026-12-01): sharing off and on through the module's saved switch, the options
+    checkbox agreeing, one chat line each way, the button staying and dimmed, the tooltip in both
+    states and redrawn after a click, no Share button and a left-click and `/lt share` that only say
+    so while it is off, the checkbox and `/lt toggle` moving the button, "Minimap button" hiding it
+    on or off, the other option not dimming it, the next login and another character, no button made
+    while it is unticked.
+  - It stays the last line.
+
+## What it proves, and the mutation checks
+
+- It is a mock: it proves logic and syntax, not that the real API behaves the same.
+- Extend it when adding modules.
+- When the on-by-default flow was written, 91 rules were broken on purpose, one at a time in a
+  scratch copy (a backup overwritten, an apply in combat, a retry at login, a missing guard, ...),
+  to confirm that the harness fails for each.
+- The same was done for Map marks with 33 (the precondition dropped, a backup overwritten, a part
+  not put back, a second character setting the account's parts again, the call from the OneForAll
+  feature removed, the tracking set in combat, a missing guard, a wrong target, ...): 32 failed the
+  harness, and the one that passed can't be seen from outside (overwriting a boolean backup with the
+  same boolean).
+- And for the keybindings' save, reset, apply with 33 (a later apply overwriting the snapshot, no
+  reset, the snapshot taken after the reset or without one of its two sources, a restore that leaves
+  an unbound default or skips the reset, the snapshot dropped after a restore that was not exact, an
+  old backup read as a snapshot or restored with a reset, the self-cast modifier read too late,
+  ...): all 33 failed.
+- And for OpenMap's part of Map marks with 31 (the backup table replaced, a value not saved, a
+  second character setting it again, the part left out of the restore, an absent OpenMap recorded or
+  raising an error, OpenMap never told, told before its map is built, told without the error trap,
+  no reload asked, a wrong target or key, ...): 30 failed, and the one that passed is the same
+  boolean case as in Map marks' own run.
+- And for the keybindings' default keys only with 43 (no default pass, a default pass that only
+  fills unbound keys or also clears the others, the default set left loaded, the lookup not loading
+  the player's set again or saving in between, the kept defaults unused or blind to the build, a
+  difference after the lookup not noticed, old modifier layers not undone, the snapshot overwritten
+  or taken too late, changed keys not written down or written down before the save, switching off
+  putting the whole snapshot back or only binding, the snapshot dropped after an incomplete restore,
+  a full-reset snapshot restored with a reset or with nothing counted as changed, an old backup read
+  as a snapshot, ...): 42 failed at the first run; the one that passed (the read-back after
+  switching off skipping keys that had nothing) got a test, a key that will not unbind, and fails
+  now.
+- And for the entrances from OpenMap and the hidden unexplored areas with 45 (the old target for
+  `icons`, `unexplored` not set or set to another value, the wrong OneForAll key, the key set
+  without OpenMap or never, not given back when OpenMap is gone, its backup kept or overwritten, a
+  text saved or compared as a switch, the character's own choice written or not mentioned,
+  OneForAll's part before OpenMap's, the call from the OneForAll feature removed, a failed or unset
+  OpenMap part or one with its map switched off counting as drawing, a part left out of the restore,
+  the help page's lines, a longer help line, ...): 44 failed, and the one that passed is again a
+  boolean backup overwritten with the same boolean.
+- And for keeping up to date with 114 (a data change, a revision or changed surroundings not
+  noticed; an update forced, not written down, looping, run or forgotten in combat, opening the help
+  window, saying a line per feature or none; the player's change overwritten or forgotten; an old
+  record applied again or never adopted; a backup overwritten or not taken; a dropped thing always
+  or never given back; a ledger saved after a failed apply, or half of one from another feature; an
+  edited layout replaced, an untouched one not; a character switched back to the layout or the
+  profile; the tracking, a part or a filter choice set in full; OpenMap, Questie or another profile
+  not noticed; the entrances not given back; the keys not saved, half a scheme left in force,
+  `touched` or the snapshot wrong, a v1 setup given the default keys, the defaults looked up after a
+  patch, a help page too long for its window, ...): 107 failed at the first run.
+- The seven that passed got tests and fail now: the help window opening for an update on a character
+  that was never shown it, the player's changes announced when only the surroundings had changed,
+  the three places where a forced apply should forget what the player had taken over, a full apply
+  writing down the target of a key the game had refused, and the layout measured as it was sent to
+  the game instead of as the game gave it back.
+- The script is not in the repository; it copied the addon, replaced one piece of text and ran the
+  harness.
+- And for the round of 2026-12-01 (the baseline for v1 and v2 records, the power bars, Questie's
+  nameplate icons, the minimap button's right-click, the rewritten help window) with 123 (adoption
+  taking everything that differs as the player's again, a new thing left or a hand change set, the
+  baseline used where no v1 or v2 record is, a part of a baseline missing or taken from today's
+  data, the baseline file edited; the nameplate line with a wrong key or target, set without
+  OneForAll's quest marks or never, not given back, no backup, forced, the icons not taken down, a
+  reload asked, not restored; the right-click opening the options, not saved, silent, the button
+  hidden or not dimmed while off, a left-click that still shares, no button at login; a page with
+  its status dropped, a list not cut, the modifiers ignored, the extra bar named after the class, a
+  setting gone from the README, ...): 115 failed at the first run.
+- Of the eight that passed, four got tests and fail now (the baseline asked about for a feature that
+  was only switched off and on, the keys' baseline worked out with today's modifiers, a hand change
+  to Questie's nameplate icons not named on the help page, the button dimmed by the wrong option),
+  and four can't be seen in the mock (the layout's baseline measured without its name and type,
+  default keys in the baseline of a v1 backup, a guard that an error trap repeats, and a mutation
+  that changed nothing).
+- And for the Other addons feature with 102 (a prompt answered at the wrong moment, the early phase
+  missing or run while switched off, a question answered over the player's own, a backup overwritten
+  or not taken, a thing put back whatever it holds or by halves, the news not kept quiet or never
+  given back, Questie written while starting or in combat, a fishing level louder than the player's
+  or guessed from a muted variable, its reset not noticed, a missing guard, the sharing not
+  disclosed, Baganator read, QuestieTrace dropped from the `.toc`, ...): 97 failed at the first run,
+  and the five that passed got tests and fail now (Spoken's invitation hidden again after the player
+  showed it, no record for the character without Spoken, the news still quiet after a restore, a
+  level rounded up, OpenMap's news counted for the chat line).
+
+## CI
+
+- CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.
+- At the owner's request (2026-11-30) a pull request into `main` from a branch of this repository is
+  merged automatically (rebase, branch deleted) once the harness passes.
+- Open it as a draft to hold it back; that includes pull requests that change the workflows
+  themselves, which merge the same way.
+- Merging is not releasing: a release is still a `v*` tag, on the owner's say-so.

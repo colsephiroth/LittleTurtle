@@ -1,0 +1,251 @@
+# Open items and decisions
+
+- What is here: what is still to do, what to check in game, and every decision that is left
+  with the owner. Items 1 to 12 keep the numbers they had in `CLAUDE.md`; other notes refer
+  to them by number.
+- Items 1 to 12 were moved here from `CLAUDE.md` on 2026-12-01. The wording is the old
+  file's. Item 13 is new.
+- The points that only the game can confirm, by source file: `unverified.md`.
+
+## 1. The in-game test
+
+- In-game test of the first login, each switch off and on again, a second character, the help window
+  and the party quest sharing; fix what breaks.
+- And of keeping up to date (item 9), and of what was built on 2026-12-01 (item 10).
+
+## 2. `SpokenAll` in the `.toc`
+
+- Decide whether `SpokenAll` stays in the `.toc`.
+
+## 3. Spoken configuration
+
+- Spoken configuration (needs the owner's list of changed settings).
+- The Other addons feature already sets two flags of it (welcome seen, invitation hidden).
+
+## 4. The next release, `v3`
+
+- Next release is `v3`, when in-game fixes or new features are ready.
+- Each tag still needs the owner's say-so.
+- Not yet in a stable release (all of it is in the beta `v3-beta1`): Forever Fishing as a dependency
+  and the setup features keeping themselves up to date (on `main` after `v2`), the work of
+  2026-12-01 that went in from the branch `help-window` (the rewritten help window, the minimap
+  button's right-click, the power bars on party frames, Questie's nameplate icons, the baseline for
+  v1 and v2 records), and the Other addons feature (item 12; it went in from the branch
+  `other-addons` and is on `main` since a85af3c).
+- All of it harness only.
+- The CurseForge description already says that updates need no action, so it should be pasted with
+  that release, not before.
+- New on 2026-12-01: `v3-beta1` was tagged at 6e96a1c at the owner's request and uploaded
+  to CurseForge's beta channel. Stable `v3` waits for the owner's word, after they have
+  tested the beta in game. See `releases.md`.
+
+## 5. Candidate dependencies
+
+- Candidate dependencies, ranked by worth adding (Auctionator, Questie, QuestieDB, Baganator,
+  Shortest Path Forever and OpenMap were added on 2026-11-30, Forever Fishing on 2026-12-01;
+  Shortest Path covers the waypoint arrow, and OpenMap is the map addon, picked by the owner where
+  this list had Leatrix Maps): boss alerts (DBM/BigWigs), mail helper (could be a small module
+  here), rare alerts.
+- Reskins and nameplate addons are ruled out by the native-look rule.
+- A second map addon is out: OpenMap warns about Leatrix Maps, Mapster and Magnify at login.
+
+## 6. Map and minimap marks
+
+- Map and minimap marks: built as the Map marks feature on 2026-11-30 (see `map-marks.md`), harness
+  only.
+- Still to do in game: see the town marks on the map and the minimap after a first login without a
+  reload, the game's tracking menu showing flight masters ticked and the seven town kinds unticked,
+  Questie's three pins and OneForAll's flight and transport landmarks gone, then the switch off and
+  everything back; then `/lt oneforall` with Map marks on.
+- Decisions left with the owner: whether `mapFlightMasters` and `minimapPins` should be forced on as
+  well.
+- (OneForAll's welcome setup, whose "Recommended settings" button switches the landmarks back on, is
+  skipped for new players by the Other addons feature since 2026-12-01.)
+- (Whether a part skipped because its addon was missing should follow by itself was settled by the
+  owner on 2026-12-01: it does.)
+- With OpenMap (added the same day, harness only): open the map after a first login and see
+  OpenMap's stitched map with Shortest Path's flight masters, boats, zeppelins and town marks,
+  Questie's quest marks and OneForAll's zone transitions and books on it, at several zoom levels and
+  while panning into the next zone, and none of OpenMap's own flight masters, boats, zeppelins or
+  guild badges; answer its two first-run questions both ways; then the switch off and its icons back
+  without a reload.
+- Since the owner's two decisions of 2026-11-30 (entrances from OpenMap, unexplored areas hidden;
+  harness only), also: OpenMap's entrances with their level ranges and none of OneForAll's, a click
+  on one opening OpenMap's dungeon map, unexplored areas hidden on the stitched map, the switch off
+  bringing OneForAll's entrances and the whole map back without a reload, a character with "Only for
+  this character" ticked in OpenMap keeping its own setting, and OpenMap disabled in the addon list
+  followed by `/lt mapmarks` (OneForAll's entrances back).
+- Decided by the owner on 2026-11-30 and no longer open: OpenMap's entrances win over OneForAll's,
+  and `unexplored` is set to match the bundled OneForAll profile.
+- Settled by the owner on 2026-12-01 ("the addon should just take care of that") and built, harness
+  only: characters that were set up before OpenMap was installed get its part by themselves at their
+  next login, and OneForAll's entrances come back by themselves at the next login when OpenMap is
+  disabled or its entrances are switched off.
+- To check in game: both, each with its one line in chat.
+- Settled on 2026-12-01: OpenMap's first question is answered for the player with "OpenMap" (the
+  Other addons feature), so "Classic" is only met with that feature off; it still counts as the
+  player's choice then.
+- Decisions left with the owner for OpenMap: whether its guild badges should stay; and what to do if
+  OneForAll and OpenMap fight over the map window's place.
+
+## 7. Questie and Baganator settings
+
+- Questie and Baganator settings: wait for the owner's hand-made configuration (copied from
+  SavedVariables), then bundle it as on/off features with save-and-restore, like the OneForAll
+  profile.
+- Map marks already owns three of Questie's townsfolk keys, and Other addons the answer to its
+  chooser (icon theme, objectives); a bundled Questie configuration has to leave those to them.
+
+## 8. Keybindings with only the default keys put back
+
+- Keybindings with only the default keys put back (2026-11-30, harness only).
+- Still to do in game, on a character or account with keys of its own (a default key bound to
+  something else, a default key unbound, a key on a macro where LittleTurtle has none, one bound in
+  another addon, a macro on one of LittleTurtle's keys such as `Alt-T`): log in, look at the Key
+  Bindings panel (the player's own keys still there, the default keys on their defaults,
+  LittleTurtle's keys), check that no other addon lost or re-saved its bindings and that nothing
+  flickered, read `LittleTurtleDB.account.keybinds.snapshot` and `.touched` and
+  `LittleTurtleDB.modules.Keybinds.defaultKeys` after a `/reload` (the default map must hold the
+  game's defaults, not the player's keys), change a modifier (no button of the old layer left,
+  `Alt-T` back on the macro when the extra bar leaves Alt), bind a key by hand, then switch
+  Keybindings off and check every key: the changed ones as before, the unbound default unbound
+  again, the key bound since still there.
+- The unverified calls are listed under `Modules/Keybinds.lua` in `unverified.md`.
+- Decisions left with the owner:
+  - (a) when the keybindings in force do not come back exactly after the lookup (an addon's unsaved
+    keys), the apply stops with an error, as instructed; the alternative is to bind the differing
+    keys back from what was read before the lookup and carry on, which would keep such an addon's
+    keys and save them with the rest
+  - (b) unbinding by command still takes the player's own keys from the commands LittleTurtle moves
+    (action bar paging, the pet bar's buttons, the six displaced defaults), also on keys
+    LittleTurtle has no other use for; they are put back when the feature is switched off
+  - (c) a key LittleTurtle changed and the player has bound to something else since goes back to its
+    snapshot action at switch-off, not to what the player gave it
+  - (d) a key that an apply returns to its snapshot action leaves `touched`, so what the player
+    binds it to afterwards survives switching off (the instruction said a cumulative list; this is
+    cumulative except for that)
+  - (e) whether the first apply should ask for a reload so the snapshot is written at once
+  - (f) whether a restore that cannot put a key back should keep the snapshot and show as failed (as
+    built) or drop it with a remark
+  - (g) the defaults are kept per build of the game only, so a change of the default set without a
+    new build (none is known) would go unnoticed.
+
+## 9. Keeping the setup up to date
+
+- Keeping the setup up to date (2026-12-01, harness only; see `setup-framework.md` and
+  `unverified.md`).
+- Still to do in game.
+- With this version over a character that v2 set up: log in, and check that nothing changes and chat
+  stays silent, that `/dump LittleTurtleDB.account.ours` has a table per feature, and that
+  `/dump LittleTurtleDB.account.theirs` holds only what was really changed by hand (in particular
+  not `layout`: if it does on an untouched layout, the layout's measure does not work on Forever).
+- Change a setting, a key and a Questie pin by hand and relog: nothing.
+- Disable OpenMap and relog (OneForAll's entrances back, one line in chat), enable it and relog (off
+  again).
+- Then with a test copy whose data differs (another value for one setting, another key in the
+  scheme, another layout text, another value in the OneForAll profile): relog, and see one line in
+  chat, the changed things moved, the hand-changed ones left and named in the help window, the help
+  window not opening by itself, the Key Bindings panel sane, and nothing more after a `/reload`.
+- Decisions left with the owner:
+  - (a) the wording of the chat line
+  - (b) a line is also printed when LittleTurtle's setup changed and all it would have changed was
+    the player's own ("LittleTurtle's setup has changed. What you had changed by hand was left as
+    you have it."), and nothing is printed when only an addon came or went and nothing had to be
+    done
+  - (c) keeping the keys up to date uses the default keys of the last lookup, also after a patch of
+    the game, so that no binding set is ever loaded at login by itself: a default the game changed
+    is picked up by the next `/lt keybinds`
+  - (d) a key that is new to the scheme takes what the player has on it at that moment as its
+    snapshot entry, so switching off gives that back and not what the key held at the first setup
+  - (e) after "Classic" in OpenMap, OneForAll draws the entrances from the next login (item 6)
+  - (f) a step that failed under v1 or v2 is tried again once at the first login with this version,
+    and a step that failed for want of something (OneForAll's data, a function of the game, Edit
+    Mode's layouts) is tried again when that is there
+  - (g) switching a feature off still puts every backup back, also over what the player changed
+    since, as before
+  - (h) a v1 setup keeps v1's keybindings (no default key put back) until `/lt keybinds`
+  - (i) settled on 2026-12-01: records of v1 and v2 are judged against the frozen baseline, so a
+    skipped version no longer matters (what that still can't tell is under "Records from before the
+    ledgers" in `setup-framework.md`)
+  - (j) the help window shows what is left to the player, but the only way to hand one thing back to
+    LittleTurtle is `/lt <feature>`, which sets all of that feature
+  - (k) two characters that share a OneForAll profile, one with OpenMap and one without, switch
+    OneForAll's entrances back and forth at each other's logins.
+
+## 10. The help window, the minimap button and the nameplates
+
+- The help window, the minimap button and the nameplates (2026-12-01, harness only).
+- Still to do in game: every page of `/lt help` (the lists, the three key rows, that the longest
+  page fits), page 1 and a feature's page after switching a step off; the right-click on the minimap
+  button (dimmed, one chat line, the "Enable" checkbox following, no Share button on accepting a
+  quest, a left-click that only says it is off) and the button still there, dimmed, after a
+  `/reload` with sharing off; the mana, rage and energy bars on the party frames after a login, and
+  gone again with Game settings off; a quest mob with one mark on its nameplate (OneForAll's sword
+  or bag) after the first reload, and Questie's icon back after Map marks is switched off; and on a
+  character v2 set up: the power bars and the nameplate change arriving at the first login with one
+  line in chat.
+- Decisions left with the owner:
+  - (a) Party quest sharing has two switches in the options, "Enable" (what the right-click toggles)
+    and "Share button when you accept a quest" (renamed from "Share quests while in a party" so that
+    the two can be told apart; off means sharing only by the minimap button and `/lt share`): keep
+    both, or drop the second
+  - (b) while sharing is off the tooltip names only the right-click, since a left-click does nothing
+    then
+  - (c) the help pages no longer say which layout or profile a character had before, nor that the
+    account's parts of Map marks were set from another character: the README says both in general
+  - (d) "Shortest Path Forever" is "Shortest Path" in what players read in game (the help window,
+    the status, chat)
+  - (e) Questie's nameplate setting is one for the account while OneForAll's quest marks are per
+    profile (see "Easy to break" in `map-marks.md`)
+  - (f) Questie's icon on the target frame stays on
+  - (g) the dropdown for the extra bar still reads "Pet, stance or totem bar", because its label is
+    inside the keybindings' signature
+  - (h) a long reason is cut at 160 characters in the help window, where the full one was in chat.
+
+## 11. The NUL byte in `Modules/LayoutData.lua`
+
+- `Modules/LayoutData.lua` has one NUL byte at the end of the layout string, just before the closing
+  `]==]`.
+- It is in v2 as well and is unexplained.
+- It was left alone: taking it out changes the layout's signature.
+- (`Modules/BaselineData.lua` holds the same byte, written as `\000`.)
+
+## 12. The Other addons feature
+
+- The Other addons feature (2026-12-01, harness only; see `other-addons.md` and
+  `first-run-windows.md`).
+- Still to do in game, on an account with no saved variables of the other addons: log in, and see no
+  window but Baganator's, no question on the first two map openings, a dot for you on a guild
+  member's OpenMap, Questie showing quest givers and turn-ins with the game's objective areas, no
+  invitation line from Spoken, and the other sounds at 20% with a fishing pole out.
+- Then `/ofa news` (after the first 10 seconds) and `/ofa setup`;
+  `/dump LittleTurtleDB.account.addons`; the switch off (each addon asks again, OpenMap on its map,
+  the others after a relog) and on again in mid-session; an existing character (nothing they chose
+  changes; one chat line).
+- Decisions left with the owner:
+  - (a) OneForAll's news are held back by a function that does nothing, not by hiding its frame, so
+    `/ofa news` typed in the first 10 seconds after login does nothing
+  - (b) switching the feature off puts a thing back only where it still holds what LittleTurtle
+    wrote, and one answer as a whole or not at all, which is stricter than the other features
+  - (c) `/lt addons` never re-answers a question the player answered, also not the sharing
+  - (d) QuestieTrace prints "Data collection is disabled" at every login and nothing hides that
+  - (e) with Spoken's welcome marked as seen, Spoken no longer holds back its "narrator offer"
+    window (no addon of its family asks for one today)
+  - (f) Questie's answer is not given at a login in combat when the game's `questPOI` would have to
+    change, nor while Questie is starting: its chooser shows that once
+  - (g) the help page always says "Baganator asks once which bag view you want" while Baganator is
+    loaded, also after it has asked
+  - (h) whether `Spoken` should become an OptionalDep anyway.
+
+## 13. Raid-style party frames (new 2026-12-01)
+
+- The owner finds the raid-style party frames ugly (2026-12-01). They want them to look
+  Blizzard-like, and they want to keep them.
+- The owner is trying two addons in game: "Improved Forever Unit Frames" and "Simple Party
+  Frames Forever!". The survey is in `raid-frame-addons.md`.
+- The fallback is a light skin inside LittleTurtle that uses only Blizzard's own art. The
+  research and a spec are in `raid-frame-skin.md`. It is not built.
+- Decision left with the owner: the fallback would need the owner's wording for the "no
+  reskins" rule. It uses only Blizzard's art, but it is a reskin.
+- Background: the bundled layout uses raid-style party frames, and the power bars on them
+  were added on 2026-12-01. See `party-power-bars.md` and `bundled-data.md`.

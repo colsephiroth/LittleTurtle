@@ -1,0 +1,422 @@
+# Not yet verified in the live client
+
+- What is here: every point that only the game can confirm, by source file, with what to
+  look at first.
+- Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
+- What to do in game, step by step, and the decisions left with the owner: `open-items.md`.
+- The other addons' first-run windows have their own list at the end of
+  `first-run-windows.md`.
+
+- Everything passes the stubbed harness in `tests/`.
+- Almost nothing has been confirmed in game.
+- The owner's AddOns copy had stale files until the very end of the first session, so earlier
+  in-game observations do not count; the one thing seen since is how the action bar keys sit on
+  screen (the key order, see `keybindings.md`).
+- The on-by-default flow (2026-11-30) has only ever run in the harness.
+- First job in the new session: have the owner restart the client (files were added and renamed, so
+  `/reload` is not enough), log in on a character, read chat and the help window, switch each step
+  off and on in the options, and fix what breaks.
+
+- Least certain parts, most likely to need fixes:
+
+## `Core/Setup.lua`
+
+- `Core/Setup.lua` (new 2026-11-30, harness only):
+  - **Auto-apply timing at login.**
+    - The pass runs 3 seconds after the first `PLAYER_ENTERING_WORLD`, or at `PLAYER_REGEN_ENABLED`
+      when that moment is in combat.
+    - Whether bindings, CVars, the action bar settings and Edit Mode all take changes that early,
+      and from a timer rather than a click, is untested.
+    - For Edit Mode it also waits, up to 10 more seconds, for `EDIT_MODE_LAYOUTS_UPDATED` (or for
+      `EditModeManagerFrame.layoutInfo` / `.accountSettings` to exist), because saving the layout
+      list before it has arrived could lose the player's layouts.
+    - If the event does not exist on Forever nothing waits; if it exists but does not fire at login
+      or after `/reload`, the layout step ends as "Edit Mode had not loaded its layouts yet"; it is
+      then tried again at the first login that finds the layouts there when the pass runs (not
+      waited for a second time), or with `/lt layout`.
+  - **The restore paths.**
+    - None has run in game.
+    - Layout: `C_EditMode.SetActiveLayout(index)` alone, the earlier layout found again by name.
+    - Keybindings: for every key written down as changed, `SetBinding(key, action)` with what the
+      snapshot has for it or `SetBinding(key)` when it had nothing, then
+      `SetModifiedClick("SELFCAST", ...)` and `SaveBindings`; no set is loaded.
+    - Those keys are then read back with `GetBindingAction`, and the restore only counts as done
+      when all of them match (see `Modules/Keybinds.lua` below).
+    - Settings: `SetCVar` with the saved text, and
+      `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", false)` to hide a bar again.
+    - OneForAll: its tables written back (see `oneforall.md`).
+  - **Per-character state.**
+    - `LittleTurtleDB.chars["Name-Realm"]`, from `UnitName("player")` and `GetNormalizedRealmName()`
+      at `PLAYER_LOGIN`.
+    - What the game shares between characters is backed up in `LittleTurtleDB.account` instead.
+    - That split rests on `GetCurrentBindingSet()` (1 the account's bindings, 2 the character's
+      own), on the fourth value of `C_CVar.GetCVarInfo(name)` (true when a CVar is kept per
+      character), and on the assumption that the active Edit Mode layout and OneForAll's `profile`
+      are per character.
+    - Where one of these is wrong, a second character saves the first one's result as "before", or
+      puts back the wrong value.
+  - A backup is in SavedVariables, which the game writes at logout or `/reload`.
+    - If the client crashes after the first apply and before either, the new bindings are saved but
+      the backup is not, and the next login saves LittleTurtle's own keys as "before".
+    - The help window offers the reload.
+    - For the keybindings the loss is what was on the keys LittleTurtle changed (the default-bound
+      keys the player had bound to something else or unbound, and whatever sat on LittleTurtle's own
+      keys): that is only in the snapshot, so a crash in that window loses it for good.
+    - Every other key is untouched and so not at risk, which is less than under the full reset of
+      earlier on 2026-11-30.
+    - The list of changed keys is lost with the snapshot, so nothing would be put back wrongly.
+    - The keybinding feature by itself asks for no reload (`reload = false`); whether it should, to
+      get the snapshot written at once, is the owner's call.
+  - Errors: `xpcall` with a handler that calls `geterrorhandler()`. Untested that the game's error
+    popup shows them with a usable stack.
+
+## Keeping the features up to date
+
+- Keeping the features up to date (new 2026-12-01, harness only; the mechanism is in
+  `setup-framework.md`). Nothing of it has run in game. Unverified, most likely to need fixes first:
+  - **The layout's measure of "still exactly what LittleTurtle installed".**
+    - It is a signature of the installed layout: of the text
+      `C_EditMode.ConvertLayoutInfoToString(layout)` gives for it where the client has that function
+      (the text of Edit Mode > Share; assumed to exist on Forever, to leave out the name and type,
+      and to give the same text for the same layout in every session), otherwise of the layout's
+      table with numbers rounded to one decimal.
+    - It is taken from what `C_EditMode.GetLayouts()` gives back right after `SaveLayouts` (assumed
+      to be the saved layout already).
+    - If the game changes a saved layout by itself (adds systems or settings after a patch, rounds
+      positions further), or the two functions do not behave as assumed, an untouched layout looks
+      edited.
+    - That is the safe direction: the layout is then never replaced by itself, and the help page
+      lists it under "Left as you have it" ("The layout: you changed or removed it in Edit Mode.").
+    - It would show that sentence to every player, so check it first: after a first apply and a
+      `/reload`, `/dump LittleTurtleDB.account.ours.layout` must have `layout` and `bundle`, and
+      after the next version with another bundled layout the layout must be replaced without a
+      command.
+    - The same measure decides what a v1 or v2 install starts from (the installed layout against the
+      bundled one).
+  - **Keys bound one by one at login.**
+    - An update binds or unbinds single keys with `SetBinding`, sets the self-cast modifier, and
+      calls `SaveBindings` once, from the timer 3 seconds after the world has loaded (or when combat
+      ends).
+    - No binding set is loaded for it: the default keys of the last lookup are used, also after a
+      patch of the game.
+    - `GetBindingAction` is asked for every key of the scheme and every default key (about 150).
+  - **Single OneForAll values written into its live settings.**
+    - While the character is on the LittleTurtle profile, a changed value is written into
+      `OneForAllDB.profiles.LittleTurtle` and into the live table (`OneForAllDB.qol[key]`,
+      `.dungeonBrowse[key]`, `.window.alpha`, the scalars), not through `OneForAll.QoL.Set`: like
+      the profile switch itself it takes effect after a reload, and OneForAll's logout save is
+      assumed to write the same thing back.
+    - Values OneForAll rewrites by itself in the profile (`cameraOrig`, `nodeGlowCVars`,
+      `sparkleOrig` and the like) will count as changed by the player; the help page only counts
+      those.
+  - **The surroundings read 3 seconds after the world has loaded.**
+    - Whether Questie's real settings, OpenMap's saved table and OneForAll's data are all there at
+      that moment at every login.
+    - If one of them is sometimes late, the feature is looked at again at each such login: its part
+      shows as "not loaded" until the next login.
+    - Nothing is put back for that (a part whose addon is missing is left alone), with one
+      exception: OneForAll gets its entrances back when OpenMap is not there, and loses them again
+      at the next login that has it.
+  - **The chat line** and that the help window stays shut: one line, printed from the same timer.
+
+## `Core/IntroWindow.lua`
+
+- `Core/IntroWindow.lua` (the help window; was `Core/SetupWindow.lua`): appearance (template
+  `BasicFrameTemplateWithInset`, spacing, five buttons in the bottom row at 480 wide), the height
+  fitted to the longest page from `FontString:GetStringHeight()` after `SetWidth` (text fit), the
+  title bar's `CloseButton`, and the secure reload button, which is only made when a reload is first
+  wanted.
+  - With that button on it the window is assumed to count as protected in combat: it then refuses to
+    open, and Close waits for combat to end.
+  - Escape in combat is not handled.
+  - The text of every page was rewritten on 2026-12-01 (short pages with `-` lists; harness only).
+  - Unseen in game: how the lists and the three indented key rows look, and whether the pages really
+    fit.
+  - The mock measures 72 characters to a line and 15 pixels a line; by that the longest page
+    (Keybindings) is 20 lines, and 31 with the worst statuses on top, which is all the window has
+    room for at a UI height of 768.
+
+## `Core/Settings.lua`
+
+- `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table,
+  type, name, default).
+  - The section headers (added 2026-11-30, harness only):
+    `CreateSettingsListSectionHeaderInitializer(name)` added with `layout:AddInitializer(...)`,
+    where the layout is the second value `Settings.RegisterVerticalLayoutCategory` returns, and the
+    assumption that `Settings.CreateCheckbox` adds its row to that same layout, so headers and
+    controls show in the order the code adds them.
+  - Without the function or the layout the panel is built as a flat list; a function that exists but
+    draws nothing or errors is not caught.
+  - **The dropdowns and the button** (2026-11-30, harness only):
+    - `Settings.RegisterProxySetting(category, variable, Settings.VarType.String, name, default, getValue, setValue)`
+      (the argument order since 11.0.2), `Settings.CreateControlTextContainer()` with
+      `:Add(value, label)` and `:GetData()`,
+      `Settings.CreateDropdown(category, setting, optionsFunction, tooltip)`, and
+      `CreateSettingsButtonInitializer(name, buttonText, onClick, tooltip, addSearchTags)` added
+      with `layout:AddInitializer`.
+    - Each is only checked for existence: a missing one leaves the dropdowns or the button out
+      (`/lt keybinds bar1=...` and `/lt help` remain), a different signature is not caught.
+    - After a swap the other dropdown is told with `setting:NotifyUpdate()`, or `SetValue` with the
+      value it has; whether an open panel redraws from that is untested.
+    - The switches' checkboxes are not refreshed when a command flips one while the panel is open.
+
+## `Modules/Layout.lua`
+
+- `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`,
+  `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to
+  be preset count + position in the saved list, and `GetLayouts().activeLayout` to be this
+  character's.
+
+## `Modules/GameSettings.lua`
+
+- `Modules/GameSettings.lua`: showing action bars 2 and 3 through
+  `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)` (and `Settings.GetValue` to know whether one
+  was shown), with a CVar fallback.
+  - Some CVar names may not exist on Forever; `C_CVar.GetCVar` is expected to return nil for those,
+    and the feature's note lists them.
+  - `xpBarText` (the numbers on the experience bar, added 2026-11-30 at the owner's request) is the
+    retail name and has not been checked on Forever.
+  - The power bars (2026-12-01, harness only): `raidFramesDisplayPowerBars` = 1 and
+    `raidFramesDisplayOnlyHealerPowerBars` = 0.
+  - By the research (Forever's UI source, `Gethe/wow-ui-source` branch `forever`, and a dump of the
+    client's variables; nothing run in game) both exist, default to 0, are kept per character like
+    `raidFramesDisplayClassColor`, and redraw the frames at once through `CVAR_UPDATE`.
+  - One setting covers party and raid frames.
+  - `CompactUnitFrameProfiles_ApplyCurrentSettings` does not exist on Forever and is not called.
+
+## `Modules/OneForAllSetup.lua`
+
+- `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly, both ways (see
+  `oneforall.md`).
+
+## `Modules/MapMarks.lua`
+
+- `Modules/MapMarks.lua` (new 2026-11-30, harness only; the facts are in `map-marks.md`). Every
+  outside call is guarded, so a wrong guess skips a part or asks for a reload instead of raising an
+  error, but none of these has run in game:
+  - **`Settings.SetValue("ShortestPathForever_townServices", "all")` from another addon.**
+    - That `Settings.GetSetting` finds Shortest Path's setting by that name 3 seconds after the
+      world has loaded, that setting it from LittleTurtle's code writes
+      `ShortestPathForeverDB.townServices` and runs Shortest Path's callback (the repaint of map and
+      minimap), and that this taints nothing.
+    - When the level already has the wanted value but kind switches were changed, the callback may
+      not run, so the feature asks for a reload then.
+    - When the setting is not found, the level is written into the table and a reload is asked for.
+  - **`C_Minimap.SetTracking(index, boolean)` from addon code**:
+    - that it is allowed, takes effect, and is saved for the character.
+    - The names in `Enum.MinimapTrackingFilter` (`Repair`, `Innkeeper`, `TaxiNode`, `TrainerClass`,
+      `TrainerProfession`, `Auctioneer`, `Banker`, `Mailbox`) and that
+      `GetTrackingFilter(i).filterID` holds one of them.
+    - Whether the tracking list is there when the pass runs; when it is not, the part waits for
+      `MINIMAP_UPDATE_TRACKING`, and whether that event fires at login (a character left waiting by
+      an earlier session relies on it) is unknown.
+    - `/lt mapmarks` sets it in any case.
+  - **Questie's redraw**, `QuestieLoader:ImportModule("QuestieMenu"):OnLogin(true)`: an internal
+    function, called in an error trap and only when `Questie.started == true`. Otherwise the three
+    keys are only written: a Questie that is still starting reads them when it gets to its menu, and
+    the help window offers a reload either way.
+  - **Questie's nameplate icons** (2026-12-01, harness only; the facts are in `questie.md`).
+    - That writing `Questie.db.profile.nameplateEnabled = false` from another addon is all it takes
+      for new nameplates; that `QuestieLoader:ImportModule("QuestieNameplate"):HideCurrentFrames()`
+      (an internal function, called in an error trap) takes the icons that are up down at once and
+      taints nothing; that the icons come back by themselves when the setting goes on again.
+    - Also the timing at a first login: LittleTurtle's OneForAll profile is switched in just before
+      Map marks runs, and OneForAll only starts drawing its quest marks after the reload the help
+      window offers, so until that reload nobody draws them.
+  - `OneForAll.QoL.Set("lmFlight", false)` applying at once (the same for `lmTransport`, and for
+    `lmDungeons` while OpenMap draws the entrances), and OneForAll saving those keys into the
+    profile at logout like any other.
+  - The presence checks: `C_AddOns.IsAddOnLoaded("ShortestPathForever")` with the
+    `ShortestPathForeverDB` table, and the global `LibQuestieDB` being a table.
+  - `## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap` making those load before
+    LittleTurtle.
+  - **The OpenMap part** (added 2026-11-30, harness only; the facts are in `openmap.md` and
+    `map-marks.md`). Nothing of OpenMap has been seen in game by anyone here: every fact comes from
+    reading 0.8.15.
+    - That writing `OpenMapDB.worldmap.flight`, `.boats`, `.zeppelins`, `.guild`, `.icons` and
+      `.unexplored` from another addon is all it takes: OpenMap reads those keys each time it shows
+      its icon sets and grades its map, and nothing of its own writes them back, with one exception:
+      the "Classic" answer to its "Choose your map" question writes `icons = false` (see
+      `openmap.md` for what that costs).
+    - **Telling it live**, `OpenMap:GetModule("worldmap"):Refresh()`: an internal function (the one
+      its own menu runs after a change), called in an error trap, only when the module's `db` is the
+      saved table, `enabled == true` and `OpenMap.MapStitch.IsBuilt()` says the map is built.
+      - Untested: that it hides the icons at once with the map open or closed, that it is harmless
+        when run from LittleTurtle's code 3 seconds after the world has loaded (it touches the world
+        map's frames and CVars, so taint is the worry; it is never run in combat), and that an
+        OpenMap whose map is not built yet really applies the saved values when it builds it (its
+        `BuildExtra` ends in the same `Refresh`).
+      - OpenMap starts building 3 seconds after the loading screen, the same moment LittleTurtle's
+        pass runs, so which comes first will vary.
+    - **Shortest Path's pins coming back.** With OpenMap's flight masters, boats and zeppelins off,
+      Shortest Path should draw its own across the stitched map (it scans for OpenMap's visible pins
+      four times a second). Not seen. Also unseen: its town marks, route line and goal pin over
+      OpenMap's art, and the icons at every zoom level.
+    - **OneForAll on OpenMap's map.**
+      - OneForAll knows nothing of OpenMap.
+      - Its landmarks (zone transitions, books, guild dots, and its dungeon entrances wherever
+        OpenMap does not draw them) are frames on the map canvas at the exploration pin's level +
+        1000, placed in fractions of the map the window is on.
+      - By the code that is above OpenMap's art and in the right place, only for the zone the map
+        "is on" underneath (OpenMap moves that to the zone in view once the view settles), and
+        resized on `OnCanvasScaleChanged`.
+      - Whether they show, sit right and keep their size while OpenMap zooms is unknown.
+      - OpenMap lifts some addons' pins over its art by name (Leatrix Maps, RareScanner, Books on
+        Map Forever, Forever City Labels); OneForAll is not among them.
+    - **Two addons moving the map window.**
+      - OneForAll's "Move Blizzard windows" (`moveWindows`, on in the bundled profile, which also
+        carries a saved place for `WorldMapFrame`) puts the windowed map back at its place every
+        time it opens; OpenMap moves and sizes the same window itself and only stands back for Move
+        Any and ClassicUI Forever.
+      - Which one wins, and whether OpenMap's title-bar drag and corner grips work, is unknown.
+      - Not a mark, so Map marks does nothing about it.
+    - **In a dungeon.** OneForAll's "Smaller dungeon map" (`miniDungeonMap`, on by default) and
+      OpenMap's dungeon maps (`dungeonMaps`, `dungeonInside`, on by default) both act when the map
+      is opened inside a dungeon. Unseen.
+    - **Unexplored areas hidden** (`unexplored = "hide"`, set since the owner's decision of
+      2026-11-30; harness only).
+      - OpenMap shows the whole map by default (`"show"`) and hides the game's exploration layer
+        while its map is up, which is also where OneForAll draws its Remove Fog and fog tint; the
+        bundled OneForAll profile has `mapFog = false`.
+      - Unseen: that the written value shows at once through the same `Refresh()` (it ends in
+        `S.ApplyGrade(..., mod.Unexplored())`), what "hide" looks like on the stitched map next to
+        the minimap detail up close, and that it really matches what the game's own map hides.
+      - A character with its own choice (`OpenMapCharDB.worldmap.unexploredOwn` with `.unexplored`)
+        is read from the saved table by those two names; that OpenMap has loaded its per-character
+        table by the time the pass runs is assumed.
+    - **Entrances from OpenMap** (`icons = true`, and OneForAll's `lmDungeons` off; the owner's
+      decision of 2026-11-30, harness only).
+      - Unseen: OpenMap's entrance pins on the map at all (they start at 1.5 times the whole-world
+        zoom, later with its "Icons from" slider), their level ranges, the click that opens its
+        dungeon map, and OneForAll's entrances gone at the same moment without a reload.
+      - What decides whether OpenMap "draws" is its saved settings (`icons` on, `enabled` not
+        false), not what is on screen: while OpenMap stands back at run time (the Gamepad UI, a map
+        that failed to start) or on a map it does not stitch, OneForAll's entrances are off all the
+        same and nobody draws them there.
+      - With its "Only places you've found" (`foundOnly`, off by default, left alone) an entrance
+        shows only once the player has explored there or been inside.
+
+## `Modules/OtherAddons.lua` and the early phase
+
+- `Modules/OtherAddons.lua` and the early phase in `Core/Setup.lua` and `Core/Boot.lua` (new
+  2026-12-01, harness only).
+  - Every write rests on reading the other addons' source, and every timing on the order the game
+    loads addons and runs their handlers in.
+  - What is unverified, addon by addon, is at the end of `docs/notes/first-run-windows.md`.
+  - Check first in game: a new install's first login with no window but Baganator's,
+    `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
+    entry has a name without its realm.
+
+## `Modules/PartyQuests.lua`
+
+- `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
+  - The right-click toggle (2026-12-01, harness only): the click arriving as `"RightButton"`; the
+    dimmed icon (`SetDesaturated(true)` and `SetVertexColor(0.6, 0.6, 0.6)` on the icon's texture);
+    the button made at `PLAYER_LOGIN` while the module is switched off (`OnInitialize`); the tooltip
+    redrawn after a click (`GameTooltip:IsOwned`); and `setting:NotifyUpdate()` on what
+    `Settings.RegisterAddOnSetting` returned, which is meant to make the "Enable" checkbox of an
+    open options panel follow a right-click.
+  - That checkbox reads the same saved value, so a panel opened later is right in any case; if
+    `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
+    does nothing.
+
+## `Modules/Keybinds.lua`
+
+- `Modules/Keybinds.lua` (reworked 2026-11-30, again that day for save, reset, apply, and a third
+  time that day for the default keys only; harness only):
+  - **The lookup of the game's defaults** (`Probe`, called through `M:DefaultKeys`):
+    - `LoadBindings(Enum.BindingSet.Default)` (or `DEFAULT_BINDINGS` where the client only has the
+      older constant, or 0 where it has neither name), a read of every key, then `LoadBindings(set)`
+      with the player's own set (1 or 2, read from `GetCurrentBindingSet()` before the first load),
+      in one frame, from addon code, out of combat, with no `SaveBindings` between the two.
+    - None of it has run in game.
+    - Unverified:
+    - That an addon may call `LoadBindings` at all, with either set.
+    - That each load is in force at once and not after an event.
+      - If the first one is not, what is read as "the defaults" is the player's own keys, the check
+        afterwards still passes, and the default pass does nothing.
+      - To see: after a first apply and a `/reload`,
+        `/dump LittleTurtleDB.modules.Keybinds.defaultKeys.keys.Q` should be `STRAFELEFT` (the
+        game's default), not an action button or the player's own binding.
+    - That the second load brings back exactly the saved bindings, and that `GetCurrentBindingSet()`
+      still names the player's set afterwards. The self-cast modifier is set back by hand after it,
+      whatever the loads do to it.
+    - **Whether the two loads fire events that other addons react to** (`UPDATE_BINDINGS` at least,
+      twice in one frame).
+      - An addon that re-applies, re-reads or saves its bindings on that event would do so once with
+        the defaults in force; one that calls `SaveBindings` from it would save the game's defaults
+        over the player's keys, which is the one way the lookup could do lasting harm (the check
+        after the lookup would find the keys changed and stop with its error, but could not bring
+        them back).
+      - Also unseen: whether the action bars' hotkey texts flicker.
+    - **Whether bindings that are in force and not saved are lost by the reload** (set by an addon
+      with `SetBinding` and never saved, or changed in the Key Bindings panel and not yet
+      confirmed).
+      - By the API's description they are: the second load is the saved set.
+      - The lookup then finds keys that differ from before and stops with an error that names them,
+        with the saved bindings in force and nothing bound or saved.
+      - That is deliberate (nothing is built on a state that is not understood), and it has a cost:
+        for a player with such an addon the first login ends in an error, the addon's key is gone
+        until `/reload`, and `/lt keybinds` then goes through because nothing unsaved is left.
+      - If this turns out to be common, see open item 8 in `open-items.md`.
+    - How often it runs: once per build of the game for the account (the first apply, or the first
+      switch-off or apply over a full-reset snapshot), and again after a patch.
+  - **`GetBuildInfo()`**:
+    - the first two values (version and build number) are what the looked-up defaults are kept
+      under.
+    - If Forever returns nothing there, the defaults are looked up at every apply; if it returns the
+      same after a patch that changed the defaults, the old ones are used until
+      `LittleTurtleDB.modules.Keybinds.defaultKeys` is deleted by hand.
+  - **The shape of `GetBinding(i)`**:
+    - expected to return the command, its category and then its keys.
+    - Everything after the command is tried as a key name through `GetBindingAction`, and
+      `GetBindingKey(command)` is asked as well, so a client that leaves the category out, or gives
+      no keys there, still yields a complete snapshot, and a complete map of the defaults (the
+      lookup reads the same way).
+    - A client with neither source loses the keys of commands that are outside the key universe:
+      from the snapshot, which does no harm unless the game binds such a key by default, and from
+      the default map, in which case that key is simply not put back to its default.
+  - **`SetBinding(key, action)` for actions that are not commands**, as `GetBindingAction` reports
+    them (`SPELL ...`, `MACRO ...`, `ITEM ...`, `CLICK button:mouse`).
+    - It is needed in two places: when the feature is switched off, for a touched key that held such
+      an action, and at an apply, for the keys of a modifier layer a bar has left.
+    - The default pass and the scheme only ever bind commands.
+    - If the client only takes those actions through `SetBindingSpell`, `SetBindingMacro`,
+      `SetBindingItem` and `SetBindingClick`, switching off names those keys as not put back, keeps
+      the snapshot and keeps exactly those keys in `touched`, and saves the rest: nothing is lost,
+      and the fix is to call those functions for such actions.
+    - At an apply nothing is reported: the key keeps what it has, stays in `touched`, and is tried
+      again at the next apply or when the feature is switched off.
+    - The same would show for a command of an addon that is no longer loaded, if `SetBinding`
+      refuses it.
+    - What `SetBinding` returns is not relied on: whether a key changed, and whether it took its
+      action, is read back with `GetBindingAction`.
+  - **The key universe** (`snapshotKeys` and `snapshotModifiers` in `KeybindData.lua`):
+    - letters, digits, punctuation, F1 to F24, the numpad, navigation and editing keys, the bare
+      modifier keys, mouse buttons 1 to 31 and the wheel, each bare and with Alt, Ctrl, Shift and
+      their combinations in the game's order (`ALT-CTRL-SHIFT-`).
+    - The snapshot also asks for every key the game binds by default, by name.
+    - A key outside both (a gamepad button the game leaves unbound, a combination with the Mac's
+      Command key, a key Forever names differently) that holds a spell, macro, item or click is not
+      in the snapshot.
+    - Since only default-bound keys and LittleTurtle's own keys are ever changed, such a key is left
+      alone, and nothing is lost by its absence.
+    - What remains: the check after the lookup can't see such a key either, so it would not notice
+      if the second load failed to bring it back.
+    - Keys of binding commands are found whatever they are called.
+  - After an apply or restore that stops on an error, `LoadBindings(set)` with the player's own set
+    (1 or 2) to bring the saved keybindings back into force, as the game's own Cancel button does.
+  - Which of a command's keys the game lists first is not kept. The snapshot is key to action, so
+    two keys of one command both come back, possibly in the other order in the Key Bindings panel.
+  - The binding command names on Forever: `INTERACTTARGET`, `STRAFELEFT`, `STRAFERIGHT`, `REPLY`,
+    `TOGGLECHARACTER0`, `SITORSTAND`, `NAMEPLATES`, `TOGGLEUI`, `TARGETLASTHOSTILE`, `ACTIONPAGEn`,
+    `PREVIOUSACTIONPAGE`, `NEXTACTIONPAGE`, `SHAPESHIFTBUTTONn`, `BONUSACTIONBUTTONn` (pet bar),
+    `MULTICASTACTIONBUTTONn` (totem bar, probably absent).
+    - `SetBinding` may accept a name the client doesn't know, so check each key in the game's Key
+      Bindings panel.
+  - The override bindings: `SetOverrideBinding(owner, false, key, command)` with an ordinary binding
+    command, set at `PLAYER_LOGIN` while the feature is applied on the character (deferred to
+    `PLAYER_REGEN_ENABLED` in combat), and whether they win over the keys' defaults.
+  - Totem detection walks `GetNumBindings()`/`GetBinding(i)` looking for `MULTICASTACTIONBUTTON1`.
+  - The key order of the action bars depends on the bundled layout (see "The scheme" in
+    `keybindings.md`).
