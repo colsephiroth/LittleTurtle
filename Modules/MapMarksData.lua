@@ -7,6 +7,9 @@
 -- { key, on, description }: `on` is what the feature sets, and a line taken out is a setting the
 -- feature leaves as the player has it.
 --
+-- Quest marks on nameplates are in here too, although they are on neither map: OneForAll and
+-- Questie both draw them, and the rule is the same (questieWithOneForAll below).
+--
 -- The lists belong together. A kind switched off under shortestPath should lose its "off" line
 -- under tracking (and under questie), or nobody draws it. A line taken out of openMap leaves that
 -- setting of OpenMap's as the player has it: where that is an icon, the addon that draws the kind
@@ -66,6 +69,18 @@ ns.mapMarks = {
         { "Flight Master", false, "flight masters" },
         { "Innkeeper", false, "innkeepers" },
         { "Mailbox", false, "mailboxes" },
+    },
+
+    -- Questie's settings that are only set while OneForAll draws the same thing
+    -- (Questie.db.profile, the one profile every character shares). `oneForAll` is OneForAll's
+    -- setting for it: the line is set while that is on for the character, and what was switched
+    -- off goes back to what it was once OneForAll no longer draws it.
+    -- The owner, 2026-12-01, on quest marks on nameplates: "i like oneforall's nameplate marks
+    -- better" (a sword or a bag with the progress, "3/10"; qol.questMarks, on in the bundled
+    -- OneForAll profile). Questie's icons on nameplates (nameplateEnabled, on by default) go off,
+    -- so that a mob does not carry two. Its icon on the target frame is another setting and stays.
+    questieWithOneForAll = {
+        { "nameplateEnabled", false, "quest icons on nameplates", oneForAll = "questMarks" },
     },
 
     -- OneForAll's map landmarks (its qol settings). Zone transitions, library books and the rest
