@@ -3,7 +3,8 @@
 --
 --   Town marks      Shortest Path Forever, on the map and the minimap
 --   Flight masters  Shortest Path Forever on the map, the game's own tracking on the minimap
---   Quest marks     Questie
+--   Quest marks     Questie, on the map and the minimap; on nameplates OneForAll, while its quest
+--                   marks are on (the owner, 2026-12-01: "i like oneforall's nameplate marks better")
 --   Entrances       dungeon and raid entrances: OpenMap when it is loaded, otherwise OneForAll
 --                   (the owner, 2026-11-30: "openmap's sounds better", for its level ranges and
 --                   the click that opens its own map of the dungeon)
@@ -11,11 +12,13 @@
 --   The map itself  OpenMap (every zone stitched into one map that zooms), with unexplored areas
 --                   hidden (the owner, 2026-11-30, to match the bundled OneForAll profile)
 --
--- The feature has five parts, one per source:
+-- The feature has six parts, one per source (Questie has two):
 --   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off. One profile for everyone.
+--   nameplates    Questie's quest icons on nameplates go off, but only while OneForAll draws its
+--                 own quest marks there. The same one profile.
 --   oneforall     its flight-master and transport landmarks go off, in the profile in use. Its
 --                 dungeon and raid entrances go off too, but only while OpenMap draws them.
 --   openmap       its own icons for what the others draw go off, its dungeon and raid entrances
@@ -35,6 +38,7 @@
 --       shortestpath = { level = "off", switches = { townServiceRepair = false, ... },
 --                        kinds = { repair = false, ... } },      -- entries of townServiceKinds
 --       questie      = { ["Flight Master"] = true, ... },
+--       nameplates   = { nameplateEnabled = true },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
 --       openmap      = { flight = true, boats = true, ..., unexplored = "show" },
 --   }
@@ -47,16 +51,19 @@
 --
 -- The record also holds `parts`: per part { kind, remark }, the kind being "applied", "kept"
 -- (set from another character), "absent", "waiting" (the tracking list was not there yet) or
--- "failed". There is no `openmap` in it while OpenMap was not loaded.
+-- "failed". There is no `openmap` in it while OpenMap was not loaded, and no `nameplates` while
+-- Questie was not.
 --
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
 -- named by its part and its key ("sp.level", "sp.townServiceRepair", "q.Innkeeper",
--- "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's ledger, the others in the
--- account's). When the data file changes, each is judged on its own: still as LittleTurtle set
--- it, it gets the new value; changed by the player since, it is left. The feature's surroundings
--- are which of the addons are there, the OneForAll profile in use and whether OpenMap draws the
--- entrances: when one of those changes, the pass after login sets the part that was missing, and
--- gives OneForAll its entrances back when OpenMap no longer draws them.
+-- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's
+-- ledger, the others in the account's). When the data file changes, each is judged on its own:
+-- still as LittleTurtle set it, it gets the new value; changed by the player since, it is left.
+-- The feature's surroundings are which of the addons are there, the OneForAll profile in use,
+-- whether OpenMap draws the entrances and whether OneForAll draws the quest marks on nameplates:
+-- when one of those changes, the pass after login sets the part that was missing, gives OneForAll
+-- its entrances back when OpenMap no longer draws them, and Questie its nameplate icons when
+-- OneForAll no longer draws its own.
 local _, ns = ...
 
 local KEY = "mapmarks"
@@ -64,11 +71,12 @@ local LEVEL_SETTING = "ShortestPathForever_townServices" -- Shortest Path's game
 local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a character that has not picked one
 local OPENMAP_MODULE = "worldmap" -- OpenMap's one module: its settings are OpenMapDB[this]
 
-local PARTS = { "shortestpath", "tracking", "questie", "oneforall", "openmap" }
+local PARTS = { "shortestpath", "tracking", "questie", "nameplates", "oneforall", "openmap" }
 local NAMES = {
     shortestpath = "Shortest Path Forever",
     tracking = "the game's minimap tracking",
     questie = "Questie",
+    nameplates = "Questie's nameplate icons",
     oneforall = "OneForAll",
     openmap = "OpenMap",
 }
@@ -574,6 +582,130 @@ local function RestoreOneForAll(store)
 end
 
 ------------------------------------------------------------------------------------------------
+-- Questie: its quest icons on nameplates
+--
+-- OneForAll and Questie both mark the mobs of a quest on their nameplates. The owner prefers
+-- OneForAll's, so Questie's go off (the questieWithOneForAll list in the data file): its setting
+-- nameplateEnabled, in the one profile every character shares. Questie reads it each time a
+-- nameplate appears (NameplateCreated in its Modules\QuestieNameplate.lua, 12.16.0), so no new
+-- icon is drawn from then on. The icons that are up at that moment are taken down the way its own
+-- checkbox does it, with QuestieNameplate:HideCurrentFrames().
+--
+-- Only while OneForAll really draws its quest marks on this character (its qol.questMarks, which
+-- is on in the bundled profile and off in OneForAll's own defaults). While it does not, Questie's
+-- setting is not touched, and one that was switched off earlier goes back to what it was when
+-- the feature is applied or looked at again: nameplates are not left without quest marks.
+
+-- Questie's profile. Nil when Questie is not loaded; before its own ADDON_LOADED its `db` is a
+-- placeholder without its settings, which counts the same.
+local function QuestieProfile()
+    local questie = Questie
+    local db = type(questie) == "table" and questie.db
+    local profile = type(db) == "table" and db.profile
+    if type(profile) == "table" and type(profile.townsfolkConfig) == "table" then return profile end
+end
+
+-- True while OneForAll's setting `key` is on for this character: read through its own getter,
+-- which knows its defaults, or from its live settings when the getter is not there.
+local function OneForAllOn(key)
+    if type(OneForAllDB) ~= "table" then return false end
+    local qol = OneForAllQoL()
+    if qol then
+        local ok, value = pcall(qol.Get, key)
+        if ok then return value and true or false end
+    end
+    return ns:OneForAllHandles(key)
+end
+
+-- Takes down the nameplate icons Questie has up right now, through the function its own
+-- checkbox runs when it is unticked. It is not a public one, so it runs in an error trap, and a
+-- Questie without it is left alone: its icons then go as their nameplates leave the screen.
+local function HideQuestieNameplates()
+    local loader = QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return false end
+    local ok, plates = pcall(loader.ImportModule, loader, "QuestieNameplate")
+    if not ok or type(plates) ~= "table" or type(plates.HideCurrentFrames) ~= "function" then return false end
+    return (pcall(plates.HideCurrentFrames, plates))
+end
+
+local function ApplyNameplates(store, force)
+    local profile = QuestieProfile()
+    if not profile then
+        return "absent"
+    end
+    local was = store.nameplates ~= nil
+    local ledger = ns:Ledger(KEY, true)
+    local how = ledger:How(force, was)
+    local backup = store.nameplates or {}
+    store.nameplates = backup
+
+    local hidden, wanted = false, {}
+    local function Write(key)
+        return function(on)
+            profile[key] = on
+            if not on then hidden = true end
+        end
+    end
+    for _, line in ipairs(ns.mapMarks.questieWithOneForAll) do
+        local key, id = line[1], "qn." .. line[1]
+        local live = profile[key] and true or false
+        wanted[id] = true
+        if OneForAllOn(line.oneForAll) then
+            ledger:Manage(how, id, live, line[2], Write(key), backup, key)
+        elseif backup[key] ~= nil or ledger:Known(id) then
+            -- OneForAll does not draw them (any more): Questie gets back what it had. It is a
+            -- switch, so one that is not what it was before is as LittleTurtle set it.
+            local old, given = backup[key], "drop"
+            if old ~= nil and live ~= old then
+                Write(key)(old)
+                given = "back"
+            end
+            backup[key] = nil
+            ledger:Settle(id, given)
+        end
+    end
+    -- A line that is no longer in the data file.
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^qn%.(.+)$")
+        if key and not wanted[id] then
+            ledger:Release(id, profile[key] and true or false, Write(key), backup, key)
+        end
+    end
+    -- Icons that come back need no telling: Questie draws them as nameplates appear.
+    if hidden then HideQuestieNameplates() end
+    return (was and not force) and "kept" or "applied"
+end
+
+local function RestoreNameplates(store)
+    local backup = store.nameplates
+    if not backup then return true end
+    local profile = QuestieProfile()
+    if not profile then
+        return false, "it is not loaded"
+    end
+    for key, old in pairs(backup) do
+        if (profile[key] and true or false) ~= old then
+            profile[key] = old
+            if not old then HideQuestieNameplates() end
+        end
+    end
+    store.nameplates = nil
+    return true
+end
+
+-- Who draws the quest marks on nameplates right now, for the help page: OneForAll, Questie, both
+-- or neither (two answers).
+local function NameplateMarks()
+    local ofa, questie = false, false
+    local profile = QuestieProfile()
+    for _, line in ipairs(ns.mapMarks.questieWithOneForAll) do
+        if OneForAllOn(line.oneForAll) then ofa = true end
+        if profile and profile[line[1]] then questie = true end
+    end
+    return ofa, questie
+end
+
+------------------------------------------------------------------------------------------------
 -- OpenMap: its own icons, and unexplored areas
 --
 -- OpenMap is there for the map itself. Its icons for what the other addons already draw go off;
@@ -885,7 +1017,7 @@ function M:Apply(state, force)
     -- Shortest Path first: if its marks can't be switched on, the other sources stay as they
     -- are. What a first try had already changed in Shortest Path is put back; a later try that
     -- fails leaves the layer and the backup of the earlier one alone.
-    local before = { shortestpath = store.shortestpath ~= nil, questie = store.questie ~= nil, openmap = store.openmap ~= nil }
+    local before = { shortestpath = store.shortestpath ~= nil, questie = store.questie ~= nil, nameplates = store.nameplates ~= nil, openmap = store.openmap ~= nil }
     parts.shortestpath = Run(ApplyShortestPath, db, store, force)
     if parts.shortestpath[1] == "failed" then
         if not before.shortestpath then
@@ -896,11 +1028,15 @@ function M:Apply(state, force)
     end
     parts.tracking = Run(ApplyTracking, state.backup, force)
     parts.questie = Run(ApplyQuestie, store, force)
+    -- Questie's nameplate icons: without Questie there is no part for them (the line above has
+    -- said that it is not loaded).
+    local nameplates = Run(ApplyNameplates, store, force)
+    if nameplates[1] ~= "absent" then parts.nameplates = nameplates end
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
     local openmap = Run(ApplyOpenMap, store, force)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
     -- A part that failed before it changed anything was not set for the account.
-    for _, name in ipairs({ "questie", "openmap" }) do
+    for _, name in ipairs({ "questie", "nameplates", "openmap" }) do
         if parts[name] and parts[name][1] == "failed" and not before[name] and store[name] and next(store[name]) == nil then
             store[name] = nil
         end
@@ -970,6 +1106,15 @@ function M:OneForAllReplaced()
     if not (self.enabled and state and state.status == "applied") then return end
     state.parts = state.parts or {}
     state.parts.oneforall = Run(ApplyOneForAll, Store(true), true, state.parts.openmap)
+    -- The profile that came in may draw quest marks on nameplates where the one before did not,
+    -- or the other way round: Questie's icons follow. Judged, not forced: a choice the player
+    -- made in Questie since stays.
+    if state.parts.nameplates then
+        local own = state.parts.nameplates[1] == "applied"
+        local nameplates = Run(ApplyNameplates, Store(true), false)
+        if nameplates[1] == "kept" and own then nameplates[1] = "applied" end
+        state.parts.nameplates = nameplates
+    end
     state.note = Note(state.parts)
 end
 
@@ -988,6 +1133,7 @@ function M:Restore(state)
     if store then
         Part("openmap", RestoreOpenMap, store)
         Part("oneforall", RestoreOneForAll, store)
+        Part("nameplates", RestoreNameplates, store)
         Part("questie", RestoreQuestie, store)
     end
     Part("tracking", RestoreTracking, state.backup or {})
@@ -1004,10 +1150,11 @@ function M:Restore(state)
 end
 
 -- What the feature works with that can come and go: Questie, the game's tracking functions,
--- OneForAll and the profile in use, OpenMap, and whether OpenMap draws the entrances. When one of
--- them is not what it was when the feature was last applied here, the pass after login looks at
--- the feature again (Core\Setup.lua): a part whose addon has arrived is set, another OneForAll
--- profile gets its landmarks, and the entrances go to whoever draws them now.
+-- OneForAll and the profile in use, OpenMap, whether OpenMap draws the entrances, and whether
+-- OneForAll draws the quest marks on nameplates. When one of them is not what it was when the
+-- feature was last applied here, the pass after login looks at the feature again
+-- (Core\Setup.lua): a part whose addon has arrived is set, another OneForAll profile gets its
+-- landmarks, and the entrances and the nameplate marks go to whoever draws them now.
 function M:Surroundings()
     local state = ns:FeatureState(KEY)
     local store, around = Store(), {}
@@ -1018,6 +1165,11 @@ function M:Surroundings()
     for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
         if store and OpenMapDraws(store, state and state.parts and state.parts.openmap, mark.openMap) then
             around[#around + 1] = "draws:" .. mark.openMap
+        end
+    end
+    if QuestieProfile() then
+        for _, line in ipairs(ns.mapMarks.questieWithOneForAll) do
+            if OneForAllOn(line.oneForAll) then around[#around + 1] = "ofa:" .. line.oneForAll end
         end
     end
     return table.concat(around, " ")
@@ -1093,7 +1245,7 @@ function M:Own()
     for id in pairs(ns:Kept(KEY)) do
         if id:find("^sp%.") then found.shortestpath = true
         elseif id:find("^t%.") then found.tracking = true
-        elseif id:find("^q%.") then found.questie = true
+        elseif id:find("^q%.") or id:find("^qn%.") then found.questie = true
         elseif id:find("^om%.") then found.openmap = true
         elseif profile and id:sub(1, #profile) == profile then found.oneforall = true end
     end

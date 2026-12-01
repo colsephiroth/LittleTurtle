@@ -304,6 +304,7 @@ function newWorld()
   quietBindings = false
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
+  nameplateError = nil
   openMapBuilt, openMapError = true, nil
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
 end
@@ -349,9 +350,13 @@ function login(name, o)
   end
   if world.addons.QuestieDB then LibQuestieDB = {} end
   if world.addons.Questie then
-    world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults) })
+    world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, nameplateTargetFrameEnabled = true })
     Questie = { started = questieStarted, db = { profile = world.questie } }
-    QuestieLoader = { ImportModule = function(self, name) assert(self == QuestieLoader and name == "QuestieMenu") return questieMenu end }
+    -- (as in Questie, a module that is asked for and does not exist comes back as an empty one)
+    QuestieLoader = { ImportModule = function(self, name)
+      assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
+      return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate })[name] or { private = {} }
+    end }
   end
   -- OpenMap, where installed: one table of settings for the account, in which it fills in what
   -- is missing when it loads, and one per character (OpenMapCharDB), which holds what it remembers
@@ -372,6 +377,7 @@ function login(name, o)
   end
   trackingReady = o.tracking ~= false
   painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
+  nameplateHides, nameplatesInCombat = 0, false
   openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
@@ -498,6 +504,16 @@ questieMenu = { OnLogin = function(self, forceRemove)
   if questieError then error(questieError) end
   questieRefreshes = questieRefreshes + 1; questieDrawn = copy(Questie.db.profile.townsfolkConfig)
 end }
+-- Questie's own way of taking down the quest icons it has on nameplates, which its checkbox for
+-- them runs when it is unticked (QuestieNameplate:HideCurrentFrames(), 12.16.0); not a public
+-- function. New icons are not drawn while Questie.db.profile.nameplateEnabled is off: it reads
+-- that each time a nameplate appears.
+questieNameplate = { HideCurrentFrames = function(self)
+  assert(self == questieNameplate, "QuestieNameplate:HideCurrentFrames()")
+  if nameplateError then error(nameplateError) end
+  if combat then nameplatesInCombat = true end
+  nameplateHides = nameplateHides + 1
+end }
 -- OpenMap's own way of showing its settings again, which its menu runs after a change
 -- (OpenMap:GetModule("worldmap"):Refresh()); not a public function. `openMapDrawn` is what its
 -- map shows: a copy of the settings as they were when it last drew, with unexplored areas as it
@@ -536,25 +552,34 @@ end
 function lt(text) SlashCmdList.LITTLETURTLE(text) end
 -- Turns LittleTurtle's saved data into what a version before the ledgers (v1, v2) left behind:
 -- no note of what LittleTurtle set (`ours`, `theirs`), and nothing a record was made against.
+-- Those versions had no part for Questie's nameplate icons either: where a setup made with their
+-- data (asV2) left that part empty, it goes.
 function legacy()
   local db = LittleTurtleDB
   db.account.ours, db.account.theirs = nil, nil
+  local marks = db.account.mapmarks
+  local noPlates = type(marks) == "table" and type(marks.nameplates) == "table" and next(marks.nameplates) == nil
+  if noPlates then marks.nameplates = nil end
   for _, char in pairs(db.chars) do
-    for _, state in pairs(char.features or {}) do
+    for key, state in pairs(char.features or {}) do
       state.ours, state.theirs, state.sig, state.rev, state.around, state.made = nil, nil, nil, nil, nil, nil
+      if key == "mapmarks" and noPlates and state.parts then state.parts.nameplates = nil end
     end
   end
 end
 -- Sets LittleTurtle's data files back to those of the release v2, which the addon keeps frozen
 -- (ns.baseline). As newVersion it makes a login "v2" as far as the data goes; with legacy() after
 -- it, the saved data is what v2 left behind, whatever this version has added to its setup since.
--- (Lists the addon's files hold on to are refilled in place.)
+-- (Lists the addon's files hold on to are refilled in place. A list of Map marks that v2 did not
+-- have yet is there and empty.)
 function asV2(ns)
   local b = ns.baseline
   ns.layoutString = b.layoutString
   ns.gameSettings, ns.gameSettingsActionBars = copy(b.gameSettings), copy(b.gameSettingsActionBars)
   ns.oneForAllProfileName, ns.oneForAllProfile = b.oneForAllProfileName, copy(b.oneForAllProfile)
+  local lists = ns.mapMarks
   ns.mapMarks, ns.modifiedClicks = copy(b.mapMarks), copy(b.modifiedClicks)
+  for name in pairs(lists) do if ns.mapMarks[name] == nil then ns.mapMarks[name] = {} end end
   local function refill(list, from) for i = #list, 1, -1 do list[i] = nil end for i, v in ipairs(from) do list[i] = copy(v) end end
   local k = ns.keybindData
   refill(k.fixed, b.keybindData.fixed); refill(k.extraTail, b.keybindData.extraTail); refill(k.unbindCommands, b.keybindData.unbindCommands)
@@ -2145,9 +2170,9 @@ do
   local data = function() return ns.mapMarks end
   -- true while nothing that Map marks manages has been changed, and nothing is recorded
   local function untouchedMarks()
-    return (world.spf == nil or equal(world.spf, spfDefaults)) and (world.questie == nil or equal(pins(), questieDefaults))
+    return (world.spf == nil or equal(world.spf, spfDefaults)) and (world.questie == nil or (equal(pins(), questieDefaults) and world.questie.nameplateEnabled == true))
       and equal(me.tracking, trackingDefaults) and world.ofa.qol.lmFlight == nil and world.ofa.qol.lmTransport == nil
-      and world.ofa.qol.lmDungeons == nil and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0
+      and world.ofa.qol.lmDungeons == nil and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0 and nameplateHides == 0
       and st("mapmarks") == nil and store() == nil
   end
   -- every target in the data file is in force
@@ -2162,7 +2187,7 @@ do
     if not world.addons.OpenMap then assert(landmark("lmDungeons") == true, "OneForAll's entrances are off without OpenMap") end
     return true
   end
-  local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" } }
+  local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, nameplates = { "applied" }, oneforall = { "applied" } }
   local trackingBackup = { TaxiNode = false, Innkeeper = true, Repair = true, Banker = true, Mailbox = true, TrainerClass = true }
   local spfBackup = { level = "off", switches = { townServiceRepair = false, townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true } }
   local questieBackup = { ["Flight Master"] = true, Innkeeper = true, Mailbox = true }
@@ -2183,6 +2208,8 @@ do
   identical(want, { ["Flight Master"] = false, Innkeeper = false, Mailbox = false }, "Questie's pins")
   want = {}; for _, mark in ipairs(data().oneForAll) do want[mark[1]] = mark[2] end
   identical(want, { lmFlight = false, lmTransport = false }, "OneForAll's landmarks")
+  -- Questie's quest icons on nameplates, which only go off while OneForAll draws its own (the owner, 2026-12-01)
+  identical(data().questieWithOneForAll, { { "nameplateEnabled", false, "quest icons on nameplates", oneForAll = "questMarks" } }, "Questie's nameplate icons, with OneForAll's quest marks")
   -- and the one that only goes off while OpenMap draws the same thing (the owner, 2026-11-30)
   identical(data().oneForAllWithOpenMap, { { "lmDungeons", false, "dungeon and raid entrances", openMap = "icons" } }, "OneForAll's entrances, with OpenMap")
 
@@ -2218,6 +2245,12 @@ do
   identical(pins(), expectedPins, "Questie's townsfolk settings")
   assert(questieRefreshes == 1 and questieDrawn.Innkeeper == false and questieDrawn["Flight Master"] == false, "Questie redrew, after the change")
   identical(store().questie, questieBackup, "Questie's backup")
+  -- Questie's quest icons on nameplates: off, because the bundled OneForAll profile draws its own
+  -- quest marks there; the ones that were up are taken down through Questie's own function. Its
+  -- icon on the target frame is another setting, and is left alone.
+  assert(world.ofa.qol.questMarks == true and world.questie.nameplateEnabled == false and nameplateHides == 1 and world.questie.nameplateTargetFrameEnabled == true, "Questie's nameplate icons are off")
+  identical(store().nameplates, { nameplateEnabled = true }, "their backup")
+  assert(LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == false, "and they are in the ledger")
   -- OneForAll: its two landmarks off, through its setter, on top of the bundled profile. Its
   -- dungeon and raid entrances are not touched: there is no OpenMap to draw them instead
   assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2)
@@ -2230,25 +2263,28 @@ do
   local backups = plain({ account = store(), char = st("mapmarks").backup })
   world.spf.townServices = "important"; world.spf.townServiceRepair = false; world.spf.townServiceKinds.battlemaster = true
   pins()["Flight Master"] = true; me.tracking.TaxiNode = false; me.tracking.Repair = true; world.ofa.qol.lmFlight = true
-  painted, trackingSets = {}, 0
+  world.questie.nameplateEnabled = true
+  painted, trackingSets, nameplateHides = {}, 0, 0
   lt("mapmarks")
   assert(marksSet() and world.spf.townServiceKinds.battlemaster == nil and #painted == 1 and trackingSets == 2 and st("mapmarks").status == "applied")
+  assert(world.questie.nameplateEnabled == false and nameplateHides == 1, "Questie's nameplate icons are off again")
   assert(world.ofa.qol.lmDungeons == nil, "nor does a second apply touch OneForAll's entrances")
   identical(plain({ account = store(), char = st("mapmarks").backup }), backups, "a second apply does not touch the backups")
 
   -- a later login sets nothing again: what the player changed by hand stays
-  world.spf.townServices = "capitals"; pins().Mailbox = true; me.tracking.Banker = true; world.ofa.qol.lmTransport = true
+  world.spf.townServices = "capitals"; pins().Mailbox = true; me.tracking.Banker = true; world.ofa.qol.lmTransport = true; world.questie.nameplateEnabled = true
   logout(); local kept = plain(LittleTurtleDB)
   login("Aly")
-  assert(world.spf.townServices == "capitals" and pins().Mailbox == true and me.tracking.Banker == true and world.ofa.qol.lmTransport == true, "nothing is set again at a later login")
-  assert(#painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0 and #chat == 0 and #errors == 0 and not intro())
+  assert(world.spf.townServices == "capitals" and pins().Mailbox == true and me.tracking.Banker == true and world.ofa.qol.lmTransport == true and world.questie.nameplateEnabled == true, "nothing is set again at a later login")
+  assert(#painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0 and nameplateHides == 0 and #chat == 0 and #errors == 0 and not intro())
   identical(LittleTurtleDB, kept, "the record is as it was")
-  world.spf.townServices = "all"; pins().Mailbox = false; me.tracking.Banker = false; world.ofa.qol.lmTransport = false
+  world.spf.townServices = "all"; pins().Mailbox = false; me.tracking.Banker = false; world.ofa.qol.lmTransport = false; world.questie.nameplateEnabled = false
 
   -- switching it off, from its checkbox: every value back, every backup gone
   tick("LittleTurtle_MapMarks_enabled", false)
   identical(world.spf, spfBefore, "Shortest Path as it was, the filter choices included")
   identical(pins(), questieDefaults, "Questie's pins as they were"); assert(questieRefreshes == 1 and questieDrawn.Mailbox == true, "and Questie redrew")
+  assert(world.questie.nameplateEnabled == true and nameplateHides == 0, "Questie's nameplate icons are on again; it draws them as nameplates appear, so there is nothing to tell it")
   identical(me.tracking, trackingDefaults, "the tracking as it was")
   assert(landmark("lmFlight") == true and landmark("lmTransport") == true and world.ofa.qol.autoAccept == true, "OneForAll's landmarks are on again")
   assert(#painted == 1 and painted[1].townServices == "off", "Shortest Path repainted")
@@ -2297,14 +2333,15 @@ do
   -- Questie missing: the other parts still apply, and its part is noted as left alone
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly")
   assert(st("mapmarks").status == "applied" and marksSet({ questie = false }) and #errors == 0 and world.questie == nil)
-  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "absent" }, oneforall = { "applied" } })
-  assert(store().questie == nil and select(2, status("mapmarks")) == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "absent" }, oneforall = { "applied" } }, "no part for its nameplate icons either: that it is not loaded is said once")
+  assert(store().questie == nil and store().nameplates == nil and select(2, status("mapmarks")) == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
   lt("restore mapmarks"); assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and store() == nil and #errors == 0)
   -- Questie installed later: its part follows by itself at the next login, with its backup, and
   -- the rest is left as it is. One quiet line in chat; the help window stays shut.
   lt("mapmarks"); world.addons.Questie = true
   logout(); login("Aly")
   assert(marksSet() and st("mapmarks").parts.questie[1] == "applied" and equal(store().questie, questieBackup), "Questie's part is set by itself once Questie is there")
+  assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and st("mapmarks").parts.nameplates[1] == "applied" and equal(store().nameplates, { nameplateEnabled = true }), "and so are its nameplate icons")
   assert(questieRefreshes == 1 and #painted == 0 and trackingSets == 0 and ofaRefreshes == 0 and #errors == 0 and not intro(), "only Questie's part")
   assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true), tostring(chat[1]))
   assert(select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil)
@@ -2350,8 +2387,8 @@ do
     Battlemaster = false, TrainerClass = false, TrainerProfession = false, Auctioneer = false, TrivialQuests = false })
   identical(store(), account, "no second backup of what the account shares")
   identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
-  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" } })
-  assert(world.spf.townServices == "important" and pins().Mailbox == true and #painted == 0 and questieRefreshes == 0 and ofaRefreshes == 0, "and it is not set again")
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" } })
+  assert(world.spf.townServices == "important" and pins().Mailbox == true and #painted == 0 and questieRefreshes == 0 and ofaRefreshes == 0 and nameplateHides == 0, "and it is not set again")
   assert(world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "the shared OneForAll profile has the landmarks off already")
   logout(); login("Bo"); assert(trackingSets == 0 and #chat == 0, "nothing again at Bo's next login")
   -- switched off from Bo: the account's parts are back at once, and Bo's tracking; Aly's tracking at Aly's next login
@@ -2397,6 +2434,100 @@ do
   identical(store().oneforall, { Default = { lmFlight = true, lmTransport = true }, LittleTurtle = { lmFlight = true, lmTransport = true } })
   lt("restore mapmarks"); assert(landmark("lmFlight") == true and landmark("lmTransport") == true and world.ofa.profiles.Default.qol.lmFlight == true and world.ofa.profiles.Default.qol.lmTransport == true)
   lt("restore oneforall"); assert(me.ofa.profile == "Default" and landmark("lmFlight") == true and landmark("lmTransport") == true, "back on the first profile with its landmarks on")
+
+  -- Questie's quest icons on nameplates ------------------------------------------------------------
+  -- OneForAll and Questie both mark quest mobs on their nameplates. Questie's go off while
+  -- OneForAll draws its own (the owner, 2026-12-01); the first test above has the plain case.
+  -- OneForAll's quest marks off (here: its own defaults, LittleTurtle's profile not in use):
+  -- Questie's are left alone, so that nameplates are not left without quest marks.
+  local noProfile = { enabled = { OneForAllSetup = false } }
+  local function qn() return LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] end
+  marksWorld(); LittleTurtleDB = copy(noProfile); login("Aly")
+  assert(world.ofa.qol.questMarks == nil and world.questie.nameplateEnabled == true and nameplateHides == 0 and marksSet(), "Questie's nameplate icons are not touched")
+  identical(store().nameplates, {}, "the part is set, with nothing to put back"); assert(qn() == nil and st("mapmarks").parts.nameplates[1] == "applied" and st("mapmarks").note == nil)
+  -- the player switches OneForAll's quest marks on in OneForAll: at the next login Questie's go
+  -- off by themselves, with one line in chat
+  world.ofa.qol.questMarks = true; logout(); login("Aly")
+  assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and qn() == false, "Questie's follow OneForAll's")
+  identical(store().nameplates, { nameplateEnabled = true })
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true) and not intro() and #painted == 0 and questieRefreshes == 0, tostring(chat[1]))
+  logout(); login("Aly"); assert(#chat == 0 and nameplateHides == 0, "once")
+  -- and off again: Questie gets its icons back
+  world.ofa.qol.questMarks = false; logout(); login("Aly")
+  assert(world.questie.nameplateEnabled == true and nameplateHides == 0 and qn() == nil, "nameplates are not left without quest marks")
+  identical(store().nameplates, {}, "and the backup has done its job")
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks.", 1, true), tostring(chat[1]))
+  logout(); login("Aly"); assert(#chat == 0)
+  -- a player who had switched Questie's nameplate icons off before LittleTurtle: nothing to save,
+  -- nothing to put back, and they stay off when OneForAll's go
+  marksWorld(); login("Aly", { wait = false }); world.questie.nameplateEnabled = false; runTimers()
+  identical(store().nameplates, {}); assert(qn() == false and nameplateHides == 0)
+  world.ofa.qol.questMarks = false; logout(); login("Aly"); assert(world.questie.nameplateEnabled == false and qn() == nil, "they were off before LittleTurtle")
+  lt("restore mapmarks"); assert(world.questie.nameplateEnabled == false and store() == nil)
+  -- switched back on in Questie by hand after the setup: left alone at a later look, taken as
+  -- the player's choice, and set again only when asked
+  marksWorld(); login("Aly"); world.questie.nameplateEnabled = true
+  world.addons.OpenMap = true; logout(); login("Aly")   -- (OpenMap arrives, so the feature is looked at again)
+  assert(world.questie.nameplateEnabled == true and nameplateHides == 0 and LittleTurtleDB.account.theirs.mapmarks["qn.nameplateEnabled"] == true and qn() == nil, "the player's choice stays")
+  lt("mapmarks"); assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.theirs == nil and qn() == false, "/lt mapmarks sets it again")
+  identical(store().nameplates, { nameplateEnabled = true }, "the backup is still the value from before LittleTurtle")
+  -- LittleTurtle's OneForAll feature switches profiles, and with them who draws the quest marks:
+  -- Questie's icons follow at once. Back on the earlier profile, whose quest marks are off, they
+  -- are on again; with LittleTurtle's profile they go off again.
+  marksWorld(); login("Aly"); nameplateHides = 0
+  lt("restore oneforall")
+  assert(me.ofa.profile == "Default" and world.ofa.qol.questMarks == nil and world.questie.nameplateEnabled == true and qn() == nil, "back on a profile without quest marks: Questie draws them")
+  identical(store().nameplates, {}); assert(st("mapmarks").parts.nameplates[1] == "applied" and #errors == 0)
+  lt("enable oneforall")
+  assert(me.ofa.profile == "LittleTurtle" and world.questie.nameplateEnabled == false and nameplateHides == 1 and qn() == false and equal(store().nameplates, { nameplateEnabled = true }), "and with the bundled profile they are OneForAll's again")
+  -- (a choice made in Questie in between is not overruled by a profile switch)
+  world.questie.nameplateEnabled = true; lt("oneforall"); assert(world.questie.nameplateEnabled == true, "judged, not forced")
+  lt("mapmarks"); assert(world.questie.nameplateEnabled == false)
+  -- with Map marks off, a profile switch touches nothing of Questie's
+  lt("restore mapmarks"); assert(world.questie.nameplateEnabled == true); lt("restore oneforall"); lt("enable oneforall"); assert(world.questie.nameplateEnabled == true and store() == nil)
+  -- a second character whose OneForAll draws no quest marks (it is on another profile): Questie's
+  -- setting is one for the account, so its icons come back for everyone. The first character then
+  -- has both until it is looked at again; /lt mapmarks settles it there. Not handled further.
+  marksWorld(); login("Aly"); login("Bo"); logout()
+  world.ofa.profiles.Plain = { qol = {} }; me.ofa.profile = "Plain"   -- picked in OneForAll's own settings
+  login("Bo")
+  assert(me.ofa.profile == "Plain" and world.ofa.qol.questMarks == nil and world.questie.nameplateEnabled == true and qn() == nil and st("mapmarks").status == "applied", "given back where OneForAll draws none")
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks.", 1, true), tostring(chat[1]))
+  logout(); login("Aly"); assert(world.ofa.qol.questMarks == true and world.questie.nameplateEnabled == true and #chat == 0, "the first character is not looked at again for that")
+  lt("mapmarks"); assert(world.questie.nameplateEnabled == false)
+  -- Questie's own function for taking its icons down is not a public one. Without it, or when it
+  -- raises an error, the setting is written all the same, nothing is reported as LittleTurtle's
+  -- error, and no reload is asked for: Questie reads the setting each time a nameplate appears.
+  local function plates(prepare)
+    marksWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+    world.ofa.profiles.Default.qol.questMarks = true   -- the player's own OneForAll draws quest marks
+    login("Aly", { wait = false }); prepare(); runTimers()
+    assert(st("mapmarks").status == "applied" and st("mapmarks").parts.nameplates[1] == "applied" and world.questie.nameplateEnabled == false and #errors == 0 and marksSet(), "set all the same")
+    return ns.reloadNeeded
+  end
+  assert(plates(function() end) == false and nameplateHides == 1, "told through Questie's own function")
+  assert(plates(function() QuestieLoader.ImportModule = function(self, name) if name == "QuestieNameplate" then return { private = {} } end return questieMenu end end) == false and nameplateHides == 0, "a Questie without the function")
+  assert(plates(function() QuestieLoader.ImportModule = function(self, name) if name == "QuestieNameplate" then error("no such module") end return questieMenu end end) == false and nameplateHides == 0, "a loader that raises an error")
+  assert(plates(function() nameplateError = "nameplates exploded" end) == false and nameplateHides == 0, "the function raises an error: trapped")
+  assert(plates(function() Questie.started = nil end) == true and nameplateHides == 1, "(a Questie that is still starting asks for a reload for its pins, not for this)")
+  -- a Questie whose setting can't be written: that part fails by itself, and the rest is applied
+  marksWorld(); login("Aly", { wait = false })
+  local realQuestie = Questie.db.profile
+  Questie.db.profile = setmetatable({}, { __index = realQuestie, __newindex = function(_, key) error("questie's "..key.." is read only") end })
+  runTimers(); Questie.db.profile = realQuestie
+  assert(#errors == 1 and st("mapmarks").status == "applied" and marksSet() and world.questie.nameplateEnabled == true and qn() == nil, "the other parts are applied, and the icons are not claimed")
+  identical(st("mapmarks").parts.nameplates, { "failed", "questie's nameplateEnabled is read only" })
+  assert(select(2, status("mapmarks")) == "Applied (Questie's nameplate icons couldn't be set: questie's nameplateEnabled is read only)")
+  lt("mapmarks"); assert(world.questie.nameplateEnabled == false and st("mapmarks").note == nil and equal(store().nameplates, { nameplateEnabled = true }), "/lt mapmarks tries again")
+  -- a Questie that has no such setting (it reads as off): nothing is written
+  marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults) }; login("Aly")
+  assert(world.questie.nameplateEnabled == nil and nameplateHides == 0 and equal(store().nameplates, {}) and st("mapmarks").status == "applied" and #errors == 0)
+  -- OneForAll without its getter: its saved settings say whether it draws quest marks
+  marksWorld(); login("Aly", { wait = false }); OneForAll = {}; runTimers()
+  assert(world.questie.nameplateEnabled == false and st("mapmarks").status == "applied", "read from OneForAll's saved settings")
+  -- OneForAll not there at all: Questie's icons are left alone
+  marksWorld(); login("Aly", { noOneForAll = true })
+  assert(st("mapmarks").status == "applied" and world.questie.nameplateEnabled == true and nameplateHides == 0 and #errors == 0)
 
   -- a client without (some of) the game's tracking functions: that part is skipped, without an error
   for _, broken in ipairs({
@@ -2462,7 +2593,7 @@ do
   -- combat: nothing is set or put back until it ends
   marksWorld(); login("Aly", { combat = true })
   assert(untouchedMarks() and status("mapmarks") == "waiting")
-  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(marksSet() and st("mapmarks").status == "applied")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(marksSet() and st("mapmarks").status == "applied" and world.questie.nameplateEnabled == false and not nameplatesInCombat)
   combat = true; chat = {}; trackingSets, painted = 0, {}
   lt("disable mapmarks"); assert(marksSet() and trackingSets == 0 and #painted == 0 and st("mapmarks") ~= nil and status("mapmarks") == "waiting" and said("put back when combat ends"))
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(st("mapmarks") == nil and equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and equal(pins(), questieDefaults))
@@ -2471,11 +2602,11 @@ do
   marksWorld(); login("Aly"); world.addons.Questie = nil
   logout(); login("Aly"); chat = {}
   lt("restore mapmarks")
-  assert(st("mapmarks").restoreError == "these could not be set back: Questie (it is not loaded)" and said("couldn't put back what was there before"))
-  assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and landmark("lmFlight") == true and pins().Innkeeper == false, "the other three are back")
-  identical(store(), { questie = questieBackup }, "only Questie's backup is kept")
-  world.addons.Questie = true; logout(); login("Aly"); assert(pins().Innkeeper == false and st("mapmarks").restoreError, "not tried again by itself")
-  lt("restore mapmarks"); assert(equal(pins(), questieDefaults) and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
+  assert(st("mapmarks").restoreError == "these could not be set back: Questie's nameplate icons (it is not loaded), Questie (it is not loaded)" and said("couldn't put back what was there before"))
+  assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and landmark("lmFlight") == true and pins().Innkeeper == false and world.questie.nameplateEnabled == false, "the other three are back")
+  identical(store(), { questie = questieBackup, nameplates = { nameplateEnabled = true } }, "only Questie's two backups are kept")
+  world.addons.Questie = true; logout(); login("Aly"); assert(pins().Innkeeper == false and world.questie.nameplateEnabled == false and st("mapmarks").restoreError, "not tried again by itself")
+  lt("restore mapmarks"); assert(equal(pins(), questieDefaults) and world.questie.nameplateEnabled == true and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
 
   -- when an addon can't be told, the change shows after a reload, and the help window offers one.
   -- Only Map marks is on here; nothing else asks for a reload.
@@ -2645,7 +2776,7 @@ do
   assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0, "the shared OneForAll profile has the entrances off already")
   identical(store(), account, "no second backup of what the account shares")
   identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
-  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
   -- switched off from the second character: back at once, for the account
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and store() == nil and landmark("lmDungeons") == true)
   logout(); login("Aly"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks") == nil and #errors == 0, "nothing of OpenMap's is touched when the first character puts its own things back")
@@ -2655,7 +2786,7 @@ do
   login("Bo", { wait = false }); OneForAllCharDB.profile = "Other"; OneForAllDB.qol = { autoAccept = true }; runTimers()
   assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and ofaRefreshes == 3 and openMapRefreshes == 0)
   identical(store().oneforall, { Default = landmarksBackup, Other = landmarksBackup })
-  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "applied" }, openmap = { "kept" } })
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "applied" }, openmap = { "kept" } })
   -- but not where the player has switched OpenMap's entrances off since: there OneForAll keeps drawing them
   marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly"); icons().icons = false; logout()
   login("Bo", { wait = false }); OneForAllCharDB.profile = "Other"; OneForAllDB.qol = { autoAccept = true }; runTimers()
@@ -3574,7 +3705,7 @@ do
   assert(marks["sp.level"] == "important" and marks["sp.townServiceRepair"] == nil and marks["q.Repair"] == true and marks["q.Mailbox"] == nil and marks["om.unexplored"] == "dim"
     and marks["om.guild"] == nil and marks["ofa.Default.lmTransport"] == nil and marks["ofa.Default.lmDungeons"] == false and st("mapmarks").ours["t.Banker"] == nil and st("mapmarks").ours["t.Repair"] == true)
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details." and not intro() and #errors == 0 and ns.reloadNeeded == false, line())
-  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } }, "the parts are still this character's own")
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, nameplates = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } }, "the parts are still this character's own")
   logout(); local after = plain(LittleTurtleDB)
   login("Aly"); assert(line() == "" and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and openMapRefreshes == 0); identical(LittleTurtleDB, after, "once")
   -- switched off after the update: every source as it was before LittleTurtle
@@ -3621,12 +3752,12 @@ do
   marksWorld(); newVersion = marksV2; login("Aly")
   logout(); login("Bo")
   assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0)
-  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
   marksWorld(); login("Aly")
   pins().Innkeeper = true; icons().flight = true
   logout(); login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; runTimers()
   assert(pins().Innkeeper == true and icons().flight == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "what the player changed is not set again from a second character")
-  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept", "this character's own choice keeps unexplored areas shown" } })
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" }, openmap = { "kept", "this character's own choice keeps unexplored areas shown" } })
   identical(LittleTurtleDB.account.theirs, { mapmarks = { ["q.Innkeeper"] = true, ["om.flight"] = true } })
   w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character and left here as they are now. Your own changes stay.\n", 1, true), w.body._text)
@@ -3714,7 +3845,7 @@ do
   -- everything a blanket apply would have touched
   local function untouchedBy(what)
     assert(#ops == 0 and saves == 0 and resets == 0, what..": the keybindings were loaded, changed or saved: "..table.concat(ops, ", "))
-    assert(layoutSaves == 0 and proxyCalls == 0 and #painted == 0 and trackingSets == 0 and questieRefreshes == 0, what..": something was set again")
+    assert(layoutSaves == 0 and proxyCalls == 0 and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and nameplateHides == 0, what..": something was set again")
   end
   local function world_() return plain({ bound = bound, saved = world.bindings, clicks = world.clicks, cvars = world.cvars, mine = me.cvars, layouts = world.layouts, active = me.activeLayout,
     profile = me.ofa.profile, spf = world.spf, questie = world.questie, tracking = me.tracking }) end
@@ -3823,7 +3954,7 @@ do
   for _, line in ipairs(ns.mapMarks.openMap) do assert(icons()[line[1]] == line[2], "OpenMap's "..line[1]) end
   identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }); assert(openMapRefreshes == 1)
   assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and ofaRefreshes == 1); identical(mstore().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true, lmDungeons = true } })
-  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } })
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, nameplates = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } })
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   -- the keys of the scheme count as LittleTurtle's; a key the first version never set is nobody's
   local keys = LittleTurtleDB.account.ours.keybinds
@@ -4222,7 +4353,35 @@ do
   -- and so does a setup of v1
   v1Install(); newVersion = nil; login("Aly")
   assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and #ops == 0, "the power bars; its keys are left alone")
-  assert(line():find("brought up to date: Game settings", 1, true) and not intro(), line())
+  assert(world.questie.nameplateEnabled == false and equal(mstore().nameplates, { nameplateEnabled = true }), "and Questie's nameplate icons, see below")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro(), line())
+
+  -- Questie's quest icons on nameplates, which v2 left on: off at the first login with this
+  -- version where OneForAll draws its own quest marks, saved first, without a command
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  assert(world.questie.nameplateEnabled == true and world.ofa.qol.questMarks == true, "v2 did not touch them")
+  pins().Innkeeper = true   -- a pin switched back on by hand since
+  logout(); legacy(); assert(mstore().nameplates == nil and st("mapmarks").parts.nameplates == nil, "and had no part for them")
+  newVersion = nil; login("Aly", { wait = false }); assert(world.questie.nameplateEnabled == true); runTimers()
+  assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == false, "off, and LittleTurtle's from now on")
+  identical(mstore().nameplates, { nameplateEnabled = true }, "what they were is saved first")
+  assert(pins().Innkeeper == true and questieRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Innkeeper"] == true, "the pin the player switched back on stays")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  login("Aly"); assert(line() == "" and nameplateHides == 0, "once")
+  lt("restore mapmarks"); assert(world.questie.nameplateEnabled == true and mstore() == nil, "and the switch brings them back")
+  -- a v2 player whose OneForAll draws no quest marks keeps Questie's, and hears nothing
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); LittleTurtleDB = copy(marksOnly); login("Aly"); logout(); legacy()
+  newVersion = nil; login("Aly")
+  assert(world.questie.nameplateEnabled == true and nameplateHides == 0 and line() == "" and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == nil)
+  -- an install of this version from before they were part of Map marks gets them through its ledger
+  newWorld(); world.addons = copy(withOpenMap); newVersion = function(ns) ns.mapMarks.questieWithOneForAll = {} end
+  login("Aly", { layout = 2 }); assert(world.questie.nameplateEnabled == true); identical(mstore().nameplates, {})
+  logout(); newVersion = nil; login("Aly")
+  assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and equal(mstore().nameplates, { nameplateEnabled = true }))
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details." and not intro(), line())
+  -- and a later version that no longer sets them gives them back
+  logout(); newVersion = function(ns) ns.mapMarks.questieWithOneForAll = {} end; login("Aly")
+  assert(world.questie.nameplateEnabled == true and equal(mstore().nameplates, {}) and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == nil and line():find("brought up to date: Map marks", 1, true))
 
   -- The modifiers changed from a character with its own bindings while the account's keys were
   -- as v2 left them: they follow at the first login of a character that uses them, judged against
