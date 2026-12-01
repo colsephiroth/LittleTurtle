@@ -601,7 +601,51 @@ end
 -- this character's record of a setup feature, and where the feature stands
 function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c and c.features and c.features[key] end
 function status(key) return ns:FeatureStatus(ns.features[key]) end
+-- the word for where a feature stands, with the remark that goes with "Applied" in brackets
+-- ("Applied (Questie is not loaded)"): what its page in the help window spells out as a list
+function noted(key)
+  local kind, words = status(key)
+  local state = st(key)
+  if kind == "applied" and state and state.note then return words.." ("..state.note..")" end
+  return words
+end
 function intro() return frames.LittleTurtleIntroFrame end
+-- the text of a page of the help window, by its heading: the window is opened for it (/lt help)
+-- and left on that page. Also returns the window.
+function helpPage(title)
+  lt("help"); local w = intro()
+  while w.heading._text ~= title do assert(w.next._shown, "the help window has no page called "..title) w.next:Click() end
+  return w.body._text, w
+end
+-- true when a text begins with these words (plain text, no patterns)
+function begins(text, words) return text:sub(1, #words) == words end
+-- a page's text has to be exactly these lines
+function reads(text, lines, what)
+  local got = {}
+  for line in (text.."\n"):gmatch("(.-)\n") do got[#got + 1] = line end
+  for i = 1, math.max(#got, #lines) do
+    assert(got[i] == lines[i], (what or "the page")..": line "..i.." is "..tostring(got[i])..", expected "..tostring(lines[i]))
+  end
+  return true
+end
+-- the open help window, page by page: fn(heading, text, window)
+function eachPage(fn)
+  local w = intro()
+  while w.back._shown do w.back:Click() end
+  while true do
+    fn(w.heading._text, w.body._text, w)
+    if not w.next._shown then break end
+    w.next:Click()
+  end
+end
+-- every page of the open help window fits it, and the window fits the screen
+function pagesFit(what)
+  local w = intro()
+  assert(w._height <= 768 - 120, what..": the window is taller than the screen allows, "..tostring(w._height))
+  eachPage(function(heading, _, w)
+    assert(w.body:GetStringHeight() + 176 <= w._height, ("%s: %s does not fit its window: %d lines, room for %d"):format(what, heading, w.body:GetStringHeight() / 15, (w._height - 176) / 15))
+  end)
+end
 featureKeys = { "layout", "keybinds", "settings", "oneforall" }
 -- LittleTurtle's keys on top of the game's defaults: what an apply ends at for a player who had
 -- nothing but the defaults. p1, p2, p3 and px are what is held with action bars 1 to 3 and with
@@ -734,20 +778,27 @@ do
   end
   assert(under.LittleTurtle_debug == "Advanced" and boxes.LittleTurtle_debug.setting.tbl == ns.db)
 
-  -- the setup switches say what switching them off does
+  -- the setup switches say in two short sentences what they do and what switching them off
+  -- brings back; how it all works is in the README, not in a tooltip
   assert(#ns.featureOrder == 5 and ns.featureOrder[5].key == "mapmarks", "Map marks is the fifth setup feature, after OneForAll's")
   for _, feature in ipairs(ns.featureOrder) do
     local module = feature.module
-    assert(module.section == "Setup" and module.desc:find("Switching it off") and module.desc:find("before"), module.name.."'s tooltip says how it is undone")
+    assert(module.section == "Setup" and module.desc:find(" Off: ", 1, true) and (module.desc:find("before%.$") or module.desc:find("before come back%.$")), module.name.."'s tooltip says what switching it off brings back: "..module.desc)
+    assert(#module.desc <= 170 and not module.desc:find("\226\128\148"), module.name.."'s tooltip is short: "..#module.desc.." characters")
   end
-  -- the keybindings' tooltip also says what happens to the player's own keys
-  local tip = ns.modules.Keybinds.desc
-  assert(tip:find("saved first", 1, true) and tip:find("the keys the game binds by default are put back to their defaults", 1, true)
-    and tip:find("Keys you or other addons have bound elsewhere are left alone, unless LittleTurtle uses that key", 1, true)
-    and tip:find("Switching it off puts back the keys LittleTurtle changed", 1, true) and not tip:find("reset", 1, true), "the keybindings tooltip: "..tip)
+  identical({ ns.modules.Layout.desc, ns.modules.Keybinds.desc, ns.modules.GameSettings.desc, ns.modules.OneForAllSetup.desc, ns.modules.MapMarks.desc }, {
+    'Switches this character to the "LittleTurtle" layout in Edit Mode. Off: back to the layout you had before.',
+    "The same keys on every action bar, with a modifier per bar. Keys bound elsewhere are left alone. Off: the keys LittleTurtle changed go back to what you had before.",
+    "Shows action bars 2 and 3 and sets the LittleTurtle game options. Off: the values you had before come back.",
+    'Switches OneForAll on this character to the "LittleTurtle" profile. Off: back to the profile you had before.',
+    "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
+  }, "the five tooltips")
   for _, option in ipairs(ns.modules.Keybinds.options) do
-    assert(option.tooltip:find("the keys the old ones used go back to what they were", 1, true) and not option.tooltip:find("reset", 1, true), "a modifier's tooltip: "..option.tooltip)
+    assert(option.tooltip == "The modifier held with this bar's keys. Picking one that another bar uses swaps the two.", "a modifier's tooltip: "..option.tooltip)
   end
+  -- party quest sharing: its tooltips name the right-click, and what stays while it is off
+  local sharing = ns.modules.PartyQuests
+  assert(sharing.desc:find("Right-clicking the minimap button switches it on or off too", 1, true) and sharing.options[2].tooltip:find("It stays there, dimmed, while sharing is off", 1, true))
   -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
   assert(ns.modules.Keybinds.optionsSection == "Keybinding modifiers")
   for i, section in ipairs({ "bar1", "bar2", "bar3", "extra" }) do
@@ -1726,7 +1777,7 @@ do
     "this character's settings and the hidden bar; the raid frames' are the character's, and the one that already had the value is not saved")
   assert(me.cvars.raidFramesDisplayPowerBars == "1" and me.cvars.raidFramesDisplayOnlyHealerPowerBars == "0", "power bars on the party and raid frames, for every role")
   assert(me.cvars.enableMultiActionBars == "3" and proxyCalls == 0, "bars 2 and 3 shown, through the setting's bits")
-  assert(st("settings").note:find("swing timer") and select(2, status("settings")):find("not on this client: swing timer, quest levels in the quest log", 1, true))
+  assert(st("settings").note:find("swing timer") and noted("settings"):find("not on this client: swing timer, quest levels in the quest log", 1, true))
   -- OneForAll: on the bundled profile; the profile it was on, and the live settings
   assert(world.ofa.profiles.LittleTurtle.qol.autoAccept == true and world.ofa.qol.autoAccept == true and world.ofa.qol.bagSlots == false and world.ofa.window.alpha == 0.95)
   assert(st("oneforall").backup.profile == "Default")
@@ -1771,15 +1822,16 @@ do
   assert(#errors == 1 and errors[1]:find("edit mode exploded", 1, true), "the error still reaches the game's error handler")
   assert(st("layout").status == "failed" and st("layout").reason == "edit mode exploded", "recorded without the file and line: "..tostring(st("layout").reason))
   assert(said("couldn't apply: edit mode exploded") and #world.layouts == 0 and me.activeLayout == 2)
-  local kind, words = status("layout"); assert(kind == "failed" and words == "Couldn't apply: edit mode exploded")
+  local kind, words, more = status("layout")
+  assert(kind == "failed" and words == "Failed" and #more == 2 and more[1] == "Couldn't apply: edit mode exploded." and more[2] == "- /lt layout tries again.", "a word for the first page, and the reason for its own")
   for _, key in ipairs({ "keybinds", "settings", "oneforall" }) do assert(st(key).status == "applied", key.." still applied") end
   assert(bound.Z == "ACTIONBUTTON1" and world.cvars.statusTextDisplay == "BOTH" and me.ofa.profile == "LittleTurtle")
-  assert(intro()._shown and intro().body._text:find("Interface layout: |cffff4040Couldn't apply: edit mode exploded", 1, true), "the help window says so")
+  assert(intro()._shown and intro().body._text:find("\n- Interface layout: |cffff4040Failed|r\n", 1, true), "the help window says so")
   -- ... and is not tried again at the next login, although it would work now
   editModeError = nil
   login("Aly")
   assert(st("layout").status == "failed" and editModeReads == 0 and #world.layouts == 0 and me.activeLayout == 2 and #errors == 0 and not intro(), "not tried again by itself")
-  lt("help"); assert(intro().body._text:find("Couldn't apply: edit mode exploded", 1, true), "still shown")
+  assert(begins(helpPage("Interface layout"), "|cffff4040Couldn't apply: edit mode exploded.|r\n- /lt layout tries again.\n\nSwitches to the "), "still shown, with the reason on its page: "..helpPage("Interface layout"))
   lt("layout"); assert(st("layout").status == "applied" and me.activeLayout == 3 and st("layout").reason == nil, "/lt layout tries again")
   identical(st("layout").backup, { index = 2 })
 
@@ -1810,7 +1862,9 @@ do
   for _ = 1, 10 do assert(st("keybinds") == nil); runTimers() end
   assert(st("layout").status == "failed" and st("layout").reason:find("had not loaded", 1, true) and editModeReads == 0 and layoutSaves == 0 and #world.layouts == 1 and #errors == 0)
   for _, key in ipairs({ "keybinds", "settings", "oneforall" }) do assert(st(key).status == "applied") end
-  assert(intro()._shown and intro().body._text:find("Interface layout: |cffff4040Couldn't apply: Edit Mode had not loaded its layouts yet", 1, true))
+  assert(intro()._shown and intro().body._text:find("\n- Interface layout: |cffff4040Failed|r\n", 1, true))
+  assert(begins(helpPage("Interface layout"), "|cffff4040Couldn't apply: Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now.|r\n\nSwitches to the "),
+    "a reason that says what to type is not followed by a second hint")
   login("Aly", { layouts = false }); assert(st("layout").status == "failed" and #timers == 0 and layoutSaves == 0, "not tried again at the next login")
   lt("layout"); assert(st("layout").status == "applied" and #world.layouts == 2, "/lt layout does not wait")
   lt("disable layout"); lt("enable layout"); assert(st("layout").status == "applied" and me.activeLayout == 4, "nor does the switch")
@@ -2005,7 +2059,11 @@ do
   -- force is what is saved, not half of something
   assert(table.concat(ops, ", ") == "load 1", "the error, then the saved ones again: "..table.concat(ops, ", "))
   identical(bound, ours, "LittleTurtle's keys, as saved, are in force again"); identical(world.bindings, ours, "nothing was saved")
-  local kind, words = status("keybinds"); assert(kind == "failed" and words:find("couldn't be put back: binding exploded", 1, true))
+  local kind, words, more = status("keybinds")
+  assert(kind == "failed" and words == "Off, not put back" and more[1] == "Off, but what you had couldn't be put back: binding exploded." and more[2] == "- /lt restore keybinds tries again.")
+  assert(helpPage("LittleTurtle"):find("\n- Keybindings: |cffff4040Off, not put back|r\n", 1, true)
+    and begins(helpPage("Keybindings"), "|cffff4040Off, but what you had couldn't be put back: binding exploded.|r\n- /lt restore keybinds tries again.\n\nEvery action bar"), helpPage("Keybindings"))
+  intro().close:Click()
   login("Aly"); assert(#errors == 0 and st("keybinds").restoreError and bound.Z == "ACTIONBUTTON1" and saves == 0 and #ops == 0, "not tried again by itself")
   lt("restore keybinds"); identical(bound, mine, "/lt restore tries again"); assert(st("keybinds") == nil and LittleTurtleDB.account.keybinds == nil)
 
@@ -2052,63 +2110,123 @@ do
   local w = intro()
   assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[1] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
   assert(frames.LittleTurtleSetupFrame == nil, "the setup window is gone")
-  assert(w.heading._text == "What LittleTurtle has set up" and w.progress._text == "Page 1 of 7" and not w.back._shown and w.next._shown)
-  for _, title in ipairs({ "Interface layout", "Keybindings", "OneForAll settings" }) do
-    assert(w.body._text:find(title..": |cff40ff40Applied|r", 1, true), title.." on the overview")
-  end
-  assert(w.body._text:find("Game settings: |cff40ff40Applied (not on this client: swing timer, quest levels in the quest log)|r", 1, true))
-  assert(w.body._text:find("Map marks: |cffffd100Needs Shortest Path Forever and QuestieDB|r", 1, true), "what it can't do without, when that is missing")
-  assert(w.body._text:find("Party quest sharing: |cff40ff40On|r", 1, true))
-  assert(w.body._text:find("Options > AddOns > LittleTurtle", 1, true) and w.body._text:find("puts back what was there before", 1, true))
+  assert(w.heading._text == "LittleTurtle" and w.progress._text == "Page 1 of 7" and not w.back._shown and w.next._shown)
+  -- The pages are short and plain, with real "-" lists (the owner, 2026-12-01). The first one
+  -- lists every part with a word for where it stands, and says once how to get back what was there.
+  local applied = "|cff40ff40Applied|r"
+  reads(w.body._text, {
+    "LittleTurtle set up this character. Switch any part off in Options > AddOns > LittleTurtle to get back what you had.",
+    "- Interface layout: "..applied,
+    "- Keybindings: "..applied,
+    "- Game settings: "..applied,
+    "- OneForAll settings: "..applied,
+    "- Map marks: |cffffd100Needs Shortest Path and QuestieDB|r",   -- what it can't do without, when that is missing
+    "- Party quest sharing: |cff40ff40On|r",
+  }, "the first page")
   -- a reload is wanted: the secure button that runs /reload (addons can't reload the interface themselves)
   local r = frames.LittleTurtleIntroReload
   assert(r and r._shown and r._parent == w and r._template:find("SecureActionButtonTemplate", 1, true) and r._attr_type == "macro" and r._attr_macrotext == "/reload")
   assert(w.status._text == "Reload the interface so everything takes effect.")
-  -- sized to its longest page
+  -- sized to its longest page, and every page fits
   assert(w.body._width == 436 and w._height > 360 and w._height <= 768 - 120, "height "..tostring(w._height))
+  pagesFit("after the first setup"); while w.back._shown do w.back:Click() end
 
-  -- a page per feature: where it stands and what it does
-  w.next:Click(); local t = w.body._text
+  -- a page per feature: what it does. Nothing above it while it is simply applied.
+  w.next:Click()
   assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 7" and w.back._shown)
-  assert(t:find("^|cff40ff40Applied|r") and t:find('layout called "LittleTurtle"', 1, true) and t:find("one of the game's built-in layouts", 1, true) and t:find("Switching Interface layout off goes back to it", 1, true))
-  w.next:Click(); t = w.body._text
-  assert(w.heading._text == "Keybindings" and t:find("^|cff40ff40Applied|r"))
-  assert(t:find("1 2 3 4 on the top row, Q E R F in the middle, Z X C V on the bottom", 1, true), "the keys as they read on screen")
-  assert(t:find("Action bar 1: no modifier", 1, true) and t:find("Action bar 2 (bottom left): Ctrl", 1, true) and t:find("Action bar 3 (bottom right): Shift", 1, true))
-  assert(t:find("Stance bar (this character's extra bar): Alt with 1 2 3 4 Q E R F", 1, true), "which bar this class's keys drive")
-  assert(t:find("G interacts", 1, true) and t:find("A and D strafe", 1, true) and t:find("5 to =", 1, true))
-  assert(t:find("Alt-Z hide the interface, Alt-X sit or move down, Alt-C character window, Alt-V show enemy nameplates, Alt-G target last hostile, Alt-T reply to a whisper", 1, true))
-  assert(t:find("/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt", 1, true))
-  assert(t:find("Your keybindings are saved first", 1, true) and t:find("every key the game binds by default is put back to its default", 1, true)
-    and t:find("Keys you or other addons have bound elsewhere are left alone, unless LittleTurtle uses that key", 1, true)
-    and t:find("Switching Keybindings off puts back the keys LittleTurtle changed", 1, true), "what happens to the player's own keys, and how they come back")
-  assert(t:find("A modifier change or /lt keybinds applies again: a key you bound by hand on a default key or on one of LittleTurtle's keys is then overwritten", 1, true),
-    "and to keys bound by hand afterwards")
-  assert(not t:find("reset", 1, true) and not t:find("cleared", 1, true), "nothing about resetting everything is left on the page")
-  assert(w.body:GetStringHeight() + 176 <= w._height, "the keybindings page fits its window, "..tostring(w.body:GetStringHeight()))
+  reads(w.body._text, {
+    'Switched to the "LittleTurtle" layout in Edit Mode.',
+    "- Your own layouts are still there.",
+    "- Frames may sit a little differently on your screen size. Move them in Edit Mode.",
+    "- Reset it with /lt layout.",
+  }, "Interface layout")
+  w.next:Click()
+  assert(w.heading._text == "Keybindings")
+  -- the keys as they read on screen, the modifier of each bar, the keys that are not on a bar
+  local function keysPage(modifiers, others)
+    local lines = { "Every action bar uses the same keys, laid out like your keyboard:", "    1 2 3 4", "    Q E R F", "    Z X C V", "Modifiers:" }
+    for _, line in ipairs(modifiers) do lines[#lines + 1] = line end
+    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- A / D: strafe"
+    for _, line in ipairs(others) do lines[#lines + 1] = line end
+    lines[#lines + 1] = "Change the modifiers in the options. Your old keys come back when you switch this off."
+    return lines
+  end
+  reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Ctrl", "- Action bar 3: Shift", "- Pet/Stance/Totem: Alt + 1 2 3 4 Q E R F" },
+    { "- Alt-Z: hide interface", "- Alt-X: sit", "- Alt-C: character", "- Alt-V: nameplates", "- Alt-G: last target", "- Alt-T: reply" }), "Keybindings")
+  assert(not w.body._text:find("reset", 1, true) and not w.body._text:find("stance bar", 1, true), "how the keys are saved and put back is in the README, and the extra bar goes by one name")
   -- it follows the modifiers as they change
-  lt("keybinds bar2=alt"); t = w.body._text
-  assert(t:find("Action bar 2 (bottom left): Alt", 1, true) and t:find("extra bar): Ctrl with 1 2 3 4 Q E R F", 1, true) and t:find("Ctrl-Z hide the interface", 1, true) and t:find("Ctrl-G target last hostile", 1, true))
-  box("LittleTurtle_Keybinds_extra").setting:SetValue("NONE"); t = w.body._text
-  assert(t:find("Action bar 1: Ctrl", 1, true) and t:find("extra bar): 1 2 3 4 Q E R F with no modifier", 1, true) and t:find("Z hide the interface, X sit", 1, true) and not t:find("target last hostile", 1, true))
+  lt("keybinds bar2=alt")
+  reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Alt", "- Action bar 3: Shift", "- Pet/Stance/Totem: Ctrl + 1 2 3 4 Q E R F" },
+    { "- Ctrl-Z: hide interface", "- Ctrl-X: sit", "- Ctrl-C: character", "- Ctrl-V: nameplates", "- Ctrl-G: last target", "- Ctrl-T: reply" }), "with the extra bar on Ctrl")
+  box("LittleTurtle_Keybinds_extra").setting:SetValue("NONE")
+  reads(w.body._text, keysPage({ "- Action bar 1: Ctrl", "- Action bar 2: Alt", "- Action bar 3: Shift", "- Pet/Stance/Totem: 1 2 3 4 Q E R F" },
+    { "- Z: hide interface", "- X: sit", "- C: character", "- V: nameplates", "- T: reply" }), "with no modifier on the extra bar: bare G interacts, so last target has no key")
+  -- the longest modifier name on the extra bar
+  lt("keybinds bar1=none bar2=ctrl bar3=alt extra=shift")
+  reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Ctrl", "- Action bar 3: Alt", "- Pet/Stance/Totem: Shift + 1 2 3 4 Q E R F" },
+    { "- Shift-Z: hide interface", "- Shift-X: sit", "- Shift-C: character", "- Shift-V: nameplates", "- Shift-G: last target", "- Shift-T: reply" }), "with the extra bar on Shift")
+  assert(w.body:GetStringHeight() + 176 <= w._height, "the keybindings page fits its window, "..tostring(w.body:GetStringHeight()))
   lt("keybinds bar1=none bar2=ctrl bar3=shift extra=alt")
-  w.next:Click(); t = w.body._text
-  assert(w.heading._text == "Game settings" and t:find("^|cff40ff40Applied %(not on this client: swing timer") and t:find("two extra bottom action bars", 1, true))
-  for _, entry in ipairs(ns.gameSettings) do assert(t:find("- "..entry[3], 1, true), "lists "..entry[3]) end
-  w.next:Click(); t = w.body._text
-  assert(w.heading._text == "OneForAll settings" and t:find('"LittleTurtle" profile', 1, true) and t:find('the profile "Default"', 1, true) and t:find("switches back to it", 1, true))
-  -- Map marks, in a world without Shortest Path Forever: its page says what it needs, and what it would set
-  w.next:Click(); t = w.body._text
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7" and t:find("^|cffffd100Needs Shortest Path Forever and QuestieDB|r"))
-  assert(t:find("Nothing is changed until Shortest Path Forever and QuestieDB are both loaded", 1, true) and t:find("Quest marks: Questie.", 1, true))
-  w.next:Click(); t = w.body._text
-  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 7 of 7" and not w.next._shown and t:find("^|cff40ff40On|r") and t:find("Share button", 1, true))
+  w.next:Click()
+  assert(w.heading._text == "Game settings")
+  reads(w.body._text, {
+    "Shows action bars 2 and 3 and turns on:",
+    "- Auto-loot", "- Class-coloured nameplates", "- Health and mana numbers", "- Experience bar text", "- Target of target", "- Cooldown numbers", "- Combined bags",
+    "- Party power bars", "- Floating combat text",
+    "Tutorials are off.",
+    "",
+    "Not on this client:",          -- real information: two of the settings do not exist here
+    "- swing timer",
+    "- quest levels in the quest log",
+  }, "Game settings")
+  w.next:Click()
+  assert(w.heading._text == "OneForAll settings")
+  reads(w.body._text, {
+    'Switched OneForAll to the "LittleTurtle" profile:',
+    "- Auto accept and turn in quests", "- Sell junk and repair", "- Loot feed", "- Quest progress on nameplates",
+    "Your old profile is still in OneForAll.",
+  }, "OneForAll settings")
+  -- Map marks, in a world without Shortest Path Forever: its page says what it needs, then what it would do
+  w.next:Click()
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7")
+  reads(w.body._text, {
+    "|cffffd100Needs Shortest Path and QuestieDB.|r",
+    "- Nothing is changed until then.",
+    "",
+    "One addon draws each kind of mark, so nothing shows twice:",
+    "- Town services: Shortest Path",
+    "- Flight masters: Shortest Path (map), the game (minimap)",
+    "- Quests on the map and minimap: Questie",
+    "- Quest progress on nameplates: OneForAll",
+    "- Everything else: OneForAll",
+  }, "Map marks")
+  w.next:Click()
+  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 7 of 7" and not w.next._shown)
+  reads(w.body._text, {
+    "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
+    "- Left-click the minimap button to offer all your quests.",
+    "- Right-click it to switch sharing on or off.",
+  }, "Party quest sharing")
   w.back:Click(); assert(w.heading._text == "Map marks" and w.next._shown)
+  -- how to undo is said once, on the first page; no page is a paragraph, and none uses a dash as an aside
+  eachPage(function(heading, text)
+    assert(heading == "LittleTurtle" or not (text:find("switch", 1, true) and text:find("what you had", 1, true)), heading.." explains the undo again")
+    assert(text:find("\n- ", 1, true) or begins(text, "- "), heading.." has no list")
+    assert(not text:find("\226\128\148", 1, true) and not text:find(" - ", 1, true), heading.." uses a dash as an aside")
+    for line in (text.."\n"):gmatch("(.-)\n") do assert(#line <= 120, heading.." has a long line: "..line) end
+  end)
+  -- the extra bar goes by one name whatever the class (the owner: "stance bar should be Pet/Stance/Totem")
+  for _, class in ipairs({ "HUNTER", "SHAMAN", "WARLOCK", "DRUID" }) do
+    newWorld(); login("Cy", { class = class })
+    local text = helpPage("Keybindings")
+    assert(text:find("\n- Pet/Stance/Totem: Alt + 1 2 3 4 Q E R F\n", 1, true) and not text:find("pet bar", 1, true) and not text:find("stance bar", 1, true) and not text:find("totem bar", 1, true), class..": "..text)
+  end
+  newWorld(); login("Aly", { layout = 2 }); w = intro()
 
   -- its buttons: Options opens the panel, Close and the title bar's X close it
   assert(opened == 0); w.options:Click(); assert(opened == 1 and not w._shown, "Options opens the panel")
   -- /lt help and the button on the options panel open it again, on its first page
-  lt("help"); assert(w._shown and w.heading._text == "What LittleTurtle has set up")
+  lt("help"); assert(w._shown and w.heading._text == "LittleTurtle")
   w.close:Click(); assert(not w._shown)
   assert(panel[1].kind == "button"); panel[1].click(); assert(w._shown); w.CloseButton:Click(); assert(not w._shown)
   -- only /lt: the game's own /help is left alone, and /lt setup is no more
@@ -2118,25 +2236,44 @@ do
 
   -- how things stand: switched off, waiting for combat, couldn't be applied
   lt("help"); lt("disable layout")
-  assert(w.body._text:find("Interface layout: |cff999999Switched off|r", 1, true), "an open window follows what happens")
+  assert(w.body._text:find("\n- Interface layout: |cff999999Off|r\n", 1, true), "an open window follows what happens")
+  w.next:Click()
+  reads(w.body._text, { "|cff999999Off. Switch it on in the options.|r", "", 'Switches to the "LittleTurtle" layout in Edit Mode.', "- Your own layouts are still there.",
+    "- Frames may sit a little differently on your screen size. Move them in Edit Mode.", "- Reset it with /lt layout." }, "its page while it is off: what it would do")
+  w.back:Click()
   combat = true; lt("enable layout")
-  assert(w.body._text:find("Interface layout: |cffffd100Waiting for combat to end|r", 1, true))
+  assert(w.body._text:find("\n- Interface layout: |cffffd100Waiting for combat|r\n", 1, true))
+  w.next:Click(); assert(begins(w.body._text, "|cffffd100Waiting for combat to end.|r\n\nSwitches to the "), w.body._text); w.back:Click()
   -- with the secure button on it, the window can be neither opened nor closed in combat
   chat = {}; w.close:Click(); assert(w._shown and w.status._text:find("closes when it ends", 1, true))
   assert(ns:ShowIntro() == false and said("can't be opened in combat"))
   combat = false; fire("PLAYER_REGEN_ENABLED")
   assert(not w._shown and st("layout").status == "applied", "closed, and applied, when combat ends")
   editModeError = "edit mode exploded"; lt("layout"); editModeError = nil
-  lt("help"); assert(w.body._text:find("Interface layout: |cffff4040Couldn't apply: edit mode exploded|r", 1, true), "a failed step, with the reason")
-  w.next:Click(); assert(w.heading._text == "Interface layout" and w.body._text:find("^|cffff4040Couldn't apply: edit mode exploded|r"))
-  tick("LittleTurtle_PartyQuests_enabled", false); lt("help"); assert(w.body._text:find("Party quest sharing: |cff999999Switched off|r", 1, true))
-  tick("LittleTurtle_PartyQuests_enabled", true)
+  lt("help"); assert(w.body._text:find("\n- Interface layout: |cffff4040Failed|r\n", 1, true), "a failed step: a word on the first page")
+  w.next:Click(); assert(w.heading._text == "Interface layout" and begins(w.body._text, "|cffff4040Couldn't apply: edit mode exploded.|r\n- /lt layout tries again.\n\nSwitches to the "), "and the reason on its own")
+  -- a long reason is cut short on the page (it was in chat in full), and the page still says how to try again
+  st("layout").reason = ("the layout could not be read because of this and that "):rep(8)
+  lt("help"); w.next:Click()
+  local first = w.body._text:match("^(.-)\n")
+  assert(#first <= 16 + 160 + 12 and first:find("[^.]%.%.%.|r$") and w.body._text:find("\n- /lt layout tries again.\n\n", 1, true), first)
+  assert(ns.Cut("one two three", 100) == "one two three" and ns.Cut("one two three four", 12) == "one two..." and ns.Cut("onetwothreefour", 8) == "onetw...")
+  -- party quest sharing: on or off, and how to switch it on again
+  tick("LittleTurtle_PartyQuests_enabled", false); lt("help"); assert(w.body._text:find("\n- Party quest sharing: |cff999999Off|r", 1, true))
+  reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the minimap button to switch it on.", "",
+    "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
+    "- Left-click the minimap button to offer all your quests.", "- Right-click it to switch sharing on or off." }, "sharing off")
+  tick("LittleTurtle_PartyQuests_minimap", false); tick("LittleTurtle_PartyQuests_active", false)
+  reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Switch it on in the options.", "", "- The Share button for accepted quests is switched off in the options.",
+    "- /lt share offers all your quests.", "- The minimap button is hidden. Show it in the options." }, "sharing off, the button hidden, no Share button on accept")
+  tick("LittleTurtle_PartyQuests_enabled", true); tick("LittleTurtle_PartyQuests_minimap", true); tick("LittleTurtle_PartyQuests_active", true)
+  assert(begins(helpPage("Party quest sharing"), "- In a party, accepting a quest shows a Share button."))
 
   -- the next login: not by itself again; from /lt help it opens without a Reload button, nothing having changed
   login("Aly"); assert(not intro(), "once per character")
   lt("help"); w = intro()
   assert(w._shown and frames.LittleTurtleIntroReload == nil and w.status._text == "" and w.reload == nil, "no reload offered when none is needed")
-  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Interface layout: |cffff4040Couldn't apply", 1, true))
+  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Interface layout: |cffff4040Failed|r", 1, true))
   -- without a secure button on it, it opens and closes in combat too
   w.close:Click(); combat = true; lt("help"); assert(w._shown); w.close:Click(); assert(not w._shown); combat = false
   -- a step that wants a reload brings the button
@@ -2147,7 +2284,7 @@ do
   newWorld(); LittleTurtleDB = { enabled = { Layout = false, GameSettings = false, OneForAllSetup = false } }
   login("Aly", { layout = 2 }); w = intro()
   assert(w and w._shown and frames.LittleTurtleIntroReload == nil and w.status._text == "")
-  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Game settings: |cff999999Switched off|r", 1, true))
+  assert(w.body._text:find("Keybindings: |cff40ff40Applied|r", 1, true) and w.body._text:find("Game settings: |cff999999Off|r", 1, true))
   assert(bound.Z == "ACTIONBUTTON1" and #world.layouts == 0 and equal(world.cvars, accountDefaults) and me.ofa.profile == "Default")
   -- on a client where the secure button can't be made, the window says to type /reload
   failTemplates["UIPanelButtonTemplate, SecureActionButtonTemplate"] = true
@@ -2156,6 +2293,9 @@ do
   -- everything switched off before a character's first login: nothing is applied, nothing opens
   newWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
   login("Aly", { layout = 2 }); assert(untouched(2) and not intro() and #chat == 0)
+  -- opened by hand there, the first page does not claim a setup that was not made
+  assert(begins(helpPage("LittleTurtle"), "LittleTurtle has set up nothing on this character. Switch its parts on or off in Options > AddOns > LittleTurtle.\n- Interface layout: |cff999999Off|r\n"), helpPage("LittleTurtle"))
+  assert(begins(helpPage("OneForAll settings"), '|cff999999Off. Switch it on in the options.|r\n\nSwitches OneForAll to the "LittleTurtle" profile:\n'))
   -- a step switched on later, from another character, is applied here at the next login: the
   -- window does not open by itself a second time for that
   newWorld(); LittleTurtleDB = { enabled = { Layout = false } }
@@ -2268,7 +2408,7 @@ do
   assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2)
   assert(world.ofa.qol.lmDungeons == nil and landmark("lmDungeons") == true, "OneForAll's entrances are left alone without OpenMap")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "OneForAll's backup, under the profile in use")
-  assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
+  assert(said("town marks now come from Shortest Path") and not said("Except"))
   identical(LittleTurtleDB.account.mapmarks, plain(LittleTurtleDB.account.mapmarks), "the backup is plain data")
 
   -- asked for again after changing things by hand: set again, and no backup is touched
@@ -2317,7 +2457,7 @@ do
   -- Shortest Path Forever missing: nothing is changed anywhere, and the status says why. Not a
   -- failure: it is applied at the first login that has it.
   for _, case in ipairs({
-    { addons = { QuestieDB = true, Questie = true }, add = "ShortestPathForever", words = "Needs Shortest Path Forever" },
+    { addons = { QuestieDB = true, Questie = true }, add = "ShortestPathForever", words = "Needs Shortest Path" },
     { addons = { ShortestPathForever = true, Questie = true }, add = "QuestieDB", words = "Needs QuestieDB" },
   }) do
     marksWorld(case.addons); login("Aly")
@@ -2336,17 +2476,17 @@ do
     -- and once it is installed, the next login applies it: without the help window, which this character has seen
     world.addons[case.add] = true
     logout(); login("Aly")
-    assert(st("mapmarks").status == "applied" and marksSet() and #errors == 0 and said("town marks now come from Shortest Path Forever") and not intro(), "applied at the first login that has "..case.add)
+    assert(st("mapmarks").status == "applied" and marksSet() and #errors == 0 and said("town marks now come from Shortest Path") and not intro(), "applied at the first login that has "..case.add)
     identical(st("mapmarks").parts, allParts); identical(store().questie, questieBackup); identical(st("mapmarks").backup, { tracking = trackingBackup })
   end
   marksWorld({ Questie = true }); login("Aly")
-  assert(untouchedMarks() and select(2, status("mapmarks")) == "Needs Shortest Path Forever and QuestieDB")
+  assert(untouchedMarks() and noted("mapmarks") == "Needs Shortest Path and QuestieDB")
 
   -- Questie missing: the other parts still apply, and its part is noted as left alone
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly")
   assert(st("mapmarks").status == "applied" and marksSet({ questie = false }) and #errors == 0 and world.questie == nil)
   identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "absent" }, oneforall = { "applied" } }, "no part for its nameplate icons either: that it is not loaded is said once")
-  assert(store().questie == nil and store().nameplates == nil and select(2, status("mapmarks")) == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
+  assert(store().questie == nil and store().nameplates == nil and noted("mapmarks") == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
   lt("restore mapmarks"); assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and store() == nil and #errors == 0)
   -- Questie installed later: its part follows by itself at the next login, with its backup, and
   -- the rest is left as it is. One quiet line in chat; the help window stays shut.
@@ -2356,7 +2496,7 @@ do
   assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and st("mapmarks").parts.nameplates[1] == "applied" and equal(store().nameplates, { nameplateEnabled = true }), "and so are its nameplate icons")
   assert(questieRefreshes == 1 and #painted == 0 and trackingSets == 0 and ofaRefreshes == 0 and #errors == 0 and not intro(), "only Questie's part")
   assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true), tostring(chat[1]))
-  assert(select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil)
+  assert(noted("mapmarks") == "Applied" and st("mapmarks").note == nil)
   logout(); login("Aly"); assert(#chat == 0 and questieRefreshes == 0, "once")
 
   -- the game has not loaded its tracking yet: the other parts are applied, and the tracking is
@@ -2364,7 +2504,7 @@ do
   marksWorld(); login("Aly", { tracking = false })
   assert(st("mapmarks").status == "applied" and marksSet({ tracking = false }) and equal(me.tracking, trackingDefaults) and trackingSets == 0)
   assert(st("mapmarks").parts.tracking[1] == "waiting" and st("mapmarks").backup.tracking == nil and registered.MINIMAP_UPDATE_TRACKING ~= nil)
-  assert(select(2, status("mapmarks")) == "Applied (the game's minimap tracking follows once the game has loaded it)")
+  assert(noted("mapmarks") == "Applied (the game's minimap tracking follows once the game has loaded it)")
   fire("MINIMAP_UPDATE_TRACKING"); assert(trackingSets == 0 and st("mapmarks").parts.tracking[1] == "waiting", "announced, but still nothing listed")
   -- it waits out combat like everything else
   trackingReady = true; combat = true; trackingInCombat = false
@@ -2372,7 +2512,7 @@ do
   combat = false; chat = {}; fire("PLAYER_REGEN_ENABLED")
   assert(marksSet() and trackingSets == 6 and not trackingInCombat and said("minimap tracking is set now"))
   identical(st("mapmarks").backup, { tracking = trackingBackup }); identical(st("mapmarks").parts, allParts)
-  assert(st("mapmarks").note == nil and select(2, status("mapmarks")) == "Applied" and registered.MINIMAP_UPDATE_TRACKING == nil, "done, and no longer listening")
+  assert(st("mapmarks").note == nil and noted("mapmarks") == "Applied" and registered.MINIMAP_UPDATE_TRACKING == nil, "done, and no longer listening")
   me.tracking.Repair = true; fire("MINIMAP_UPDATE_TRACKING"); assert(me.tracking.Repair == true and trackingSets == 6, "a later announcement sets nothing")
   -- a session that ends before the announcement: the next one keeps waiting for it
   marksWorld(); login("Aly", { tracking = false }); logout()
@@ -2529,7 +2669,7 @@ do
   runTimers(); Questie.db.profile = realQuestie
   assert(#errors == 1 and st("mapmarks").status == "applied" and marksSet() and world.questie.nameplateEnabled == true and qn() == nil, "the other parts are applied, and the icons are not claimed")
   identical(st("mapmarks").parts.nameplates, { "failed", "questie's nameplateEnabled is read only" })
-  assert(select(2, status("mapmarks")) == "Applied (Questie's nameplate icons couldn't be set: questie's nameplateEnabled is read only)")
+  assert(noted("mapmarks") == "Applied (Questie's nameplate icons couldn't be set: questie's nameplateEnabled is read only)")
   lt("mapmarks"); assert(world.questie.nameplateEnabled == false and st("mapmarks").note == nil and equal(store().nameplates, { nameplateEnabled = true }), "/lt mapmarks tries again")
   -- a Questie that has no such setting (it reads as off): nothing is written
   marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults) }; login("Aly")
@@ -2551,13 +2691,13 @@ do
     marksWorld(); broken(); login("Aly")
     assert(st("mapmarks").status == "applied" and marksSet({ tracking = false }) and #errors == 0 and equal(me.tracking, trackingDefaults) and trackingSets == 0)
     assert(st("mapmarks").parts.tracking[1] == "absent" and st("mapmarks").backup.tracking == nil and registered.MINIMAP_UPDATE_TRACKING == nil)
-    assert(select(2, status("mapmarks")) == "Applied (this client has no minimap tracking that can be set)")
+    assert(noted("mapmarks") == "Applied (this client has no minimap tracking that can be set)")
     lt("restore mapmarks"); assert(st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults) and #errors == 0)
   end
   -- a client that lacks one kind: the others are set, and the remark names it
   marksWorld(); Enum.MinimapTrackingFilter.Mailbox = nil; login("Aly")
   assert(me.tracking.Mailbox == true and me.tracking.Banker == false and me.tracking.TaxiNode == true and trackingSets == 5 and #errors == 0)
-  assert(select(2, status("mapmarks")) == "Applied (the game's minimap tracking, not on this client: mailboxes)" and st("mapmarks").backup.tracking.Mailbox == nil)
+  assert(noted("mapmarks") == "Applied (the game's minimap tracking, not on this client: mailboxes)" and st("mapmarks").backup.tracking.Mailbox == nil)
   -- a function that raises an error is trapped where it is called
   marksWorld(); C_Minimap = { GetNumTrackingTypes = realMinimap.GetNumTrackingTypes, GetTrackingInfo = realMinimap.GetTrackingInfo,
     GetTrackingFilter = realMinimap.GetTrackingFilter, SetTracking = function() error("tracking is locked") end }
@@ -2571,7 +2711,7 @@ do
   runTimers()
   assert(#errors == 1 and errors[1]:find("questie is read only", 1, true) and st("mapmarks").status == "applied" and marksSet({ questie = false }) and equal(pins(), questieDefaults))
   identical(st("mapmarks").parts.questie, { "failed", "questie is read only" })
-  assert(select(2, status("mapmarks")) == "Applied (Questie couldn't be set: questie is read only)" and said("Except: Questie couldn't be set") and allApplied())
+  assert(noted("mapmarks") == "Applied (Questie couldn't be set: questie is read only)" and said("Except: Questie couldn't be set") and allApplied())
   Questie.db.profile = realProfile; lt("mapmarks")
   assert(marksSet() and st("mapmarks").note == nil and equal(store().questie, questieBackup), "/lt mapmarks tries again")
   -- but when Shortest Path's own part fails, the others are left alone, because there would be no
@@ -2584,7 +2724,7 @@ do
   end })
   runTimers()
   assert(exploded and #errors == 1 and st("mapmarks").status == "failed", "the error is reported and recorded")
-  assert(st("mapmarks").reason == "Shortest Path Forever's town marks couldn't be switched on (shortest path exploded), so the other marks were left as they are")
+  assert(st("mapmarks").reason == "Shortest Path's town marks couldn't be switched on (shortest path exploded), so the other marks were left as they are")
   assert(equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and equal(me.tracking, trackingDefaults) and world.ofa.qol.lmFlight == nil
     and store() == nil and #painted == 0 and trackingSets == 0, "nothing is left changed")
   for _, key in ipairs(featureKeys) do assert(st(key).status == "applied", key.." still applied") end
@@ -2640,29 +2780,48 @@ do
   assert(only() == false); lt("restore mapmarks"); ns.reloadNeeded, ofaRefreshes = false, 0; OneForAll = {}
   lt("mapmarks"); assert(marksSet() and ofaRefreshes == 0 and ns.reloadNeeded == true and equal(store().oneforall, { Default = { lmFlight = true, lmTransport = true } }))
 
-  -- the help window: who draws what, and where each part stands
+  -- the help window: who draws what, in one list. What each addon is set to for it is in the
+  -- README, not here. Under the list only what carries information: what could not be set, and
+  -- what was left as the player has it.
+  local function marksPage(extra)   -- the page without OpenMap, with these lines after its list
+    local lines = { "One addon draws each kind of mark, so nothing shows twice:", "- Town services: Shortest Path", "- Flight masters: Shortest Path (map), the game (minimap)",
+      "- Quests on the map and minimap: Questie", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
+    for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
+    return lines
+  end
   marksWorld(); login("Aly")
-  local w = intro(); assert(w.body._text:find("Map marks: |cff40ff40Applied|r", 1, true), "on the overview")
+  local w = intro(); assert(w.body._text:find("\n- Map marks: |cff40ff40Applied|r\n", 1, true), "on the first page")
   for _ = 1, 5 do w.next:Click() end
-  local t = w.body._text
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7" and t:find("^|cff40ff40Applied|r"))
-  assert(t:find("Town marks (innkeepers, repair, banks, mailboxes, the auction house, class trainers, profession trainers and weapon masters): Shortest Path Forever, on the map and the minimap.", 1, true))
-  assert(t:find("Flight masters: Shortest Path Forever on the map, the game's own tracking on the minimap.", 1, true))
-  assert(t:find("Quest marks: Questie.", 1, true) and t:find("Dungeon entrances and the rest: OneForAll.", 1, true))
-  assert(t:find("Shortest Path Forever: town service icons in every town.", 1, true))
-  assert(t:find("The game's minimap tracking: flight masters on; innkeepers, repair, bankers, mailboxes, auctioneers, class trainers and profession trainers off.", 1, true))
-  assert(t:find("Questie: its pins for flight masters, innkeepers and mailboxes off. Its quest marks are not touched.", 1, true))
-  assert(t:find("OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off.", 1, true))
-  assert(t:find("Switching Map marks off puts each of these back", 1, true) and t:find("/lt mapmarks", 1, true))
-  lt("restore mapmarks"); assert(w.body._text:find("^|cff999999Switched off|r"), "the open page follows the switch")
-  -- a part that was skipped, and one that is waiting, say so on the page
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7")
+  reads(w.body._text, marksPage(), "Map marks, applied")
+  lt("restore mapmarks"); assert(begins(w.body._text, "|cff999999Off. Switch it on in the options.|r\n\nOne addon draws each kind of mark"), "the open page follows the switch")
+  -- who draws the quest marks on nameplates is said as it is: OneForAll, Questie, or both
+  lt("mapmarks"); world.questie.nameplateEnabled = true
+  assert(helpPage("Map marks"):find("\n- Quest progress on nameplates: OneForAll and Questie\n", 1, true), "the player switched Questie's back on")
+  world.ofa.qol.questMarks = false; assert(helpPage("Map marks"):find("\n- Quest progress on nameplates: Questie\n", 1, true), "and OneForAll's off")
+  world.questie.nameplateEnabled = false; assert(not helpPage("Map marks"):find("nameplates", 1, true), "nobody: no line for them")
+  -- a part that was skipped, and one that is waiting, say so under the list
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false })
-  w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
-  assert(t:find("Questie: not loaded, so it is left alone. It is set by itself once it is.", 1, true) and t:find("This follows as soon as the game has loaded its tracking.", 1, true))
-  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING"); assert(not w.body._text:find("This follows", 1, true), "and the page follows when it is done")
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  reads(w.body._text, marksPage({ "", "Not set:", "- Minimap tracking: waiting for the game to load it.", "- Questie: not loaded." }), "Questie missing, the tracking not loaded yet")
+  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING")
+  reads(w.body._text, marksPage({ "", "Not set:", "- Questie: not loaded." }), "the page follows when the tracking is done")
+  -- a kind of tracking this client lacks, a client without any, and a part that failed (its reason cut short)
+  marksWorld(); Enum.MinimapTrackingFilter.Mailbox = nil; login("Aly")
+  reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Minimap tracking: not on this client: mailboxes." }), "a kind this client does not have")
+  marksWorld(); C_Minimap = nil; login("Aly")
+  reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Minimap tracking: this client has none that can be set." }), "a client without the tracking functions")
+  marksWorld(); login("Aly", { wait = false })
+  local realPins = Questie.db.profile.townsfolkConfig
+  Questie.db.profile.townsfolkConfig = setmetatable({}, { __index = realPins, __newindex = function() error("questie is read only, and that is the long and the short of it") end })
+  runTimers(); Questie.db.profile.townsfolkConfig = realPins
+  reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Questie: failed (questie is read only, and that...).", "- /lt mapmarks tries again." }), "a part that failed")
   -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
-  logout(); world.addons.ShortestPathForever = nil; login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(status("mapmarks") == "applied" and w.body._text:find("This needs Shortest Path Forever, and that is not loaded right now", 1, true))
+  marksWorld(); login("Aly"); logout(); world.addons.ShortestPathForever = nil; login("Aly")
+  local missing = marksPage()
+  table.insert(missing, 1, "|cffffd100The town marks are missing: this needs Shortest Path.|r"); table.insert(missing, 2, "- Enable it again, or switch Map marks off."); table.insert(missing, 3, "")
+  assert(status("mapmarks") == "applied"); reads(helpPage("Map marks"), missing, "Shortest Path gone after the setup")
+  assert(helpPage("LittleTurtle"):find("\n- Map marks: |cff40ff40Applied|r\n", 1, true))
 
   -- OpenMap ---------------------------------------------------------------------------------------
   -- It is there for the seamless map. Its own icons for what the other addons draw go off, which
@@ -2700,7 +2859,7 @@ do
   icons().zeppelins = false
   local openMapBefore = copy(icons())
   runTimers()
-  assert(st("mapmarks").status == "applied" and select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil and #errors == 0)
+  assert(st("mapmarks").status == "applied" and noted("mapmarks") == "Applied" and st("mapmarks").note == nil and #errors == 0)
   assert(marksSet() and iconsSet(), "every target, OpenMap's among them")
   identical(st("mapmarks").parts, fiveParts, "what each part did")
   -- its entrances end on, unexplored areas hidden; the backup holds only what had another value,
@@ -2717,7 +2876,7 @@ do
   assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and ofaRefreshes == 3)
   identical(store().oneforall, { Default = landmarksBackup }, "OneForAll's backup, the entrances among it")
   assert(ns.reloadNeeded == false and frames.LittleTurtleIntroReload == nil, "it was told: no reload")
-  assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
+  assert(said("town marks now come from Shortest Path") and not said("Except"))
   identical(store(), plain(store()), "the backup is plain data")
   identical(store().shortestpath, spfBackup); identical(store().questie, questieBackup); identical(st("mapmarks").backup, { tracking = trackingBackup })
 
@@ -2807,14 +2966,12 @@ do
 
   -- OpenMap absent: no part for it, nothing said, nothing recorded, no error; the rest is as it always was
   marksWorld(); login("Aly")
-  assert(OpenMapDB == nil and st("mapmarks").status == "applied" and marksSet() and #errors == 0 and st("mapmarks").note == nil and select(2, status("mapmarks")) == "Applied")
+  assert(OpenMapDB == nil and st("mapmarks").status == "applied" and marksSet() and #errors == 0 and st("mapmarks").note == nil and noted("mapmarks") == "Applied")
   identical(st("mapmarks").parts, allParts, "the four parts, as before OpenMap")
   assert(store().openmap == nil and not said("OpenMap") and not said("Except") and world.openmap == nil)
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "and OneForAll keeps drawing the entrances")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } })
-  w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OpenMap: not loaded, so it is left alone. It is set by itself once it is.", 1, true), "its line on the help page")
-  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.", 1, true) and not w.body._text:find("OpenMap draws those", 1, true), "and the entrances are OneForAll's there")
+  reads(helpPage("Map marks"), marksPage(), "the help page without OpenMap: not a word about it, and the entrances are among everything else")
   -- its saved table is not there although it counts as loaded: the same
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB = nil; runTimers()
   assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0 and world.ofa.qol.lmDungeons == nil)
@@ -2829,8 +2986,11 @@ do
   marksWorld(); login("Aly"); world.addons.OpenMap = true
   logout(); login("Aly", { wait = false })
   assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0 and world.ofa.qol.lmDungeons == nil)
-  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OpenMap: not set yet. It follows by itself, or with /lt mapmarks.", 1, true))
+  local _, w = helpPage("Map marks")
+  local toCome = marksPage({ "", "Not set:", "- OpenMap: follows at your next login, or with /lt mapmarks." })
+  table.insert(toCome, 6, "- Dungeon entrances: OneForAll"); table.insert(toCome, 7, "- The map itself: OpenMap")
+  reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
+  local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false)
   chat, ofaRefreshes = {}, 0
@@ -2839,7 +2999,7 @@ do
   identical(store().oneforall, { LittleTurtle = landmarksBackup })
   assert(openMapRefreshes == 1 and ofaRefreshes == 1 and #painted == 0 and questieRefreshes == 0 and trackingSets == 0, "its six settings and OneForAll's entrances, and nothing else")
   assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true), tostring(chat[1]))
-  assert(w.body._text:find("- OpenMap: its icons for flight masters", 1, true), "and the open page follows")
+  reads(w.body._text, withMap, "and the open page follows: the entrances and the map are OpenMap's")
   logout(); login("Aly"); assert(#chat == 0 and openMapRefreshes == 0 and ofaRefreshes == 0, "once")
   -- /lt mapmarks does the same at once, without waiting for a login
   marksWorld(); login("Aly"); world.addons.OpenMap = true
@@ -2854,10 +3014,9 @@ do
   assert(iconsSet() and openMapRefreshes == 1 and equal(store().openmap, openMapBackup) and equal(st("mapmarks").parts.openmap, { "applied" }) and st("mapmarks").parts.questie[1] == "kept")
   assert(st("mapmarks").parts.oneforall[1] == "kept" and ofaRefreshes == 1 and equal(store().oneforall, { LittleTurtle = landmarksBackup }), "only the entrances, saved first")
   assert(world.ofa.qol.lmFlight == true and world.ofa.qol.lmTransport == false, "the profile's other landmarks are left as the player has them by now")
-  logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("its dungeon and raid entrances on, unexplored areas hidden.\n", 1, true)
-    and w.body._text:find("\nOpenMap was set from another character and left here as it is now. Your own changes stay.\n", 1, true),
-    "set from the other character: said once, below the list, with a word about OneForAll's flight masters, which the player switched back on: "..w.body._text)
+  logout(); login("Aly"); local withChange = copy(withMap)
+  for _, line in ipairs({ "", "Left as you have it:", "- Your changes in OneForAll." }) do withChange[#withChange + 1] = line end
+  reads(helpPage("Map marks"), withChange, "set from the other character: nothing is said about that; OneForAll's flight masters, which the player switched back on, are named as left")
   -- (its own record has the part by now, as one that was set from another character: its login
   -- looked the feature over, found nothing to do and said nothing)
   identical(st("mapmarks").parts.openmap, { "kept" }); assert(not said("brought up to date"))
@@ -2885,14 +3044,14 @@ do
   -- set for the day it is switched on again, but OneForAll keeps the entrances meanwhile
   assert(onlyOpenMap(function() world.openmap = { worldmap = { enabled = false } } end) == false and openMapRefreshes == 0 and openMapModule.enabled == nil)
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { Default = { lmFlight = true, lmTransport = true } }))
-  w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.", 1, true) and not w.body._text:find("OpenMap draws those", 1, true), "and the page gives them to OneForAll")
+  assert(not helpPage("Map marks"):find("OpenMap", 1, true), "and the page gives them to OneForAll with everything else: OpenMap draws nothing")
   -- switched on again in OpenMap's options: /lt mapmarks then hands the entrances over
   icons().enabled = true; lt("mapmarks"); assert(iconsSet() and equal(store().oneforall, { Default = landmarksBackup }))
-  assert(w.body._text:find("- Dungeon and raid entrances: OpenMap.", 1, true) and w.body._text:find("OpenMap draws those", 1, true))
+  assert(helpPage("Map marks"):find("\n- Dungeon entrances and the map itself: OpenMap\n", 1, true))
   -- and switched off after that: the page says nobody draws them, and /lt mapmarks gives them back to OneForAll
-  icons().enabled = false; lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.body._text:find("Nobody draws", 1, true))
-  lt("mapmarks"); assert(landmark("lmDungeons") == true and icons().icons == true and not w.body._text:find("Nobody draws", 1, true))
+  icons().enabled = false; local _, w = helpPage("Map marks")
+  assert(w.body._text:find("\n- Dungeon entrances: nobody until your next login or /lt mapmarks\n", 1, true) and not w.body._text:find("OpenMap", 1, true), w.body._text)
+  lt("mapmarks"); assert(landmark("lmDungeons") == true and icons().icons == true and not w.body._text:find("nobody", 1, true))
   -- running in another way (it stands back for the Gamepad UI): no knowing what it shows
   assert(onlyOpenMap(nil, function() openMapModule.enabled = false end) == true and openMapRefreshes == 0 and frames.LittleTurtleIntroReload._shown, "a reload is offered")
   -- its refresh raises an error: trapped, and not LittleTurtle's error
@@ -2915,14 +3074,14 @@ do
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.guild = nil; runTimers()
   assert(icons().guild == nil and icons().flight == false and icons().icons == true and icons().unexplored == "hide" and #errors == 0)
   identical(store().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show" })
-  assert(select(2, status("mapmarks")) == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
+  assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
   lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and icons().unexplored == "show" and store() == nil)
   -- a version without the two that are not switched off. Without its switch for the entrances
   -- there is no knowing that it draws them, so OneForAll's stay
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.icons = nil; OpenMapDB.worldmap.unexplored = nil; runTimers()
   assert(icons().icons == nil and icons().unexplored == nil and icons().flight == false and #errors == 0)
   identical(store().openmap, { flight = true, boats = true, zeppelins = true, guild = true })
-  assert(select(2, status("mapmarks")) == "Applied (OpenMap, not in this version of it: dungeon and raid entrances, unexplored areas)")
+  assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: dungeon and raid entrances, unexplored areas)")
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }), "OneForAll's entrances are left alone")
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false, "also after /lt oneforall")
   lt("restore mapmarks"); assert(icons().icons == nil and icons().unexplored == nil and icons().flight == true and store() == nil)
@@ -2936,7 +3095,7 @@ do
   assert(#errors == 1 and errors[1]:find("openmap is unreadable", 1, true) and st("mapmarks").status == "applied" and marksSet() and equal(realIcons, openMapDefaults))
   identical(st("mapmarks").parts.openmap, { "failed", "openmap is unreadable" })
   assert(store().openmap == nil, "it failed before it changed anything: not set for the account")
-  assert(select(2, status("mapmarks")) == "Applied (OpenMap couldn't be set: openmap is unreadable)" and said("Except: OpenMap couldn't be set") and allApplied())
+  assert(noted("mapmarks") == "Applied (OpenMap couldn't be set: openmap is unreadable)" and said("Except: OpenMap couldn't be set") and allApplied())
   -- OneForAll's part is none the worse: its two landmarks are off, and its entrances stay, because OpenMap's were not set
   identical(st("mapmarks").parts.oneforall, { "applied" }); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and ofaRefreshes == 2)
   OpenMapDB.worldmap = realIcons; lt("mapmarks")
@@ -2992,20 +3151,19 @@ do
   marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
   logout(); login("Aly", { wait = false })
   assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "not before the pass after login")
-  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Nobody draws the dungeon and raid entrances right now: the next login or /lt mapmarks brings them back.\n", 1, true))
-  assert(w.body._text:find("- Dungeon entrances: nobody right now. The other landmarks: OneForAll.\n", 1, true) and not w.body._text:find("Dungeon entrances and the rest", 1, true))
+  local nobody = marksPage(); table.insert(nobody, #nobody, "- Dungeon entrances: nobody until your next login or /lt mapmarks")
+  local _, w = helpPage("Map marks"); reads(w.body._text, nobody, "OpenMap gone: nobody draws the entrances until the pass has run")
   -- (not while the player has switched OneForAll's entrances back on by hand)
-  world.ofa.qol.lmDungeons = true; lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(not w.body._text:find("Nobody draws", 1, true)); world.ofa.qol.lmDungeons = false
+  world.ofa.qol.lmDungeons = true; reads(helpPage("Map marks"), marksPage(), "OneForAll's entrances on by hand")
+  world.ofa.qol.lmDungeons = false; _, w = helpPage("Map marks")
   account = plain(store()); ofaRefreshes, chat = 0, {}
   runTimers()
   assert(landmark("lmDungeons") == true and ofaRefreshes == 1 and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "OneForAll draws the entrances again, by itself")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "their backup has done its job")
   identical(store().openmap, account.openmap, "OpenMap's backup waits for OpenMap"); assert(icons().flight == false and icons().unexplored == "hide")
-  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and marksSet() and not said("OpenMap") and not w.body._text:find("Nobody draws", 1, true))
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and marksSet() and not said("OpenMap") and not w.body._text:find("nobody", 1, true))
   assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true) and #errors == 0, tostring(chat[1]))
-  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.\n", 1, true) and w.body._text:find("- OpenMap: not loaded, so it is left alone.", 1, true), "and the page follows")
+  reads(w.body._text, marksPage(), "and the page follows: the entrances are OneForAll's again, with everything else")
   logout(); login("Aly"); assert(#chat == 0 and ofaRefreshes == 0 and landmark("lmDungeons") == true, "and once is enough")
   ofaRefreshes = 0; lt("mapmarks"); assert(ofaRefreshes == 0 and landmark("lmDungeons") == true, "also when it is asked for")
   -- /lt oneforall without OpenMap leaves the entrances alone
@@ -3032,9 +3190,9 @@ do
   -- the player has switched OpenMap's own entrances off since, in its menu: nobody draws them, the
   -- page says so, and /lt mapmarks switches OpenMap's on again
   marksWorld(withOpenMap); login("Aly"); icons().icons = false
-  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("Nobody draws the dungeon and raid entrances right now: the next login or /lt mapmarks brings them back.", 1, true))
-  lt("mapmarks"); assert(iconsSet() and not w.body._text:find("Nobody draws", 1, true) and w.body._text:find("Its dungeon and raid entrances too: OpenMap draws those.", 1, true))
+  local _, w = helpPage("Map marks")
+  assert(w.body._text:find("\n- Dungeon entrances: nobody until your next login or /lt mapmarks\n- The map itself: OpenMap\n- Everything else: OneForAll", 1, true), w.body._text)
+  lt("mapmarks"); assert(iconsSet() and not w.body._text:find("nobody", 1, true) and w.body._text:find("\n- Dungeon entrances and the map itself: OpenMap\n", 1, true))
   -- and /lt oneforall in that state gives them to OneForAll: one of the two draws them
   icons().icons = false; lt("oneforall")
   assert(landmark("lmDungeons") == true and world.ofa.qol.lmFlight == false and icons().icons == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
@@ -3098,12 +3256,13 @@ do
   assert(iconsSet() and icons().unexplored == "hide" and openMapDrawn.unexplored == "dim" and #errors == 0, "the account's value is set; the map still shows this character's own")
   identical(OpenMapCharDB, own, "the character's own choice is not written"); identical(store().openmap, openMapBackup)
   identical(st("mapmarks").parts.openmap, { "applied", "this character's own choice keeps unexplored areas darkened" })
-  assert(select(2, status("mapmarks")) == "Applied (OpenMap, this character's own choice keeps unexplored areas darkened)")
+  assert(noted("mapmarks") == "Applied (OpenMap, this character's own choice keeps unexplored areas darkened)")
   assert(said("Except: OpenMap, this character's own choice keeps unexplored areas darkened."))
-  w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true))
+  local ownChoice = copy(withMap)
+  for _, line in ipairs({ "", "Left as you have it:", "- Unexplored areas stay darkened: this character's own OpenMap choice." }) do ownChoice[#ownChoice + 1] = line end
+  reads(helpPage("Map marks"), ownChoice, "a character's own choice for unexplored areas is the player's: named as left")
   -- another character has none: nothing is said there, and the account's value shows
-  logout(); login("Bo"); assert(select(2, status("mapmarks")) == "Applied" and st("mapmarks").parts.openmap[2] == nil and icons().unexplored == "hide")
+  logout(); login("Bo"); assert(noted("mapmarks") == "Applied" and st("mapmarks").parts.openmap[2] == nil and icons().unexplored == "hide")
   -- switched off: the account's value goes back, the character's own stays as it is
   logout(); login("Aly"); lt("restore mapmarks")
   assert(icons().unexplored == "show" and openMapDrawn.unexplored == "dim"); identical(OpenMapCharDB, own, "nor is it written when things are put back")
@@ -3111,64 +3270,71 @@ do
   marksWorld(withOpenMap); login("Aly"); logout()
   login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; own = copy(OpenMapCharDB); runTimers()
   identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas shown" }); identical(OpenMapCharDB, own)
-  assert(select(2, status("mapmarks")) == "Applied (OpenMap, this character's own choice keeps unexplored areas shown)" and openMapRefreshes == 0)
-  local function fits(what) assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, what..": the page is too long for its window, "..tostring(w.body:GetStringHeight())) end
-  w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas shown.)\n", 1, true)
-    and w.body._text:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character", 1, true))
+  assert(noted("mapmarks") == "Applied (OpenMap, this character's own choice keeps unexplored areas shown)" and openMapRefreshes == 0)
+  local function fits(what) lt("help"); pagesFit(what) end
+  ownChoice[#ownChoice] = "- Unexplored areas stay shown: this character's own OpenMap choice."
+  reads(helpPage("Map marks"), ownChoice, "a second character with its own choice: said there too, and nothing about the parts the first one set")
   fits("a second character with its own choice for unexplored areas")
   -- a character that was set up before OpenMap came, with a choice of its own by now: its record has
   -- no part for OpenMap, and its page says it all the same once another character has set the part
   marksWorld(); login("Aly"); world.addons.OpenMap = true; logout(); login("Bo"); logout()
   login("Aly", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; runTimers()
-  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas darkened" }, "its login looked the feature over and took note of the part")
-  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true)
-    and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true))
+  ownChoice[#ownChoice] = "- Unexplored areas stay darkened: this character's own OpenMap choice."
+  reads(helpPage("Map marks"), ownChoice, "a character set up before OpenMap came")
   -- a choice of its own that hides them as well, or one that is not in force, is nothing to mention
   for _, char in ipairs({ { unexploredOwn = true, unexplored = "hide" }, { unexplored = "show" }, { unexploredOwn = true } }) do
     marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB.worldmap = copy(char); runTimers()
-    assert(iconsSet() and select(2, status("mapmarks")) == "Applied" and not said("Except") and equal(OpenMapCharDB.worldmap, char))
+    assert(iconsSet() and noted("mapmarks") == "Applied" and not said("Except") and equal(OpenMapCharDB.worldmap, char))
     identical(st("mapmarks").parts, fiveParts)
   end
   -- OpenMap's per-character table missing or not a table: no error
-  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = nil; runTimers(); assert(iconsSet() and #errors == 0 and select(2, status("mapmarks")) == "Applied")
-  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = { worldmap = "broken" }; runTimers(); assert(iconsSet() and #errors == 0 and select(2, status("mapmarks")) == "Applied")
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = nil; runTimers(); assert(iconsSet() and #errors == 0 and noted("mapmarks") == "Applied")
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = { worldmap = "broken" }; runTimers(); assert(iconsSet() and #errors == 0 and noted("mapmarks") == "Applied")
 
   -- a OneForAll that is not there: OpenMap's part is set all the same, and nothing raises an error
   marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly", { noOneForAll = true })
   assert(st("mapmarks").status == "applied" and #errors == 0 and icons().icons == true and icons().unexplored == "hide" and store().oneforall == nil)
   identical(st("mapmarks").parts.oneforall, { "absent" }); identical(st("mapmarks").parts.openmap, { "applied" })
-  w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.body._text:find("- OneForAll: not loaded, so it is left alone.", 1, true) and #errors == 0)
+  assert(helpPage("Map marks"):find("\n\nNot set:\n- OneForAll: not loaded.", 1, true) and helpPage("Map marks"):find("\n- Quest progress on nameplates: Questie\n", 1, true) and #errors == 0, helpPage("Map marks"))
   -- and one that went away after the setup, with its entrances switched off: the page still opens
   marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly"); logout(); login("Aly", { noOneForAll = true })
-  assert(store().oneforall.Default.lmDungeons == true); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.heading._text == "Map marks" and not w.body._text:find("Nobody draws", 1, true) and #errors == 0)
+  assert(store().oneforall.Default.lmDungeons == true); local _, w = helpPage("Map marks"); assert(w.heading._text == "Map marks" and not w.body._text:find("nobody", 1, true) and #errors == 0)
 
-  -- the help window and the options: OpenMap for the map itself and for the entrances, unexplored areas hidden
+  -- the help window and the options: OpenMap for the map itself and for the entrances
   marksWorld(withOpenMap); login("Aly")
-  w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
-  assert(w.heading._text == "Map marks" and t:find("^|cff40ff40Applied|r"))
-  assert(t:find("- Dungeon and raid entrances: OpenMap. The other landmarks: OneForAll.", 1, true) and not t:find("Dungeon entrances and the rest", 1, true))
-  assert(t:find("- The seamless map: OpenMap, with unexplored areas hidden.", 1, true))
-  assert(t:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Its dungeon and raid entrances too: OpenMap draws those.\n", 1, true))
-  assert(t:find("- OpenMap: its icons for flight masters, boats, zeppelins and guild members off, its dungeon and raid entrances on, unexplored areas hidden.\n", 1, true))
-  assert(t:find("Switching Map marks off puts each of these back", 1, true))
+  reads(helpPage("Map marks"), withMap, "everything applied, with OpenMap")
   fits("everything applied")
-  -- a second character: the parts set from the first are named once, below the list
-  logout(); login("Bo"); w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
-  assert(t:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character and left here as they are now.\n", 1, true)
-    and t:find("- Shortest Path Forever: town service icons in every town.\n", 1, true) and t:find("- The game's minimap tracking: flight masters on;", 1, true))
-  fits("a second character")
-  marksWorld({ Questie = true, OpenMap = true }); login("Aly"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("^|cffffd100Needs Shortest Path Forever and QuestieDB|r") and w.body._text:find("- OpenMap: its icons for flight masters", 1, true) and equal(icons(), openMapDefaults))
+  -- a second character: the same page. That the account's parts were set from the first one is
+  -- how it always is, and is in the README.
+  logout(); login("Bo"); reads(helpPage("Map marks"), withMap, "a second character"); fits("a second character")
+  marksWorld({ Questie = true, OpenMap = true }); login("Aly")
+  assert(begins(helpPage("Map marks"), "|cffffd100Needs Shortest Path and QuestieDB.|r\n- Nothing is changed until then.\n\nOne addon draws each kind of mark")
+    and helpPage("Map marks"):find("\n- Dungeon entrances and the map itself: OpenMap\n", 1, true) and equal(icons(), openMapDefaults), "what it needs is missing: the page says what it would do")
   assert(world.ofa.qol.lmDungeons == nil, "and OneForAll's entrances are not touched while the feature can't be applied")
   fits("what it needs is missing")
-  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false }); w = intro(); for _ = 1, 5 do w.next:Click() end; fits("parts skipped and waiting")
-  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil; logout(); login("Aly", { wait = false }); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("Nobody draws", 1, true)); fits("OpenMap gone, the entrances with it")
+  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false }); fits("parts skipped and waiting")
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil; logout(); login("Aly", { wait = false })
+  assert(helpPage("Map marks"):find("nobody until your next login", 1, true)); fits("OpenMap gone, the entrances with it")
+  -- the worst there is for this page: Shortest Path gone since, every other part failed with a
+  -- long reason, and the player's own changes and choice left
+  marksWorld(withOpenMap); login("Aly"); logout(); login("Aly", { wait = false })
+  OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"
+  local long = ("this did not work at all and here is why "):rep(6)
+  for _, name in ipairs({ "tracking", "questie", "nameplates", "oneforall" }) do st("mapmarks").parts[name] = { "failed", long } end
+  st("mapmarks").parts.openmap = { "applied", "not in this version of it: guild members; this character's own choice keeps unexplored areas shown" }
+  LittleTurtleDB.account.theirs = { mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.flight"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }
+  st("mapmarks").theirs = { ["t.Repair"] = true }; st("mapmarks").updateError = long
+  world.addons.ShortestPathForever = nil; ShortestPathForeverDB = nil
+  local worst = helpPage("Map marks")
+  assert(begins(worst, "|cffffd100Couldn't be brought up to date: this did not work") and worst:find("...|r\n- /lt mapmarks tries again.\n\n|cffffd100The town marks are missing: this needs Shortest Path.|r\n- Enable it again, or switch Map marks off.\n\nOne addon draws", 1, true)
+    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- Questie's nameplate icons: failed (this did not work at all and...).\n"
+      .. "- OneForAll: failed (this did not work at all and...).\n- OpenMap: not in this version of it: guild members.\n- /lt mapmarks tries again.\n\n", 1, true)
+    and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
+    and worst:sub(-15) == "OpenMap choice.", worst)
+  fits("everything gone wrong at once")
   marksWorld(withOpenMap); login("Aly")
-  local tooltip = box("LittleTurtle_MapMarks_enabled").tooltip
-  assert(tooltip:find("OpenMap provides the seamless map, with unexplored areas hidden; when it is installed it also draws the dungeon and raid entrances, otherwise OneForAll does.", 1, true), "the switch's tooltip")
+  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true), "the switch's tooltip")
   say("MARKS OK")
 end
 ''')
@@ -3274,7 +3440,8 @@ do
   assert(not intro() and status("settings") == "applied")
   -- its page in the help window names what was left
   local t = page(4)
-  assert(t:find("Changed by you since, and left as you have it: health and mana as number and percent. /lt settings sets it again.", 1, true), t)
+  assert(t:find("\n\nLeft as you have it:\n- health and mana as number and percent", 1, true) and begins(t, "Shows action bar 2 and turns on:\n- Auto-loot\n")
+    and not t:find("Experience bar text", 1, true) and not t:find("Target of target", 1, true), "what was left is listed; the short list follows what the later version sets: "..t)
   intro().close:Click()
   -- said once: not at the next login, and not when a still later version changes other things
   login("Aly"); assert(line() == "" and world.cvars.statusTextDisplay == "PERCENT")
@@ -3335,11 +3502,11 @@ do
   -- A setting this client does not have is the feature's surroundings: when the game gets it, it
   -- is set by itself
   newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
-  assert(st("settings").around == "showSwingTimer showQuestLevel" and select(2, status("settings")):find("not on this client: swing timer", 1, true))
+  assert(st("settings").around == "showSwingTimer showQuestLevel" and noted("settings"):find("not on this client: swing timer", 1, true))
   accountDefaults.showSwingTimer = "0"; world.cvars.showSwingTimer = "0"
   login("Aly")
   assert(world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0" and line():find("brought up to date: Game settings", 1, true))
-  assert(select(2, status("settings")) == "Applied (not on this client: quest levels in the quest log)" and st("settings").around == "showQuestLevel")
+  assert(noted("settings") == "Applied (not on this client: quest levels in the quest log)" and st("settings").around == "showQuestLevel")
   login("Aly"); assert(line() == "")
   lt("restore settings"); assert(equal(world.cvars, accountDefaults))
   accountDefaults.showSwingTimer = nil
@@ -3376,12 +3543,12 @@ do
   assert(line() == "|cff4fc37aLittleTurtle|r: LittleTurtle's setup has changed. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   assert(not intro() and status("layout") == "applied")
   t = page(2)
-  assert(t:find("A newer LittleTurtle layout is available. Yours was changed in Edit Mode, so it was left as it is: /lt layout replaces it with the new one.", 1, true), t)
+  assert(t:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.", 1, true), t)
   intro().close:Click()
   login("Aly"); assert(line() == "" and turtle().tweaked, "said once")
   -- /lt layout installs the new one over it
   lt("layout"); assert(turtle().length == first + 6 and not turtle().tweaked and LittleTurtleDB.account.theirs == nil and me.activeLayout == 3)
-  assert(not page(2):find("newer LittleTurtle layout", 1, true)); intro().close:Click()
+  assert(not page(2):find("Left as you have it", 1, true)); intro().close:Click()
   -- an edit made in the same session as the install counts too: what is compared is what the game gave back for the layout then
   newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 }); world.layouts[1].systems = { { offsetX = 12.5 } }
   newVersion = layoutV2
@@ -3406,7 +3573,7 @@ do
   login("Aly")
   assert(turtle().length == first + 6 and me.activeLayout == 3 and layoutSaves == 1, "replaced, and the character stays on the layout it chose")
   identical(st("layout").theirs, { active = true }); assert(st("layout").ours == nil or st("layout").ours.active == nil)
-  assert(page(2):find("This character is on another layout now, and stays on it.", 1, true)); intro().close:Click()
+  assert(page(2):find("\n\nLeft as you have it:\n- This character is on another layout.", 1, true)); intro().close:Click()
   -- the player has deleted LittleTurtle's layout: not put back by itself
   newVersion = nil; newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }; LittleTurtleDB = copy(layoutOnly)
   login("Aly", { layout = 2 }); table.remove(world.layouts, 2); me.activeLayout = 3
@@ -3433,11 +3600,12 @@ do
   login("Aly", { layouts = false })
   for _ = 1, 10 do assert(#chat == 0); runTimers() end
   assert(turtle().length == first and layoutSaves == 0 and editModeReads == 0 and #timers == 0 and #errors == 0, "they never came: the layout list is left alone")
-  local kind, words = status("layout")
-  assert(kind == "stale" and words == "Applied, but couldn't be brought up to date: Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now", words)
+  local kind, words, more = status("layout")
+  assert(kind == "stale" and words == "Applied, not up to date" and #more == 1
+    and more[1] == "Couldn't be brought up to date: Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now.", more[1])
   assert(line() == "|cff4fc37aLittleTurtle|r: Interface layout couldn't be brought up to date (Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now). /lt help shows the details.", line())
   assert(not intro() and me.activeLayout == 3 and st("layout").status == "applied", "it stays applied, as it was")
-  assert(page(1):find("Interface layout: |cffffd100Applied, but couldn't be brought up to date", 1, true)); intro().close:Click()
+  assert(page(1):find("\n- Interface layout: |cffffd100Applied, not up to date|r\n", 1, true) and begins(page(2), "|cffffd100Couldn't be brought up to date: Edit Mode had not loaded its layouts yet.")); intro().close:Click()
   login("Aly", { layouts = false }); assert(#timers == 0 and line() == "" and layoutSaves == 0, "not waited for a second time")
   login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1 and status("layout") == "applied" and st("layout").updateError == nil and line():find("brought up to date: Interface layout", 1, true), "done at the login that finds them there")
   login("Aly"); assert(line() == "")
@@ -3483,7 +3651,7 @@ do
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: OneForAll settings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   assert(not intro() and ns.reloadNeeded == true)
   t = page(5)
-  assert(t:find("2 of the profile's settings were changed in OneForAll since, and are left as they are when LittleTurtle's profile changes.", 1, true), t)
+  assert(t:find("\n\nLeft as you have it:\n- 2 settings you changed in OneForAll.", 1, true), t)
   intro().close:Click()
   logout(); login("Aly"); assert(line() == "" and world.ofa.qol.lootFeedQuality == 3, "once")
   -- /lt oneforall puts the whole profile back to the bundled one, as before
@@ -3502,13 +3670,13 @@ do
   assert(me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true and world.ofa.qol.sellJunk == nil and world.ofa.qol.brandNew == nil, "this character and its settings in use are left alone")
   assert(stored().qol.sellJunk == false and stored().qol.brandNew == true and stored().qol.duelOn == nil and stored().windowAlpha == 0.8, "the stored profile is current")
   identical(st("oneforall").theirs, { profile = true })
-  assert(page(5):find("This character is on another OneForAll profile now, and stays on it.", 1, true)); intro().close:Click()
+  assert(page(5):find("\n\nLeft as you have it:\n- This character is on another profile.", 1, true)); intro().close:Click()
   logout(); login("Aly"); assert(world.ofa.qol.sellJunk == false and world.ofa.qol.brandNew == true and me.ofa.profile == "LittleTurtle" and line() == "", "the character that uses it has the new values, with nothing left to do")
   -- the player has deleted the LittleTurtle profile in OneForAll: not put back by itself
   newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly"); logout()
   me.ofa.profile = "Default"; world.ofa.profiles.LittleTurtle = nil
   newVersion = profileV2
-  login("Aly"); assert(world.ofa.profiles.LittleTurtle == nil and me.ofa.profile == "Default" and #errors == 0 and select(2, status("oneforall")) == "Applied (its profile is gone from OneForAll's list)")
+  login("Aly"); assert(world.ofa.profiles.LittleTurtle == nil and me.ofa.profile == "Default" and #errors == 0 and noted("oneforall") == "Applied (its profile is gone from OneForAll's list)")
   lt("oneforall"); assert(me.ofa.profile == "LittleTurtle" and stored().qol.brandNew == true and status("oneforall") == "applied")
 
 
@@ -3580,7 +3748,7 @@ do
     "changed keys: the new one; not the ones that are back on the snapshot, nor the one that is the player's and no longer LittleTurtle's")
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   t = page(3)
-  assert(t:find("\nBound by you since, and left so: G, Z.", 1, true), t)
+  assert(t:find("\n\nLeft as you have it:\n- G, Z", 1, true), t)
   intro().close:Click()
   login("Aly"); assert(line() == "" and #ops == 0 and bound.Z == "MACRO Mine", "said once, and nothing more")
   -- switched off after the update: the keys LittleTurtle changed go back to the snapshot, the
@@ -3641,8 +3809,8 @@ do
   identical(bound, saved, "the saved keybindings are in force again"); identical(world.bindings, saved, "and nothing was saved")
   assert(ops[#ops] == "load 1" and saves == 0)
   identical(kstore(), before.account.keybinds, "the snapshot and the changed keys as before"); identical(LittleTurtleDB.account.ours, before.account.ours, "and what LittleTurtle set, which is still true of the saved keys")
-  local kind, words = status("keybinds")
-  assert(kind == "stale" and words == "Applied, but couldn't be brought up to date: binding exploded. /lt keybinds tries again", words)
+  local kind, words, more = status("keybinds")
+  assert(kind == "stale" and words == "Applied, not up to date" and more[1] == "Couldn't be brought up to date: binding exploded." and more[2] == "- /lt keybinds tries again.", more[1])
   assert(line() == "|cff4fc37aLittleTurtle|r: Keybindings couldn't be brought up to date (binding exploded). /lt help shows the details.", line())
   assert(not intro() and st("keybinds").status == "applied" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "it stays applied, as far as it was")
   login("Aly"); assert(line() == "" and #ops == 0 and #errors == 0 and (status("keybinds")) == "stale", "not tried again at the next login, although it would work now")
@@ -3660,7 +3828,7 @@ do
   newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
   newVersion = keysV2; refused["INTERACTTARGET"] = true
   login("Aly"); refused = {}
-  assert(bound.H == nil and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and select(2, status("keybinds")) == "Applied (1 key could not be bound)" and kstore().touched.H == nil and LittleTurtleDB.account.ours.keybinds.H == nil)
+  assert(bound.H == nil and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and noted("keybinds") == "Applied (1 key could not be bound)" and kstore().touched.H == nil and LittleTurtleDB.account.ours.keybinds.H == nil)
 
 
   -- Map marks -------------------------------------------------------------------------------------
@@ -3747,8 +3915,8 @@ do
   assert(mstore().questie.Mailbox == nil and mstore().openmap.guild == nil and mstore().oneforall.Default.lmTransport == nil and st("mapmarks").backup.tracking.Banker == nil, "what LittleTurtle no longer sets has no backup left")
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   t = page(6)
-  assert(t:find("\nWhat you have changed since in Shortest Path Forever, Questie and OpenMap is left as you have it.\n", 1, true), t)
-  local w = intro(); assert(w.body:GetStringHeight() + 176 <= w._height and w._height <= 768 - 120, "the page fits its window with that line"); w.close:Click()
+  assert(t:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, Questie and OpenMap.", 1, true), t)
+  pagesFit("with things left to the player"); intro().close:Click()
   logout(); login("Aly"); assert(line() == "" and world.spf.townServices == "capitals", "said once")
   -- /lt mapmarks sets all of it again, the filter choice included
   lt("mapmarks")
@@ -3771,9 +3939,8 @@ do
   assert(pins().Innkeeper == true and icons().flight == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "what the player changed is not set again from a second character")
   identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" }, openmap = { "kept", "this character's own choice keeps unexplored areas shown" } })
   identical(LittleTurtleDB.account.theirs, { mapmarks = { ["q.Innkeeper"] = true, ["om.flight"] = true } })
-  w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character and left here as they are now. Your own changes stay.\n", 1, true), w.body._text)
-  assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, "the longest page fits its window: "..tostring(w.body:GetStringHeight()))
+  assert(helpPage("Map marks"):find("\n\nLeft as you have it:\n- Your changes in Questie and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true), helpPage("Map marks"))
+  pagesFit("a second character with things left to the player")
 
   -- OpenMap's own entrances switched off by the player (in its menu, or with "Classic" in its
   -- first question): at the next login OneForAll draws them again. OpenMap's switch is the
@@ -3784,8 +3951,7 @@ do
   identical(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true } }); identical(LittleTurtleDB.account.theirs, { mapmarks = { ["om.icons"] = true } })
   assert(line():find("brought up to date: Map marks. What you had changed by hand was left as you have it.", 1, true), line())
   t = page(6)
-  assert(t:find("- Dungeon entrances and the rest: OneForAll.\n", 1, true) and not t:find("Nobody draws", 1, true) and not t:find("OpenMap draws those", 1, true)
-    and t:find("What you have changed since in OpenMap is left as you have it.", 1, true), t)
+  assert(t:find("\n- Dungeon entrances: OneForAll\n- The map itself: OpenMap\n- Everything else: OneForAll\n\nLeft as you have it:\n- Your changes in OpenMap.", 1, true) and not t:find("nobody", 1, true), t)
   intro().close:Click()
   logout(); login("Aly"); assert(line() == "" and icons().icons == false)
   -- switched on again in OpenMap by the player: the next login hands the entrances back to OpenMap
@@ -3808,7 +3974,7 @@ do
   -- What Map marks can't do without arriving later: applied at the first login that has it, as before
   marksWorld({ QuestieDB = true, Questie = true }); login("Aly"); assert(st("mapmarks") == nil and status("mapmarks") == "needs")
   world.addons.ShortestPathForever = true; logout(); login("Aly")
-  assert(st("mapmarks").status == "applied" and world.spf.townServices == "all" and pins().Innkeeper == false and said("town marks now come from Shortest Path Forever"))
+  assert(st("mapmarks").status == "applied" and world.spf.townServices == "all" and pins().Innkeeper == false and said("town marks now come from Shortest Path"))
   -- and gone again after the setup: nothing is done while it is missing, also not for a later version
   world.addons.ShortestPathForever = nil; logout(); newVersion = marksV2; login("Aly")
   assert(line() == "" and pins().Mailbox == false and me.tracking.Repair == false and status("mapmarks") == "applied")
@@ -3827,7 +3993,7 @@ do
   runTimers()
   assert(exploded and #errors == 1 and st("mapmarks").status == "applied" and (status("mapmarks")) == "stale" and st("mapmarks").updateError:find("shortest path exploded", 1, true))
   assert(world.spf.townServices == "all" and pins().Mailbox == false and me.tracking.Repair == false and icons().unexplored == "hide", "nothing else was touched")
-  assert(line():find("Map marks couldn't be brought up to date (Shortest Path Forever's town marks couldn't be switched on (shortest path exploded)", 1, true), line())
+  assert(line():find("Map marks couldn't be brought up to date (Shortest Path's town marks couldn't be switched on (shortest path exploded)", 1, true), line())
   logout(); login("Aly"); assert(line() == "" and #errors == 0 and world.spf.townServices == "all" and (status("mapmarks")) == "stale", "not tried again by itself")
   lt("mapmarks"); assert(world.spf.townServices == "important" and pins().Mailbox == true and status("mapmarks") == "applied" and st("mapmarks").updateError == nil)
   -- an error in another part is that part's alone: the rest is brought up to date, and the status says which part was not
@@ -3837,9 +4003,9 @@ do
   Questie.db.profile = { townsfolkConfig = setmetatable({}, { __index = realProfile.townsfolkConfig, __newindex = function() error("questie is read only") end }) }
   runTimers(); questieError = nil
   assert(#errors == 1 and world.spf.townServices == "important" and icons().unexplored == "dim" and me.tracking.Repair == true and pins().Mailbox == false)
-  assert(select(2, status("mapmarks")) == "Applied (Questie couldn't be set: questie is read only)" and line():find("brought up to date: Map marks", 1, true))
+  assert(noted("mapmarks") == "Applied (Questie couldn't be set: questie is read only)" and line():find("brought up to date: Map marks", 1, true))
   logout(); login("Aly"); assert(line() == "" and pins().Mailbox == false, "not tried at every login")
-  lt("mapmarks"); assert(pins().Mailbox == true and pins().Repair == true and select(2, status("mapmarks")) == "Applied")
+  lt("mapmarks"); assert(pins().Mailbox == true and pins().Repair == true and noted("mapmarks") == "Applied")
 
   -- Combat: nothing is set until it ends, and nothing is said meanwhile
   marksWorld(); login("Aly"); logout(); newVersion = marksV2
@@ -3912,9 +4078,9 @@ do
   identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, keybinds = { Z = true, SPACE = true }, layout = { layout = true },
     oneforall = { ["qol.sellJunk"] = true }, mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.unexplored"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "the account's things that are the player's own")
   identical(st("settings").theirs, { autoLootDefault = true, bar3 = true }); identical(st("mapmarks").theirs, { ["t.Banker"] = true })
-  assert(page(4):find("Changed by you since, and left as you have them: auto-loot, health and mana as number and percent and 1 more.", 1, true), page(4))
-  assert(page(2):find("The LittleTurtle layout in Edit Mode is not the bundled one", 1, true) and page(3):find("Bound by you since, and left so: SPACE, Z.", 1, true))
-  assert(page(6):find("What you have changed since in Shortest Path Forever, the game's minimap tracking, Questie, OneForAll and OpenMap is left as you have it.", 1, true), page(6))
+  assert(page(4):find("\n\nLeft as you have it:\n- auto-loot\n- health and mana as number and percent\n- action bar 3", 1, true), page(4))
+  assert(page(2):find("\n\nLeft as you have it:\n- The layout: you changed or removed it in Edit Mode.", 1, true) and page(3):find("\n\nLeft as you have it:\n- SPACE, Z", 1, true))
+  assert(page(6):find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.", 1, true), page(6))
   intro().close:Click()
   -- a later version: what is the player's stays, without being mentioned (it was theirs before); the rest follows
   logout(); newVersion = function(ns) settingsV2(ns) marksV2(ns) layoutV2(ns) end
@@ -4138,14 +4304,14 @@ do
   world.addons.OpenMap = nil                                 -- and OpenMap disabled
   logout(); login("Aly")
   assert(line() == "" and pins().Mailbox == true and landmark("lmDungeons") == true and ofaRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Mailbox"] == true, line())
-  assert(page(6):find("What you have changed since in Questie is left as you have it.", 1, true)); intro().close:Click()
+  assert(page(6):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true)); intro().close:Click()
   -- A key that would not take its action in a full apply is written down as what it holds, so
   -- the next look binds it; it does not pass for a key the player has unbound
   newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); refused["MULTIACTIONBAR2BUTTON1"] = true
   login("Aly"); refused = {}
   assert(bound["SHIFT-Z"] == nil and LittleTurtleDB.account.ours.keybinds["SHIFT-Z"] == false and st("keybinds").note == "1 key could not be bound")
   newVersion = function(ns) ns.features.keybinds.revision = 2 end
-  login("Aly"); assert(bound["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and world.bindings["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and LittleTurtleDB.account.theirs == nil and select(2, status("keybinds")) == "Applied")
+  login("Aly"); assert(bound["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and world.bindings["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and LittleTurtleDB.account.theirs == nil and noted("keybinds") == "Applied")
   -- /lt keybinds and /lt oneforall forget everything the player had taken over, also what the
   -- feature no longer sets at all
   newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
@@ -4445,20 +4611,43 @@ do
   login("Aly")
   -- (Map marks had one thing to do: the landmarks of the OneForAll profile the character is on now)
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
-  lt("help"); w = intro()
+  lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
-  for i = 1, 7 do
-    assert(w.body:GetStringHeight() + 176 <= w._height and w._height <= 768 - 120, w.heading._text.." does not fit its window: "..tostring(w.body:GetStringHeight() / 15).." lines")
-    seen[w.heading._text] = w.body._text
-    if i < 7 then w.next:Click() end
-  end
-  assert(seen["Game settings"]:find("Changed by you since, and left as you have them: auto-loot, enemy nameplates and 17 more. /lt settings sets them again.", 1, true), seen["Game settings"])
-  assert(seen["Keybindings"]:find("\nBound by you since, and left so: 1, 2, 3, 4, C, CTRL-Z and 8 more.", 1, true), seen["Keybindings"])
-  assert(seen["Interface layout"]:find("A newer LittleTurtle layout is available.", 1, true) and seen["Interface layout"]:find("This character is on another layout now, and stays on it.", 1, true))
-  assert(seen["OneForAll settings"]:find("This character is on another OneForAll profile now, and stays on it. 1 of the profile's settings was changed in OneForAll since, and is left as it is when LittleTurtle's profile changes.", 1, true), seen["OneForAll settings"])
+  eachPage(function(heading, text) seen[heading] = text end)
+  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 16 more", 1, true), seen["Game settings"])
+  assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
+  assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
+  assert(seen["OneForAll settings"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["OneForAll settings"])
   -- (OneForAll is not among them: the landmark the player switched back on is in the profile the character has left)
-  assert(seen["Map marks"]:find("What you have changed since in Shortest Path Forever, the game's minimap tracking, Questie and OpenMap is left as you have it.", 1, true), seen["Map marks"])
+  assert(seen["Map marks"]:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie and OpenMap.", 1, true), seen["Map marks"])
   assert(ns.Some({ "a", "b", "c" }, 100) == "a, b, c" and ns.Some({ "a", "b", "c" }, 4) == "a and 2 more" and ns.Some({ "long word" }, 1) == "long word")
+  assert(ns.Listed("Things:", {}) == nil and ns.Listed("Things:", { "a" }) == "Things:\n- a" and ns.Listed("Things:", { "a", "b", "c", "d" }) == "Things:\n- a\n- b\n- c\n- d"
+    and ns.Listed("Things:", { "a", "b", "c", "d", "e" }) == "Things:\n- a\n- b\n- c\n- and 2 more" and ns.Listed("Things:", { "a", "b", "c" }, 1) == "Things:\n- a\n- and 2 more", "a long list is cut short")
+
+  -- The worst there is, all at once: on top of everything left to the player, every feature
+  -- could not be brought up to date and says why at length, keys the game refused, settings this
+  -- client lacks, the longest modifier name on the extra bar, a profile that is gone, parts of
+  -- Map marks that failed, sharing off. Every page still fits its window.
+  intro().close:Click()
+  local long = ("after the game's default keybindings were looked up, 12 keys were not as before, and this goes on for a while "):rep(4)
+  for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks" }) do st(key).updateError = long end
+  st("keybinds").note = "12 keys could not be bound"; st("oneforall").note = "its profile is gone from OneForAll's list"
+  LittleTurtleDB.modules.Keybinds.modifiers = { bar1 = "NONE", bar2 = "CTRL", bar3 = "ALT", extra = "SHIFT" }
+  for _, name in ipairs({ "tracking", "questie", "nameplates", "oneforall", "openmap" }) do st("mapmarks").parts[name] = { "failed", long } end
+  OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"
+  tick("LittleTurtle_PartyQuests_enabled", false)
+  lt("help"); pagesFit("everything gone wrong at once")
+  seen = {}; eachPage(function(heading, text, w) seen[heading] = text; seen[heading.." lines"] = w.body:GetStringHeight() / 15 end)
+  for _, heading in ipairs({ "Interface layout", "Keybindings", "Game settings", "OneForAll settings", "Map marks" }) do
+    assert(begins(seen[heading], "|cffffd100Couldn't be brought up to date: after the game's default keybindings were looked up") and seen[heading]:find("...|r\n- /lt ", 1, true), heading..": "..seen[heading])
+    assert(seen[heading]:find("\n\nLeft as you have it:\n- ", 1, true), heading.." still says what was left")
+  end
+  assert(seen["LittleTurtle"]:find("\n- Keybindings: |cffffd100Applied, not up to date|r\n", 1, true) and seen["LittleTurtle"]:find("\n- Party quest sharing: |cff999999Off|r", 1, true))
+  assert(seen["Keybindings"]:find("\n- Pet/Stance/Totem: Shift + 1 2 3 4 Q E R F\n", 1, true) and seen["Keybindings"]:find("\n- Shift-G: last target\n", 1, true)
+    and seen["Keybindings"]:find("\n\nNot bound:\n- 12 keys could not be bound. /lt keybinds tries again.\n\nLeft as you have it:\n- ", 1, true), seen["Keybindings"])
+  assert(seen["OneForAll settings"]:find("\n- The profile: you removed it in OneForAll. /lt oneforall puts it back.\n", 1, true))
+  assert(seen["Keybindings lines"] >= 29 and seen["Keybindings lines"] <= 31, "the longest page there can be: "..seen["Keybindings lines"].." lines of 31")
+  tick("LittleTurtle_PartyQuests_enabled", true)
 
   say("UPDATE OK")
 end

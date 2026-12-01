@@ -13,7 +13,7 @@ end
 local function Commands()
     ns:Print("version", ns.version)
     print("   /lt - open options")
-    print("   /lt help - what LittleTurtle has set up, and how to undo it")
+    print("   /lt help - what LittleTurtle set up on this character")
     print("   /lt list - show modules")
     print("   /lt enable <module> | disable <module> | toggle <module>")
     print("   /lt debug - toggle debug messages")

@@ -1,16 +1,26 @@
--- LittleTurtle: the help window. It explains what has been set up on this character and how to
--- undo it, and changes nothing itself. A standard Blizzard-style frame with a page per topic.
+-- LittleTurtle: the help window. It says what has been set up on this character, and changes
+-- nothing itself. A standard Blizzard-style frame with a page per topic.
 -- It opens by itself once per character, right after the first automatic setup (Core\Setup.lua),
 -- and again with /lt help or from the options panel. It does not open when a feature is brought
 -- up to date later: that is one line in chat, and its page here says what was left as it was.
 --
--- The pages: an overview, then one per setup feature (where it stands, and the text from its
--- `describe`), then any that a module adds with:
+-- How the pages are written (the owner, 2026-12-01: "it's a little dense/claudish atm", and
+-- "lists should be actual bullet point lists or - lists rather than paragraph style"): short
+-- sentences, plain words, and a real "-" list wherever there is more than one thing to say.
+-- How to undo is said once, on the first page. Mechanics are in the README, not here. What a
+-- page adds to its plain text is a status that carries real information, as a short line and a
+-- list: why a step failed, what this client or an addon lacks, what was left as the player has
+-- it. A list that can get long is cut short ("- and 4 more", ns.Listed), because every page has
+-- to fit the window; the harness checks that with the worst statuses.
+--
+-- The pages: the first lists every part with a word for where it stands; then one per setup
+-- feature (the lines of ns:FeatureStatus when it is not simply applied, then the text from its
+-- `describe`); then any that a module adds with:
 --   ns:RegisterIntroPage({
 --       key = "party", order = 50,
 --       title = "Party quest sharing",
---       status = function() return "On" end,           -- a few words; also shown on the overview
---       text = function() return "What it does." end,
+--       status = function() return "applied", "On" end, -- a kind (its colour) and a word for the first page
+--       text = function() return "- What it does." end,
 --   })
 local _, ns = ...
 
@@ -32,8 +42,7 @@ local function InCombat()
     return InCombatLockdown and InCombatLockdown()
 end
 
-local function StatusText(feature)
-    local kind, words = ns:FeatureStatus(feature)
+local function Coloured(kind, words)
     return (COLOURS[kind] or "") .. words .. "|r"
 end
 
@@ -46,33 +55,47 @@ local function ExtraPages()
     return extra
 end
 
+-- The first page: every part with a word for where it stands. How to undo is said here, once.
 local function Overview()
+    local applied = false
+    for _, feature in ipairs(ns.featureOrder) do
+        local state = ns:FeatureState(feature.key)
+        if state and state.status == "applied" then applied = true end
+    end
     local lines = {
-        "LittleTurtle sets up each character with a better starting point than the game's defaults, the first time you log in on it. What was there before is saved first, so every step can be undone. After an update it brings its setup up to date by itself, and leaves what you have changed by hand as you have it.",
-        "",
+        applied and "LittleTurtle set up this character. Switch any part off in Options > AddOns > LittleTurtle to get back what you had."
+            or "LittleTurtle has set up nothing on this character. Switch its parts on or off in Options > AddOns > LittleTurtle.",
     }
     for _, feature in ipairs(ns.featureOrder) do
-        lines[#lines + 1] = feature.title .. ": " .. StatusText(feature)
+        local kind, words = ns:FeatureStatus(feature)
+        lines[#lines + 1] = ("- %s: %s"):format(feature.title, Coloured(kind, words))
     end
     for _, page in ipairs(ExtraPages()) do
-        lines[#lines + 1] = page.title .. ": " .. page.status()
+        lines[#lines + 1] = ("- %s: %s"):format(page.title, Coloured(page.status()))
     end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "The next pages explain each one. Everything can be changed or undone in Options > AddOns > LittleTurtle: switching a step off there puts back what was there before."
     return table.concat(lines, "\n")
 end
 
+-- A feature's page: what it does, from its `describe`. Above that, when it is not simply
+-- applied, where it stands: a sentence in the status's colour, then what to do about it.
+local function FeaturePage(feature)
+    local text = feature.describe(ns:FeatureState(feature.key))
+    local kind, _, more = ns:FeatureStatus(feature)
+    if more then
+        local lines = { Coloured(kind, more[1]) }
+        for i = 2, #more do lines[i] = more[i] end
+        text = table.concat(lines, "\n") .. "\n\n" .. text
+    end
+    return text
+end
+
 local function BuildPages()
-    pages = { { title = "What LittleTurtle has set up", text = Overview } }
+    pages = { { title = "LittleTurtle", text = Overview } }
     for _, feature in ipairs(ns.featureOrder) do
-        pages[#pages + 1] = { title = feature.title, text = function()
-            return StatusText(feature) .. "\n\n" .. feature.describe(ns:FeatureState(feature.key))
-        end }
+        pages[#pages + 1] = { title = feature.title, text = function() return FeaturePage(feature) end }
     end
     for _, page in ipairs(ExtraPages()) do
-        pages[#pages + 1] = { title = page.title, text = function()
-            return page.status() .. "\n\n" .. page.text()
-        end }
+        pages[#pages + 1] = { title = page.title, text = page.text }
     end
 end
 

@@ -104,7 +104,7 @@ function ns:InitSettings()
     if canAdd and type(CreateSettingsButtonInitializer) == "function" then
         layout:AddInitializer(CreateSettingsButtonInitializer("What LittleTurtle has set up", "Show",
             function() ns:ShowIntro() end,
-            "Opens the window that explains what LittleTurtle changed on this character and how to undo it. Also /lt help.",
+            "Shows what LittleTurtle set up on this character. Also /lt help.",
             true))
     end
 

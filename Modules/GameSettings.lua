@@ -14,7 +14,7 @@ local KEY = "settings"
 
 local M = ns:NewModule("GameSettings", {
     title = "Game settings",
-    desc = "The LittleTurtle game settings and the two extra bottom action bars. Switching it off puts back the values that were set before.",
+    desc = "Shows action bars 2 and 3 and sets the LittleTurtle game options. Off: the values you had before come back.",
     defaultEnabled = true,
     section = "Setup",
     order = 30,
@@ -218,32 +218,48 @@ function M:Baseline(shared)
     return values
 end
 
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua): the short list
+-- from the data file, then what this client lacks and what was left as the player has it.
 function M:Describe()
-    local lines = { "Shows the two extra bottom action bars (2 and 3) and sets these game options:", "" }
+    local set, missing = {}, {}
+    for _, entry in ipairs(ns.gameSettings) do
+        if GetVar(entry[1]) == nil then missing[#missing + 1] = entry[3] or entry[1] else set[entry[1]] = true end
+    end
+    -- True while one of the settings a line of the help list stands for is set on this client.
+    local function Shown(line)
+        for i = 2, #line do
+            if set[line[i]] then return true end
+        end
+        return false
+    end
+
+    local bars = {}
+    for _, index in ipairs(ns.gameSettingsActionBars or {}) do bars[#bars + 1] = tostring(index) end
+    local lines = { #bars > 0 and ("Shows action %s %s and turns on:"):format(#bars == 1 and "bar" or "bars", table.concat(bars, " and ")) or "Turns on:" }
+    local help = ns.gameSettingsHelp or {}
+    for _, line in ipairs(help) do
+        if Shown(line) then lines[#lines + 1] = "- " .. line[1] end
+    end
+    if help.off and Shown(help.off) then lines[#lines + 1] = help.off[1] end
+    local blocks = { table.concat(lines, "\n") }
+
+    blocks[#blocks + 1] = ns.Listed("Not on this client:", missing)
     local kept, mine = ns:Kept(KEY), {}
     for _, entry in ipairs(ns.gameSettings) do
-        lines[#lines + 1] = "- " .. (entry[3] or entry[1])
         if kept[entry[1]] then mine[#mine + 1] = entry[3] or entry[1] end
     end
     for _, index in ipairs(ns.gameSettingsActionBars or {}) do
         if kept["bar" .. index] then mine[#mine + 1] = "action bar " .. index end
     end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Only what had another value was changed. Switching Game settings off sets those back and hides an action bar that was hidden before."
-    if #mine > 0 then
-        -- the page has to fit its window: a long list is cut short
-        lines[#lines + 1] = ""
-        lines[#lines + 1] = ("Changed by you since, and left as you have %s: %s. /lt settings sets %s again."):format(
-            #mine == 1 and "it" or "them", ns.Some(mine, 60), #mine == 1 and "it" or "them")
-    end
-    return table.concat(lines, "\n")
+    blocks[#blocks + 1] = ns.Listed("Left as you have it:", mine)
+    return table.concat(blocks, "\n\n")
 end
 
 ns:RegisterFeature({
     key = "settings", order = 3,
     module = M,
     title = M.title,
-    help = "set the LittleTurtle game settings again and show the extra action bars",
+    help = "set the game settings again and show action bars 2 and 3",
     reload = true,
     revision = 1,
     targets = function() return ns.gameSettings, ns.gameSettingsActionBars end,
