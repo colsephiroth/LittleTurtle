@@ -25,8 +25,14 @@ The help window's pages are compared line by line with the text the owner agreed
 README.md and the CurseForge description are read too: what the short pages leave out has to be
 in the README.
 
-It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK, UPDATE OK and
-PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client behaves the same.
+With world.prompts set, the other addons LittleTurtle installs behave at login as the real ones
+do by their source: each decides at its own moment, from its own saved setting, whether to show
+its first-time window, and `shown` counts what the player was shown. That is what the Other
+addons feature is tested against. runTimers(upTo) runs only the timers that are due by then.
+
+It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK, UPDATE OK,
+ADDONS OK and PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client
+behaves the same.
 """
 import sys, lupa.lua51 as l
 root=sys.argv[1]; lua=l.LuaRuntime()
@@ -124,8 +130,16 @@ end
 function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, ...) end end
 UIParent = mock("UIParent"); UIParent._height = 768
 C_Timer = { After = function(delay, fn) timers[#timers+1] = { delay = delay, fn = fn } end }
--- runs the timers that are waiting now; the ones they start wait for the next call
-function runTimers() local due = timers timers = {} for _, t in ipairs(due) do t.fn() end end
+-- runs the timers that are waiting now, the shortest wait first (those that wait equally long in
+-- the order they were started); the ones they start wait for the next call. With `upTo`, only
+-- the ones that wait at most that many seconds: the others keep waiting.
+function runTimers(upTo)
+  local due, rest = {}, {}
+  for i, t in ipairs(timers) do t.started = i if not upTo or t.delay <= upTo then due[#due+1] = t else rest[#rest+1] = t end end
+  table.sort(due, function(a, b) if a.delay ~= b.delay then return a.delay < b.delay end return a.started < b.started end)
+  timers = rest
+  for _, t in ipairs(due) do t.fn() end
+end
 securecallfunction = function(fn, ...) return fn(...) end
 errors = {}                      -- what reached the game's error handler
 geterrorhandler = function() return function(e) errors[#errors+1] = tostring(e) end end
@@ -289,9 +303,13 @@ questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false,
 -- OpenMap 0.8.15: the settings of its one module, "worldmap", as it fills them in when it loads.
 -- Only some of its many settings are here: the ones Map marks sets (its icons, and unexplored
 -- areas, which is a text: "show", "dim" or "hide"), and a few it must leave alone.
+-- The last two are not defaults: this is an OpenMap whose two first-run questions were answered
+-- by the player (its own map, no sharing), so that the Other addons feature has nothing to
+-- answer here. The block about that feature starts from a new install instead (fresh()).
 openMapDefaults = { enabled = true, icons = true, boats = true, zeppelins = true, flight = true, routes = false, foundOnly = false,
   guild = true, friends = true, friendsShare = false, group = true, playerArrow = true, coords = true, zoneLevels = true,
-  dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false } }
+  dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false },
+  presetAsked = true, shareAsked = true }
 -- The tracking list in the game's order, with the names it shows (not the filters' names, and not
 -- in the filters' order: a kind is only known by its filter). The first one is a tracking spell.
 trackingTypes = { { name = "Erzsuche", spell = 2580 }, { name = "Bankier", filter = "Banker" }, { name = "Briefkasten", filter = "Mailbox" },
@@ -324,6 +342,10 @@ function newWorld()
   nameplateError = nil
   openMapBuilt, openMapError = true, nil
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
+  -- the other addons' first-time windows: nothing of an earlier world is left
+  QuestieTrace, QuestieTraceCore, ForeverFishing, ForeverFishingDB, SpokenEnv, BAGANATOR_CONFIG = nil, nil, nil, nil, nil, nil
+  ofaWelcomeId, ofaNewsId, openMapVersion, spfVersion, ffSchema, questieSlow = "6.0.0", "6.5.0", "v0.8.15", "1.51.2", 6, 5
+  questieThemeError, questieResetError, baganatorTouched, promptsTweak = nil, nil, 0, nil
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
@@ -341,6 +363,13 @@ function login(name, o)
     for k, v in pairs(o.cvars or {}) do c.cvars[k] = v end
     world.chars[name] = c
   end
+  -- (QuestieTrace and Forever Fishing keep their saved variables in globals that their own code
+  -- replaces: what the last session of this world left in them is what was saved)
+  if world.prompts and lastWorld == world then
+    world.trace = type(QuestieTrace) == "table" and plain(QuestieTrace) or nil
+    world.ff = type(ForeverFishingDB) == "table" and plain(ForeverFishingDB) or nil
+  end
+  lastWorld = world
   me, playerName = c, name
   -- saved variables come back from their files; everything that was not saved is gone
   LittleTurtleDB = plain(LittleTurtleDB)
@@ -363,6 +392,7 @@ function login(name, o)
   if world.addons.ShortestPathForever then
     world.spf = plain(world.spf or {})
     for k, v in pairs(spfDefaults) do if world.spf[k] == nil then world.spf[k] = copy(v) end end
+    if world.prompts and world.spf.whatsNew == nil then world.spf.whatsNew = true end   -- (1.51.x has this setting, on by default)
     ShortestPathForeverDB = world.spf
   end
   if world.addons.QuestieDB then LibQuestieDB = {} end
@@ -372,7 +402,8 @@ function login(name, o)
     -- (as in Questie, a module that is asked for and does not exist comes back as an empty one)
     QuestieLoader = { ImportModule = function(self, name)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
-      return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate })[name] or { private = {} }
+      return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate,
+        QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil })[name] or { private = {} }
     end }
   end
   -- OpenMap, where installed: one table of settings for the account, in which it fills in what
@@ -382,16 +413,22 @@ function login(name, o)
   -- openMapBuilt = false it has not built its map yet in this session.
   OpenMapDB, OpenMapCharDB, OpenMap, openMapModule = nil, nil, nil, nil
   if world.addons.OpenMap then
+    local newInstall = not (world.openmap and world.openmap.worldmap)   -- what OpenMap calls `fresh`
     world.openmap = plain(world.openmap or {})
     world.openmap.worldmap = world.openmap.worldmap or {}
-    for k, v in pairs(openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
+    for k, v in pairs(world.prompts and openMapNew or openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
+    openMapFresh = world.prompts and newInstall or nil
     c.openmap = plain(c.openmap or {})
     c.openmap.worldmap = c.openmap.worldmap or {}
     OpenMapDB, OpenMapCharDB = world.openmap, c.openmap
     openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
     OpenMap = { GetModule = function(self, key) assert(self == OpenMap and key == "worldmap", 'OpenMap:GetModule("worldmap")') return openMapModule end,
       MapStitch = { IsBuilt = function() return openMapBuilt end } }
+    if world.prompts then openMapModule.fresh, OpenMap.MapChangelog = openMapFresh, { { version = openMapVersion }, { version = "v0.8.3" } } end
   end
+  -- the other addons that load before LittleTurtle, as they are once their own ADDON_LOADED has run
+  shown, questieThemes, questieResets, questieShows, questieInCombat = {}, 0, 0, nil, false
+  if world.prompts then promptsEarly(c, o) end
   trackingReady = o.tracking ~= false
   painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
   nameplateHides, nameplatesInCombat = 0, false
@@ -408,15 +445,25 @@ function login(name, o)
   for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
   -- a later version of LittleTurtle: its data files say something else from this login on
   if newVersion then newVersion(ns) end
-  fire("ADDON_LOADED", "LittleTurtle"); fire("PLAYER_LOGIN")
+  loggedIn = false
+  fire("ADDON_LOADED", "LittleTurtle")
+  -- The other addons at login (world.prompts, see "the other addons' first-time windows"): Spoken
+  -- loads after LittleTurtle; the handlers of the others run before LittleTurtle's own, or after
+  -- it with o.ltFirst (the game does not promise an order).
+  if world.prompts then promptsLate(c) end
+  if world.prompts and not o.ltFirst then promptsLogin(o) end
+  loggedIn = true; fire("PLAYER_LOGIN")
+  if world.prompts and o.ltFirst then promptsLogin(o) end
   if o.layouts ~= false then fire("EDIT_MODE_LAYOUTS_UPDATED") end
-  if o.world ~= false then fire("PLAYER_ENTERING_WORLD") end
+  if o.world ~= false then if world.prompts then promptsWorld() end fire("PLAYER_ENTERING_WORLD") end
   if o.wait ~= false then runTimers() end
 end
 
 -- the game's functions, over the world ------------------------------------------------------------
 UnitName = function() return playerName end
-GetNormalizedRealmName = function() return "Realm" end
+-- (the game does not know the realm's name before PLAYER_LOGIN: a record made earlier would go
+-- under a name of its own)
+GetNormalizedRealmName = function() return loggedIn and "Realm" or nil end
 UnitClass = function() return me.class, me.class end
 InCombatLockdown = function() return combat end
 -- bindings: `bound` is what is in force this session; only SaveBindings makes it last. `ops` is
@@ -563,6 +610,211 @@ function logout()
   profile.qol = copy(world.ofa.qol)
   profile.windowAlpha, profile.nearbyAlertsEnabled = world.ofa.window.alpha, world.ofa.nearbyAlertsEnabled
   world.ofa.profiles[me.ofa.profile] = profile
+  -- (and Forever Fishing, where it has run, puts back what its fishing bar applied)
+  if world.prompts and ForeverFishing and ForeverFishing.db then ffCloseBar() end
+end
+
+-- the other addons' first-time windows -------------------------------------------------------------
+-- With world.prompts set, the addons behave at login as the real ones do, each as read from its
+-- source (OneForAll 6.5.0 and 6.7.0, Questie 12.16.0 with QuestieTrace 1.15.0, OpenMap 0.8.15,
+-- Spoken 3.13.2, Shortest Path Forever 1.51.4, Forever Fishing 0.9.300): each decides at its own
+-- moment whether to show its first-time window, from its own saved setting. `shown` counts what
+-- the player was shown or told by them in this session. Without world.prompts none of this is
+-- there (the worlds of the other blocks), and the Other addons feature finds nothing to answer.
+shown = {}
+local function show(what) shown[what] = (shown[what] or 0) + 1 end
+-- OpenMap's settings on a new install: its real defaults, the two questions not asked yet
+openMapNew = copy(openMapDefaults); openMapNew.presetAsked, openMapNew.shareAsked = nil, nil
+openMapNew.newsSeen, openMapNew.updateNotice = false, true
+-- Questie's own way of applying an icon theme, which the buttons of its chooser run
+-- (QuestieOptionsUtils.ExecuteTheme(nil, theme), not a method; not a public function), and of
+-- drawing every quest mark again (QuestieQuest:SmoothReset()). `questieShows` is what it draws with.
+local function questieDraws()
+  local profile = Questie.db.profile
+  questieShows = { objectives = profile.enableObjectives, theme = profile.iconTheme, poi = C_CVar.GetCVar("questPOI") }
+end
+questieUtils = { ExecuteTheme = function(info, value)
+  assert(info == nil and type(value) == "string", "QuestieOptionsUtils.ExecuteTheme(nil, theme)")
+  if questieThemeError then error(questieThemeError) end
+  if combat then questieInCombat = true end
+  local profile, poi = Questie.db.profile, C_CVar.GetCVar("questPOI")
+  profile.iconTheme = value
+  if value == "blizzard" then
+    if poi and poi ~= "1" then C_CVar.SetCVar("questPOI", "1") end
+    profile.enableObjectives = false
+  else
+    if poi and poi ~= "0" then C_CVar.SetCVar("questPOI", "0") end
+    profile.enableObjectives = true
+  end
+  questieThemes = questieThemes + 1; questieDraws()
+end }
+questieQuest = { SmoothReset = function(self)
+  assert(self == questieQuest, "QuestieQuest:SmoothReset()")
+  if questieResetError then error(questieResetError) end
+  questieResets = questieResets + 1; questieDraws()
+end }
+-- a click on one of the chooser's three buttons
+function questieChoose(theme) Questie.db.global.tutorialObjectiveTypeChosen = true; questieUtils.ExecuteTheme(nil, theme) end
+-- /ofa news and /ofa setup: OneForAll looks the function up when the command is typed
+function ofa(command)
+  if command == "news" then if OneForAll.ShowNews then OneForAll.ShowNews() end
+  elseif command == "setup" then if OneForAll.ShowWelcome then OneForAll.ShowWelcome() end end
+end
+-- OpenMap: the world map is opened (its two questions are asked there), and its answers
+function openTheMap()
+  local db = OpenMapDB.worldmap
+  if openMapHooked and db.presetAsked == false then show("openMapPreset") return end
+  if not (db.shareAsked or db.friendsShare or db.presetAsked == false) then show("openMapShare") end
+end
+function openMapChoose(classic) local db = OpenMapDB.worldmap db.presetAsked = true if classic then db.unexplored, db.icons, db.flight = "hide", false, false end end
+function openMapAnswer(share) local db = OpenMapDB.worldmap db.shareAsked = true if share then db.friendsShare = true end end
+-- its sender looks at the setting every 2 seconds: whether it sends the character's place right now
+function openMapSends() return OpenMapDB.worldmap.friendsShare and true or false end
+-- Forever Fishing's fishing bar: while it is open and "sound focus" is on, music, ambience and
+-- dialogue are at the saved level, or at nothing when none is saved, and the effects at 0.9 at
+-- least; what each was before is in its soundRestore. Closing it puts back what it applied.
+local ffChannels = { "Sound_MusicVolume", "Sound_AmbienceVolume", "Sound_DialogVolume" }
+local function near(a, b) return math.abs(tonumber(a) - tonumber(b)) < 0.000001 end
+local function ffApply(name, target)
+  local db, current = ForeverFishing.db, C_CVar.GetCVar(name)
+  if near(current, target) then return end
+  db.soundRestore = db.soundRestore or {}
+  db.soundRestore[name] = { old = current, applied = tostring(target) }
+  C_CVar.SetCVar(name, target)
+end
+function ffOpenBar()
+  local db = ForeverFishing.db
+  if not db.soundFocus then return end
+  ForeverFishing.soundFocusSession = true
+  for _, name in ipairs(ffChannels) do
+    local level = type(db.soundFocusVolumes) == "table" and tonumber(db.soundFocusVolumes[name])
+    ffApply(name, level and math.max(0, math.min(1, level)) or 0)
+  end
+  ffApply("Sound_SFXVolume", math.max(tonumber(C_CVar.GetCVar("Sound_SFXVolume")), 0.9))
+end
+function ffCloseBar()
+  local db = ForeverFishing.db
+  ForeverFishing.soundFocusSession = nil
+  for name, entry in pairs(db.soundRestore or {}) do
+    -- (`hidden`: a test's stand-in for a record whose `old` LittleTurtle can't read)
+    if near(C_CVar.GetCVar(name), entry.applied) then C_CVar.SetCVar(name, entry.old or entry.hidden) end
+  end
+  db.soundRestore = nil
+end
+-- Baganator's settings: LittleTurtle leaves them alone, also unread
+local function untouchable() return setmetatable({}, { __index = function() baganatorTouched = baganatorTouched + 1 end, __newindex = function() baganatorTouched = baganatorTouched + 1 end }) end
+
+-- The addons that load before LittleTurtle, once their files and their own ADDON_LOADED have run.
+function promptsEarly(c, o)
+  -- OneForAll: its whole namespace is the global OneForAll (a table per session here, so that a
+  -- function replaced in one session is not found in the next). Its setup window is due while the
+  -- saved id is not the current one; its news are told apart by an id of their own.
+  if OneForAll then
+    OneForAll = { QoL = realOneForAll.QoL }
+    function OneForAll.WelcomeDue() return type(OneForAllDB) == "table" and OneForAllDB.welcomeSeen ~= ofaWelcomeId end
+    function OneForAll.ShowWelcome() show("ofaWelcome") OneForAllDB.welcomeSeen = ofaWelcomeId end
+    function OneForAll.ShowNews() show("ofaNews") OneForAllDB.newsSeen = ofaNewsId end
+  end
+  -- Questie: a real settings object (profile, global), the profile's own defaults, and a start-up
+  -- that has not begun
+  if world.addons.Questie then
+    if world.questie.iconTheme == nil then world.questie.iconTheme = "questie" end
+    if world.questie.enableObjectives == nil then world.questie.enableObjectives = true end
+    world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
+    Questie.db.global, Questie.started = world.questieGlobal, nil
+  end
+  -- QuestieTrace: its code's table, and its saved variables, which are nil on a new install
+  if world.addons.QuestieTrace then QuestieTraceCore, QuestieTrace = {}, world.trace end
+  -- Forever Fishing: its namespace; its settings are only built at its PLAYER_LOGIN
+  if world.addons.ForeverFishing then ForeverFishing, ForeverFishingDB = {}, world.ff end
+  if world.addons.Baganator then BAGANATOR_CONFIG = untouchable() end
+  ofaOwnNews = OneForAll and OneForAll.ShowNews   -- OneForAll's own function, to tell it from a stand-in
+  if promptsTweak then promptsTweak("early", c) end   -- a test's own changes to what the addons are like
+end
+-- Spoken loads after LittleTurtle (nothing makes it load earlier): its settings object is made
+-- at its own ADDON_LOADED. The welcome flag is the account's, the profile the character's.
+function promptsLate(c)
+  if not world.addons.Spoken then if promptsTweak then promptsTweak("late", c) end return end
+  world.spoken = plain(world.spoken or { global = {} })
+  c.spoken = plain(c.spoken or { Contribute = { HideButtons = false, HideFeedback = false } })
+  SpokenEnv = setmetatable({ Addon = { db = { global = world.spoken.global, profile = c.spoken } } }, { __index = _G })
+  if promptsTweak then promptsTweak("late", c) end
+end
+-- Their PLAYER_LOGIN handlers.
+function promptsLogin(o)
+  -- OneForAll: the setup window 4 seconds later while it is due; otherwise the news 6 seconds
+  -- later when their id is not the one seen. The timer is handed the function as it is then.
+  -- (a test may have taken a function away or broken it: that OneForAll then shows nothing)
+  if OneForAll then
+    local okDue, due = pcall(function() return OneForAll.WelcomeDue() end)
+    if okDue and due then C_Timer.After(4, OneForAll.ShowWelcome)
+    elseif OneForAll.ShowNews and OneForAllDB.newsSeen ~= ofaNewsId then C_Timer.After(6, OneForAll.ShowNews) end
+  end
+  -- OpenMap: a new install is asked to choose its map when the map first opens; an install that
+  -- had settings is never asked. After an update it says so, unless the notes were seen.
+  if OpenMapDB then pcall(function()   -- (a test may have broken its settings: that OpenMap does nothing)
+    local db = OpenMapDB.worldmap
+    if db.presetAsked == nil then db.presetAsked = not openMapFresh end
+    openMapHooked = not db.presetAsked
+    if db.newsSeen == false then db.newsSeen = openMapVersion
+    elseif db.newsSeen ~= openMapVersion then C_Timer.After(6, function() if db.newsSeen ~= openMapVersion then show("openMapNews") end end) end
+  end) end
+  -- Questie: its start-up begins, and ends some seconds later with the chooser, while that was
+  -- not answered and the game has its own quest objectives
+  if Questie then
+    Questie.started = false
+    C_Timer.After(questieSlow, function()
+      pcall(function()   -- (a test may have broken its settings: that Questie shows nothing)
+        questieDraws()
+        if C_CVar.GetCVar("questPOI") ~= nil and not Questie.db.global.tutorialObjectiveTypeChosen then show("questieChooser") end
+      end)
+      Questie.started = true
+    end)
+  end
+  -- QuestieTrace: its saved variables are made or brought to its format, the consent kept; then
+  -- it asks, starts collecting, or says that it is disabled
+  if QuestieTraceCore then
+    local saved, kept = QuestieTrace, nil
+    if type(saved) == "table" and type(saved.settings) == "table" then kept = saved.settings.dataCollectionConsent end
+    if type(saved) ~= "table" or saved.schemaVersion ~= 22 then QuestieTrace = { schemaVersion = 22, settings = {} } end
+    if type(QuestieTrace.settings) ~= "table" then QuestieTrace.settings = {} end
+    if QuestieTrace.settings.debug == nil then QuestieTrace.settings.debug = false end
+    if kept ~= nil then QuestieTrace.settings.dataCollectionConsent = kept end
+    local consent = QuestieTrace.settings.dataCollectionConsent
+    if consent == nil then show("traceConsent") elseif consent then show("traceCollects") else show("traceLine") end
+  end
+  -- Shortest Path: says what is new once after an update, never on a first install
+  if ShortestPathForeverDB then
+    local db = ShortestPathForeverDB
+    local seen = db.seenVersion
+    db.seenVersion = spfVersion
+    if seen and seen ~= spfVersion and db.whatsNew then show("spfNews") end
+  end
+  -- Forever Fishing: its settings are built now. Saved settings from before its current format
+  -- (or with no note of a format at all) lose what it resets, the sound levels among it. What an
+  -- earlier session left applied is put back. With o.fishing a fishing pole is equipped, and its
+  -- bar opens at once.
+  if ForeverFishing then
+    if type(ForeverFishingDB) ~= "table" then ForeverFishingDB = {} end
+    local db = ForeverFishingDB
+    ForeverFishing.db = db
+    local had = next(db) ~= nil
+    ffCloseBar()
+    if not (type(db.uiSchemaVersion) == "number" and db.uiSchemaVersion >= ffSchema) then
+      if had then db.soundFocus, db.soundFocusVolumes = nil, nil end
+      db.uiSchemaVersion = ffSchema
+    end
+    if db.soundFocus == nil then db.soundFocus = true end
+    if o.fishing then ffOpenBar() end
+  end
+end
+-- Their PLAYER_ENTERING_WORLD handlers: Spoken decides about its welcome now and opens it 2
+-- seconds later; its invitation is decided when it is due, 10 seconds later.
+function promptsWorld()
+  if not (SpokenEnv and SpokenEnv.Addon) then return end   -- (a test may have taken its settings away: that Spoken shows nothing)
+  local db = SpokenEnv.Addon.db
+  if not db.global.Welcomed then C_Timer.After(2, function() show("spokenWelcome") db.global.Welcomed = true end) end
+  C_Timer.After(10, function() if db.profile.Contribute and not db.profile.Contribute.HideFeedback then show("spokenInvite") end end)
 end
 
 -- shorthands for the tests ---------------------------------------------------------------------
@@ -570,10 +822,12 @@ function lt(text) SlashCmdList.LITTLETURTLE(text) end
 -- Turns LittleTurtle's saved data into what a version before the ledgers (v1, v2) left behind:
 -- no note of what LittleTurtle set (`ours`, `theirs`), and nothing a record was made against.
 -- Those versions had no part for Questie's nameplate icons either: where a setup made with their
--- data (asV2) left that part empty, it goes.
+-- data (asV2) left that part empty, it goes. And they had no Other addons feature at all: its
+-- record and its backup go, so that a login after this is that feature's first.
 function legacy()
   local db = LittleTurtleDB
-  db.account.ours, db.account.theirs = nil, nil
+  db.account.ours, db.account.theirs, db.account.addons = nil, nil, nil
+  for _, char in pairs(db.chars) do if char.features then char.features.addons = nil end end
   local marks = db.account.mapmarks
   local noPlates = type(marks) == "table" and type(marks.nameplates) == "table" and next(marks.nameplates) == nil
   if noPlates then marks.nameplates = nil end
@@ -707,6 +961,8 @@ lua.globals().tocFiles = lua.table_from([f"{root}/{f}" for f in files])
 # what players read outside the game: the help window sends them there for how things work
 lua.globals().readme = open(f"{root}/README.md", encoding="utf-8").read()
 lua.globals().curseforge = open(f"{root}/docs/curseforge-description.md", encoding="utf-8").read()
+# the manifest: which addons the game loads before LittleTurtle
+lua.globals().toc = open(f"{root}/LittleTurtle.toc", encoding="utf-8").read()
 
 # ---------------------------------------------------------------------------------------------
 # Options panel: the help button, sections under the game's own headers, the modifier dropdowns
@@ -742,8 +998,8 @@ do
   local help = "[Show] What LittleTurtle has set up"
   local layout, keybinds = "LittleTurtle_Layout_enabled=Interface layout", "LittleTurtle_Keybinds_enabled=Keybindings"
   local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll settings"
-  local marks = "LittleTurtle_MapMarks_enabled=Map marks"
-  local setup = { "# Setup", layout, keybinds, game, oneforall, marks }
+  local marks, addons = "LittleTurtle_MapMarks_enabled=Map marks", "LittleTurtle_OtherAddons_enabled=Other addons"
+  local setup = { "# Setup", layout, keybinds, game, oneforall, marks, addons }
   local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
   local mods = list("# Keybinding modifiers", dropdowns)
@@ -766,7 +1022,7 @@ do
       boxes[e.variable] = e; under[e.variable] = header or "(no header)"
     end
   end
-  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", PartyQuests = "Party quest sharing" }
+  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", OtherAddons = "Setup", PartyQuests = "Party quest sharing" }
   for _, module in ipairs(ns.moduleOrder) do
     assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
     local variable = "LittleTurtle_"..module.name.."_enabled"
@@ -788,19 +1044,21 @@ do
 
   -- the setup switches say in two short sentences what they do and what switching them off
   -- brings back; how it all works is in the README, not in a tooltip
-  assert(#ns.featureOrder == 5 and ns.featureOrder[5].key == "mapmarks", "Map marks is the fifth setup feature, after OneForAll's")
+  assert(#ns.featureOrder == 6 and ns.featureOrder[5].key == "mapmarks" and ns.featureOrder[6].key == "addons", "Map marks is the fifth setup feature, after OneForAll's, and Other addons the sixth")
   for _, feature in ipairs(ns.featureOrder) do
     local module = feature.module
     assert(module.section == "Setup" and module.desc:find(" Off: ", 1, true) and (module.desc:find("before%.$") or module.desc:find("before come back%.$")), module.name.."'s tooltip says what switching it off brings back: "..module.desc)
     assert(#module.desc <= 170 and not module.desc:find("\226\128\148"), module.name.."'s tooltip is short: "..#module.desc.." characters")
   end
-  identical({ ns.modules.Layout.desc, ns.modules.Keybinds.desc, ns.modules.GameSettings.desc, ns.modules.OneForAllSetup.desc, ns.modules.MapMarks.desc }, {
+  identical({ ns.modules.Layout.desc, ns.modules.Keybinds.desc, ns.modules.GameSettings.desc, ns.modules.OneForAllSetup.desc, ns.modules.MapMarks.desc, ns.modules.OtherAddons.desc }, {
     'Switches this character to the "LittleTurtle" layout in Edit Mode. Off: back to the layout you had before.',
     "The same keys on every action bar, with a modifier per bar. Keys bound elsewhere are left alone. Off: the keys LittleTurtle changed go back to what you had before.",
     "Shows action bars 2 and 3 and sets the LittleTurtle game options. Off: the values you had before come back.",
     'Switches OneForAll on this character to the "LittleTurtle" profile. Off: back to the profile you had before.',
     "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
-  }, "the five tooltips")
+    -- (the one switch that makes an addon send something to other players says so where it is flipped)
+    "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before.",
+  }, "the six tooltips")
   for _, option in ipairs(ns.modules.Keybinds.options) do
     assert(option.tooltip == "The modifier held with this bar's keys. Picking one that another bar uses swaps the two.", "a modifier's tooltip: "..option.tooltip)
   end
@@ -855,7 +1113,7 @@ do
   rebuild(); same(sectioned, "with both again")
 
   -- a client without the game's header: one flat list, every label naming its module or its options' header
-  local flat = list(layout, keybinds, game, oneforall, marks,
+  local flat = list(layout, keybinds, game, oneforall, marks, addons,
     "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
     "LittleTurtle_PartyQuests_enabled=Party quest sharing",
@@ -873,7 +1131,7 @@ do
 
   -- the order is each module's `order`, not the .toc: a section sits where its first row does
   P.order, K.order = 5, 48
-  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
+  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, addons, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
   local orders = {}
   for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
   rebuild(); same(sectioned, "equal numbers keep the .toc order")
@@ -887,11 +1145,11 @@ do
   shared.db = {}
   assert(own.section == "Scratch feature" and own.order == math.huge)
   rebuild()
-  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall, marks,
+  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall, marks, addons,
     mods, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
-  assert(#ns.moduleOrder == 6)
+  assert(#ns.moduleOrder == 7)
 
   rebuild(); same(sectioned, "the same panel every time it is built")
   say("OPTIONS OK")
@@ -1759,8 +2017,10 @@ do
   for _, f in ipairs(ns.featureOrder) do local real = f.apply f.apply = function(...) order[#order+1] = f.key return real(...) end end
   runTimers()
 
-  -- all four, in the fixed order, each with its backup
-  assert(table.concat(order, " ") == "layout keybinds settings oneforall", "applied in order: "..table.concat(order, " "))
+  -- all four, in the fixed order, each with its backup; then Other addons, which finds none of
+  -- the addons' questions in this world (Map marks is not applied: it needs Shortest Path)
+  assert(table.concat(order, " ") == "layout keybinds settings oneforall addons", "applied in order: "..table.concat(order, " "))
+  identical(st("addons").backup, {}, "nothing answered, nothing saved"); assert(st("addons").status == "applied" and LittleTurtleDB.account.addons == nil)
   assert(allApplied() and #errors == 0)
   -- layout: installed as an account layout and active; before, the game's second preset was
   assert(#world.layouts == 1 and world.layouts[1].layoutName == "LittleTurtle" and world.layouts[1].layoutType == 1 and world.layouts[1].bundled and me.activeLayout == 3 and layoutSaves == 1)
@@ -1990,6 +2250,8 @@ do
   -- OneForAll, with /lt restore: the profile it was on
   lt("restore oneforall")
   assert(me.ofa.profile == "Default"); ofaIsBack(); assert(st("oneforall") == nil)
+  -- (Other addons answered nothing in this world, and has nothing to put back)
+  lt("restore addons"); assert(st("addons") == nil and status("addons") == "off")
   -- nothing of a backup is left
   identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
   for _, key in ipairs(featureKeys) do assert(status(key) == "off") end
@@ -2008,8 +2270,8 @@ do
   assert(bound.Q == "MYQ" and bound.H == "JUMP" and world.bindings.Q == "MYQ" and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 1 and me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true
     and world.ofa.qol.autoAccept == nil and world.ofa.window.alpha == 0.5, "/lt restore all puts back what was there this time")
   identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
-  chat = {}; lt("restore all"); assert(said("already switched off") and #chat == 5)
-  chat = {}; lt("restore nonsense"); lt("restore"); assert(#chat == 2 and chat[1]:find("usage: /lt restore <layout|keybinds|settings|oneforall|mapmarks|all>", 1, true) and chat[2] == chat[1])
+  chat = {}; lt("restore all"); assert(said("already switched off") and #chat == 6)
+  chat = {}; lt("restore nonsense"); lt("restore"); assert(#chat == 2 and chat[1]:find("usage: /lt restore <layout|keybinds|settings|oneforall|mapmarks|addons|all>", 1, true) and chat[2] == chat[1])
 
   -- combat: a switch flipped in combat does nothing until combat ends, and chat says so
   for _, key in ipairs(featureKeys) do
@@ -2118,7 +2380,7 @@ do
   local w = intro()
   assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[1] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
   assert(frames.LittleTurtleSetupFrame == nil, "the setup window is gone")
-  assert(w.heading._text == "LittleTurtle" and w.progress._text == "Page 1 of 7" and not w.back._shown and w.next._shown)
+  assert(w.heading._text == "LittleTurtle" and w.progress._text == "Page 1 of 8" and not w.back._shown and w.next._shown)
   -- The pages are short and plain, with real "-" lists (the owner, 2026-12-01). The first one
   -- lists every part with a word for where it stands, and says once how to get back what was there.
   local applied = "|cff40ff40Applied|r"
@@ -2129,6 +2391,7 @@ do
     "- Game settings: "..applied,
     "- OneForAll settings: "..applied,
     "- Map marks: |cffffd100Needs Shortest Path and QuestieDB|r",   -- what it can't do without, when that is missing
+    "- Other addons: "..applied,
     "- Party quest sharing: |cff40ff40On|r",
   }, "the first page")
   -- a reload is wanted: the secure button that runs /reload (addons can't reload the interface themselves)
@@ -2141,7 +2404,7 @@ do
 
   -- a page per feature: what it does. Nothing above it while it is simply applied.
   w.next:Click()
-  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 7" and w.back._shown)
+  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 8" and w.back._shown)
   reads(w.body._text, {
     'Switched to the "LittleTurtle" layout in Edit Mode.',
     "- Your own layouts are still there.",
@@ -2196,7 +2459,7 @@ do
   }, "OneForAll settings")
   -- Map marks, in a world without Shortest Path Forever: its page says what it needs, then what it would do
   w.next:Click()
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7")
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 8")
   reads(w.body._text, {
     "|cffffd100Needs Shortest Path and QuestieDB.|r",
     "- Nothing is changed until then.",
@@ -2208,14 +2471,27 @@ do
     "- Quest progress on nameplates: OneForAll",
     "- Everything else: OneForAll",
   }, "Map marks")
+  -- Other addons, in a world that has none of the addons whose questions it answers (and a
+  -- OneForAll without the two functions it works through): what was set, and what was not found.
+  -- The page with every addon there is in the block for that feature.
   w.next:Click()
-  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 7 of 7" and not w.next._shown)
+  assert(w.heading._text == "Other addons" and w.progress._text == "Page 7 of 8")
+  reads(w.body._text, {
+    "Set for you in the other addons, so they don't ask:",
+    "- Nothing was waiting for an answer.",
+    "",
+    "Not set:",
+    "- OneForAll's setup window: not in this version of it.",
+    "- OneForAll's news popup: not in this version of it.",
+  }, "Other addons")
+  w.next:Click()
+  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 8 of 8" and not w.next._shown)
   reads(w.body._text, {
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
     "- Left-click the minimap button to offer all your quests.",
     "- Right-click it to switch sharing on or off.",
   }, "Party quest sharing")
-  w.back:Click(); assert(w.heading._text == "Map marks" and w.next._shown)
+  w.back:Click(); assert(w.heading._text == "Other addons" and w.next._shown)
   -- how to undo is said once, on the first page; no page is a paragraph, and none uses a dash as an aside
   eachPage(function(heading, text)
     assert(heading == "LittleTurtle" or not (text:find("switch", 1, true) and text:find("what you had", 1, true)), heading.." explains the undo again")
@@ -2299,7 +2575,7 @@ do
   lt("enable settings")
   assert(frames.LittleTurtleIntroReload == nil and w.status._text == "Type /reload so everything takes effect.")
   -- everything switched off before a character's first login: nothing is applied, nothing opens
-  newWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+  newWorld(); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, OtherAddons = false } }
   login("Aly", { layout = 2 }); assert(untouched(2) and not intro() and #chat == 0)
   -- opened by hand there, the first page does not claim a setup that was not made
   assert(begins(helpPage("LittleTurtle"), "LittleTurtle has set up nothing on this character. Switch its parts on or off in Options > AddOns > LittleTurtle.\n- Interface layout: |cff999999Off|r\n"), helpPage("LittleTurtle"))
@@ -2843,7 +3119,7 @@ do
   marksWorld(); login("Aly")
   local w = intro(); assert(w.body._text:find("\n- Map marks: |cff40ff40Applied|r\n", 1, true), "on the first page")
   for _ = 1, 5 do w.next:Click() end
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 7")
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 8")
   reads(w.body._text, marksPage(), "Map marks, applied")
   lt("restore mapmarks"); assert(begins(w.body._text, "|cff999999Off. Switch it on in the options.|r\n\nOne addon draws each kind of mark"), "the open page follows the switch")
   -- who draws the quest marks on nameplates is said as it is: OneForAll, Questie, or both
@@ -3399,7 +3675,7 @@ do
   local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
   -- the page of a setup feature in the help window (2 to 6), opened by hand
   local function page(n) lt("help"); local w = intro(); for _ = 2, n do w.next:Click() end return w.body._text end
-  local onlyOn = function(name) local e = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false } e[name] = nil return { enabled = e } end
+  local onlyOn = function(name) local e = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false, OtherAddons = false } e[name] = nil return { enabled = e } end
 
   -- Signatures: the same for the same data whatever order a table is walked in, another when a value differs
   newWorld(); login("Aly")
@@ -4701,6 +4977,659 @@ do
   tick("LittleTurtle_PartyQuests_enabled", true)
 
   say("UPDATE OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Other addons: the first-time questions of the addons LittleTurtle installs are answered before
+# they are asked, each at the moment its addon decides; Forever Fishing keeps the other sounds
+# audible; everything is recorded and put back by the switch
+lua.execute(r'''
+do
+  local everyAddon = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true, QuestieTrace = true, Spoken = true, ForeverFishing = true, Baganator = true }
+  -- A new install of everything, as the CurseForge app leaves it: no addon has saved anything.
+  -- The game has its own quest objectives on, and the player's sound levels are their own.
+  local function fresh(addons)
+    newWorld(); world.addons = copy(addons or everyAddon); world.prompts = true
+    world.cvars.questPOI = "1"
+    world.cvars.Sound_MusicVolume, world.cvars.Sound_AmbienceVolume, world.cvars.Sound_DialogVolume = "0.4", "0.6", "1"
+    world.cvars.Sound_SFXVolume, world.cvars.Sound_MasterVolume = "0.5", "0.8"
+  end
+  local off = { enabled = { OtherAddons = false } }
+  local function account() return LittleTurtleDB.account.addons end
+  local function mine() return (LittleTurtleDB.account.ours or {}).addons end
+  local function theirs() return (LittleTurtleDB.account.theirs or {}).addons end
+  local function map() return world.openmap.worldmap end
+  local function levels() return ForeverFishing.db.soundFocusVolumes end
+  local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
+  -- what the other addons have saved, as plain data
+  local function saved()
+    return plain({ ofa = { welcomeSeen = world.ofa.welcomeSeen, newsSeen = world.ofa.newsSeen }, questie = world.questie, questieGlobal = world.questieGlobal,
+      trace = QuestieTrace, openmap = world.openmap, spoken = world.spoken, profile = me.spoken, spf = world.spf, ff = ForeverFishingDB, poi = world.cvars.questPOI })
+  end
+
+  -- The mock by itself, with the feature switched off: this is what a new player met. A window
+  -- from OneForAll, Questie's chooser, QuestieTrace's question, Spoken's welcome and its line in
+  -- chat at the first login; two questions on OpenMap's map; OneForAll's news at the second.
+  fresh(); LittleTurtleDB = copy(off); login("Aly")
+  identical(shown, { ofaWelcome = 1, questieChooser = 1, traceConsent = 1, spokenWelcome = 1, spokenInvite = 1 }, "what a new player is shown at the first login")
+  openTheMap(); assert(shown.openMapPreset == 1 and shown.openMapShare == nil, "OpenMap's first question, on the map")
+  openMapChoose(false); openTheMap(); assert(shown.openMapShare == 1, "then its second"); openMapAnswer(false)
+  questieChoose("questie")
+  assert(account() == nil and st("addons") == nil and mine() == nil and baganatorTouched == 0, "and LittleTurtle has no part in it")
+  login("Aly"); identical(shown, { ofaNews = 1, traceConsent = 1, spokenInvite = 1 }, "and at the second: OneForAll's news; QuestieTrace and Spoken's line again")
+  assert(ForeverFishing.db.soundFocusVolumes == nil); ffOpenBar()
+  assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0" and world.cvars.Sound_DialogVolume == "0" and world.cvars.Sound_SFXVolume == "0.9", "Forever Fishing mutes the other sounds while fishing")
+  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_SFXVolume == "0.5")
+
+  -- With the feature (on by default), a new install's first login: none of it. The one thing
+  -- left is QuestieTrace's line in chat that it is disabled, which nothing of its own hides.
+  local only = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false } }
+  -- (what the addons hold while their own PLAYER_LOGIN handlers run: after LittleTurtle's
+  -- ADDON_LOADED and, in the usual order, before its PLAYER_LOGIN)
+  local atLogin
+  local realLogin = promptsLogin
+  promptsLogin = function(o)
+    atLogin = plain({ welcomeSeen = OneForAllDB.welcomeSeen, quiet = OneForAll.ShowNews ~= ofaOwnNews, trace = QuestieTrace, map = OpenMapDB.worldmap, spf = ShortestPathForeverDB.whatsNew,
+      chosen = Questie.db.global.tutorialObjectiveTypeChosen, theme = Questie.db.profile.iconTheme, welcomed = world.spoken.global.Welcomed, ff = ForeverFishingDB == nil,
+      record = st("addons") ~= nil, chars = count(LittleTurtleDB.chars) })
+    realLogin(o)
+  end
+  fresh(); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  -- At LittleTurtle's ADDON_LOADED, before any addon's PLAYER_LOGIN: what those addons decide then
+  assert(atLogin.welcomeSeen == "6.0.0" and atLogin.quiet == true, "OneForAll's setup window marked as seen, and its news function quiet")
+  identical(atLogin.trace, { settings = { dataCollectionConsent = false } }, "QuestieTrace's saved table made with the answer in it: it has none on a new install")
+  assert(atLogin.map.presetAsked == true and atLogin.map.friendsShare == true and atLogin.map.shareAsked == true and atLogin.spf == false, "OpenMap's two answers, and Shortest Path's notice")
+  -- and not yet: what is decided later (Questie, Spoken: at PLAYER_LOGIN), and nothing of the
+  -- character's, who is not known then; Forever Fishing's saved table is not made for it
+  assert(atLogin.chosen == false and atLogin.theme == "questie" and atLogin.welcomed == nil and atLogin.ff == true and atLogin.record == false and atLogin.chars == 0,
+    "nothing of Questie, Spoken or Forever Fishing, and no record of a character, before PLAYER_LOGIN")
+  -- At PLAYER_LOGIN: Questie and Spoken, before the world has loaded; the rest waits for the pass
+  assert(world.questieGlobal.tutorialObjectiveTypeChosen == true and world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and world.cvars.questPOI == "1", "Questie: Blizzard objectives")
+  assert(world.spoken.global.Welcomed == true and me.spoken.Contribute.HideFeedback == true and me.spoken.Contribute.HideButtons == false, "Spoken: welcomed, the invitation hidden")
+  assert(ForeverFishing.db.soundFocusVolumes == nil and account()["ff.Sound_MusicVolume"] == nil, "Forever Fishing: nothing before the pass")
+  -- the character's record exists from PLAYER_LOGIN on (without it, switching off before the
+  -- pass could not put anything back), and counts as not applied yet
+  assert(st("addons") ~= nil and st("addons").status == nil and status("addons") == "notyet" and count(LittleTurtleDB.chars) == 1 and LittleTurtleDB.chars["Aly-Realm"] ~= nil, "one record, under the character's full name")
+  assert(#chat == 0 and not intro(), "and nothing is said yet")
+  runTimers()
+  identical(shown, { traceLine = 1 }, "no window, no question, no invitation")
+  assert(#errors == 0 and baganatorTouched == 0, "Baganator is left alone, also unread")
+  -- OneForAll: its window never opened, so nothing was switched on in it; its news were asked for and not shown
+  assert(world.ofa.welcomeSeen == "6.0.0" and OneForAll.WelcomeDue() == false and world.ofa.newsSeen == nil and OneForAll.ShowNews == ofaOwnNews, "and its own news function is back after the quiet seconds")
+  -- Questie started with the answer, so nothing had to be redrawn
+  identical(questieShows, { objectives = false, theme = "blizzard", poi = "1" }, "Questie started with it"); assert(questieThemes == 0 and questieResets == 0 and Questie.started == true)
+  -- QuestieTrace kept the answer through its own start, in its own table
+  identical(QuestieTrace, { schemaVersion = 22, settings = { debug = false, dataCollectionConsent = false } }, "QuestieTrace")
+  -- OpenMap: nothing asked on the map, and the place is shared
+  openTheMap(); assert(shown.openMapPreset == nil and shown.openMapShare == nil and openMapSends() == true and map().newsSeen == "v0.8.15", "OpenMap")
+  assert(map().icons == true and map().unexplored == "show", "the \"OpenMap\" answer changes nothing else")
+  -- Forever Fishing: 20% for the three channels, which all sit higher; nothing else of its settings
+  identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "the levels"); assert(ForeverFishing.db.soundFocus == true and ForeverFishing.db.uiSchemaVersion == 6)
+  ffOpenBar()
+  assert(world.cvars.Sound_MusicVolume == "0.2" and world.cvars.Sound_AmbienceVolume == "0.2" and world.cvars.Sound_DialogVolume == "0.2" and world.cvars.Sound_SFXVolume == "0.9" and world.cvars.Sound_MasterVolume == "0.8",
+    "while fishing: the other sounds at 20%, the effects boosted as before, the master volume untouched")
+  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_DialogVolume == "1" and world.cvars.Sound_SFXVolume == "0.5", "and the player's own levels afterwards")
+  -- What was there before, each thing once, nil included; with the account what the account
+  -- shares, with the character what Spoken keeps per profile. The game's quest objectives were on
+  -- already: not written, not saved.
+  local backup = { ["ofa.welcomeSeen"] = {}, ["q.chosen"] = { was = false }, ["q.iconTheme"] = { was = "questie" }, ["q.enableObjectives"] = { was = true }, ["qt.consent"] = {},
+    ["om.presetAsked"] = { was = false }, ["om.friendsShare"] = { was = false }, ["om.shareAsked"] = {}, ["spoken.Welcomed"] = {}, ["sp.whatsNew"] = { was = true },
+    ["ff.Sound_MusicVolume"] = {}, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {} }
+  local written = { ["ofa.welcomeSeen"] = "6.0.0", ["q.chosen"] = true, ["q.iconTheme"] = "blizzard", ["q.enableObjectives"] = false, ["qt.consent"] = false,
+    ["om.presetAsked"] = true, ["om.friendsShare"] = true, ["om.shareAsked"] = true, ["spoken.Welcomed"] = true, ["sp.whatsNew"] = false,
+    ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2 }
+  identical(account(), backup, "the account's backup"); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }, "the character's")
+  identical(mine(), written, "the account's ledger: what LittleTurtle wrote"); identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "the character's")
+  assert(theirs() == nil and st("addons").theirs == nil and st("addons").status == "applied" and status("addons") == "applied")
+  identical(LittleTurtleDB, plain(LittleTurtleDB), "all of it plain data")
+  -- one line in chat, which says that OpenMap shares the player's place; then the help window
+  assert(#chat == 2 and chat[1]:find("Other addons|r - set up for you: OneForAll, Questie, QuestieTrace, OpenMap, Spoken, Shortest Path and Forever Fishing. "
+    .."OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off.", 1, true) and chat[2]:find("this character is set up", 1, true), table.concat(chat, " | "))
+  assert(intro()._shown and ns.reloadNeeded == false, "the help window opens; nothing here wants a reload")
+  -- its page: what was set, addon by addon; the sharing said in full, with the way out; what is left
+  local fullPage = {
+    "Set for you in the other addons, so they don't ask:",
+    "- OneForAll: setup window skipped, news popup off",
+    "- Questie: Blizzard objectives",
+    "- QuestieTrace: no data collection",
+    "- OpenMap: its own map style, sharing on, what's new quiet",
+    "- Spoken: welcome skipped, feedback invitation hidden",
+    "- Shortest Path: what's new off",
+    "- Forever Fishing: other sounds at 20% while fishing, not muted",
+    "",
+    "OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
+    "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
+    "",
+    "Left to you:",
+    "- Baganator asks once which bag view you want.",
+  }
+  reads(helpPage("Other addons"), fullPage, "the page after a new install's first login")
+  assert(helpPage("LittleTurtle"):find("\n- Other addons: |cff40ff40Applied|r\n", 1, true)); pagesFit("Other addons, everything answered")
+  local firstRun = plain({ saved = saved(), db = LittleTurtleDB })
+
+  -- The same whichever PLAYER_LOGIN handler the game runs first, LittleTurtle's or the others':
+  -- nothing here depends on that order
+  fresh(); LittleTurtleDB = copy(only); login("Aly", { ltFirst = true })
+  identical(shown, { traceLine = 1 }, "LittleTurtle's PLAYER_LOGIN first")
+  identical(plain({ saved = saved(), db = LittleTurtleDB }), firstRun, "ends in the same place")
+  promptsLogin = realLogin
+
+  -- The next login: nothing is written, nothing said, and the windows stay away. OneForAll asks
+  -- for its news at every login (they were never marked as seen), and never gets them shown.
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); logout()
+  local settled = plain({ saved = saved(), db = LittleTurtleDB })
+  login("Aly", { wait = false })
+  assert(OneForAll.ShowNews ~= ofaOwnNews, "the quiet function is in place again")
+  runTimers(6); assert(shown.ofaNews == nil and world.ofa.newsSeen == nil, "OneForAll's own call, 6 seconds after login: nothing")
+  ofa("news"); assert(shown.ofaNews == nil, "(a /ofa news typed in the quiet seconds does nothing either)")
+  runTimers()
+  identical(shown, { traceLine = 1 }, "a later login"); assert(#chat == 0 and not intro() and #errors == 0)
+  identical(plain({ saved = saved(), db = LittleTurtleDB }), settled, "nothing written at a later login")
+  -- /ofa news works: OneForAll looks its function up when the command is typed
+  assert(OneForAll.ShowNews == ofaOwnNews); ofa("news"); assert(shown.ofaNews == 1 and world.ofa.newsSeen == "6.5.0", "/ofa news shows the news")
+  ofa("setup"); assert(shown.ofaWelcome == 1, "and /ofa setup the window")
+  -- the news seen, OneForAll no longer asks; a later version of it has other news, and asks again
+  login("Aly"); assert(shown.ofaNews == nil); ofaNewsId = "6.7.0"; login("Aly"); assert(shown.ofaNews == nil and world.ofa.newsSeen == "6.5.0", "the next news: asked for, not shown")
+  -- another addon has put its own function on top of the quiet one: that one is left where it
+  -- is, and passes everything on once the quiet seconds are over
+  login("Aly", { wait = false })
+  local quiet, calls = OneForAll.ShowNews, 0
+  OneForAll.ShowNews = function(...) calls = calls + 1 return quiet(...) end
+  local theirs2 = OneForAll.ShowNews
+  runTimers(); assert(OneForAll.ShowNews == theirs2 and shown.ofaNews == nil, "not replaced")
+  ofa("news"); assert(calls == 1 and shown.ofaNews == 1, "and the news show through it")
+
+  -- A second character: the account's answers stand, and nothing of them is saved or written
+  -- again. Spoken keeps its invitation per profile: that one is this character's own.
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); logout()
+  local accountBefore = plain(LittleTurtleDB.account)
+  login("Bo")
+  identical(shown, { traceLine = 1 }, "the second character"); identical(LittleTurtleDB.account, accountBefore, "the account's backup and ledger as they were")
+  assert(me.spoken.Contribute.HideFeedback == true); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }); identical(st("addons").ours, { ["spoken.HideFeedback"] = true })
+  assert(#chat == 2 and chat[1]:find("Other addons|r - set up for you: Spoken.", 1, true) and not chat[1]:find("OpenMap", 1, true), table.concat(chat, " | "))
+  -- a character whose Spoken profile already hides the invitation (a profile shared with a
+  -- character that is set up, or the player's own doing): nothing to set, nothing saved
+  fresh(); LittleTurtleDB = copy(only)
+  promptsTweak = function(when, c) if when == "late" and playerName == "Cy" then c.spoken.Contribute.HideFeedback = true end end
+  login("Aly"); login("Cy")
+  assert(me.spoken.Contribute.HideFeedback == true and st("addons").status == "applied" and st("addons").ours == nil, "nothing of Spoken's set for it")
+  identical(st("addons").backup, {}, "and nothing saved"); assert(#chat == 1 and chat[1]:find("this character is set up", 1, true), "no line of the feature's")
+
+  -- Switched off, the early phase does nothing: no answer, no quiet news, no record
+  fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly", { wait = false })
+  assert(OneForAll.ShowNews == ofaOwnNews and world.ofa.welcomeSeen == nil and QuestieTrace.settings.dataCollectionConsent == nil and map().friendsShare == false and world.spf.whatsNew == true
+    and world.questieGlobal.tutorialObjectiveTypeChosen == false and world.spoken.global.Welcomed == nil and account() == nil and LittleTurtleDB.chars["Aly-Realm"] == nil, "nothing while it is switched off")
+  runTimers(); identical(shown, { ofaWelcome = 1, questieChooser = 1, traceConsent = 1, spokenWelcome = 1, spokenInvite = 1 }, "the addons ask as they do without LittleTurtle")
+
+  -- Only while pending ------------------------------------------------------------------------------
+  -- A player who had the addons before this feature, and has answered everything their own way:
+  -- Questie's objectives, QuestieTrace allowed, OpenMap's "Classic" map and no sharing, and a
+  -- music level of their own for fishing. Nothing they chose is changed, and nothing recorded
+  -- for it. What is set are the three settings nobody had been asked about.
+  fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly")
+  questieChoose("questie"); QuestieTrace.settings.dataCollectionConsent = true; openTheMap(); openMapChoose(true); openTheMap(); openMapAnswer(false)
+  ForeverFishing.db.soundFocusVolumes = { Sound_MusicVolume = 0.5 }
+  login("Aly"); local answered = saved()   -- (a login with a later Shortest Path first, so that it has a version it has seen)
+  assert(world.cvars.questPOI == "0" and world.questie.iconTheme == "questie" and map().icons == false)
+  LittleTurtleDB.enabled.OtherAddons = nil   -- as saved by a version that had no such feature: it is on by default
+  openMapVersion = "v0.8.16"; answered.openmap.worldmap.newsSeen = "v0.8.16"   -- (and OpenMap was updated meanwhile: its news are kept quiet, without a word)
+  login("Aly")
+  identical(shown, { traceCollects = 1 }, "nothing asked; QuestieTrace collects, as the player allowed")
+  local now = saved()
+  for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], answered[part], "the player's own "..part) end
+  assert(world.spoken.global.Welcomed == true and me.spoken.Contribute.HideFeedback == true and world.spf.whatsNew == false, "set: Spoken's invitation, Shortest Path's notice")
+  identical(levels(), { Sound_MusicVolume = 0.5, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "and the two levels that were not saved; the player's own stays")
+  identical(account(), { ["sp.whatsNew"] = { was = true }, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {}, ["om.newsSeen"] = { was = "v0.8.15" } }, "only what was written is saved")
+  identical(mine(), { ["sp.whatsNew"] = false, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2, ["om.newsSeen"] = "v0.8.16" }); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
+  assert(chat[1]:find("Other addons|r - set up for you: Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
+  -- its page lists what LittleTurtle did, and says nothing of a sharing that is off
+  reads(helpPage("Other addons"), {
+    "Set for you in the other addons, so they don't ask:",
+    "- OneForAll: news popup off",
+    "- OpenMap: what's new quiet",
+    "- Spoken: feedback invitation hidden",
+    "- Shortest Path: what's new off",
+    "- Forever Fishing: music 50%, ambience 20%, dialogue 20% while fishing",
+    "",
+    "Left to you:",
+    "- Baganator asks once which bag view you want.",
+  }, "the page of a player who had answered already")
+  -- /lt addons answers no question a second time: the player's answers stand. It does set the
+  -- settings again, also the level the player had chosen, which is saved first.
+  chat = {}; lt("addons")
+  now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], answered[part], "after /lt addons, the player's own "..part) end
+  identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "/lt addons sets the levels again"); assert(account()["ff.Sound_MusicVolume"].was == 0.5)
+  assert(line():find("set up for you: Forever Fishing.", 1, true), line())
+  -- and switching it off gives the level back
+  lt("disable addons"); identical(levels(), { Sound_MusicVolume = 0.5 }, "the player's level again, the other two gone"); assert(world.spf.whatsNew == true and me.spoken.Contribute.HideFeedback == false)
+  answered.openmap.worldmap.newsSeen = "v0.8.15"   -- (OpenMap's news are unseen again, as they were)
+  now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], answered[part], "after switching off, the player's own "..part) end
+
+  -- Changed by the player afterwards ------------------------------------------------------------
+  -- Sharing switched off in OpenMap's menu, Shortest Path's notice switched on again, a music
+  -- level chosen in Forever Fishing: each is left at the next login, remembered as the player's,
+  -- and named on the page by its addon. Nothing is said in chat.
+  fresh(); LittleTurtleDB = copy(only); login("Aly")
+  map().friendsShare = false; world.spf.whatsNew = true; levels().Sound_MusicVolume = 0.6; me.spoken.Contribute.HideFeedback = false
+  logout(); login("Aly")
+  assert(map().friendsShare == false and map().shareAsked == true and not openMapSends() and world.spf.whatsNew == true and levels().Sound_MusicVolume == 0.6 and #chat == 0, "left as the player has them")
+  assert(me.spoken.Contribute.HideFeedback == false and st("addons").theirs["spoken.HideFeedback"] == true and shown.spokenInvite == 1, "Spoken's invitation too: the player wants it")
+  assert(theirs()["om.friendsShare"] == true and theirs()["sp.whatsNew"] == true and mine()["om.friendsShare"] == nil and mine()["om.shareAsked"] == true, "and remembered as theirs")
+  openTheMap(); assert(shown.openMapShare == nil, "OpenMap does not ask again: the question is answered")
+  -- (a level is only looked at in the pass, which runs when something has changed: here it has not)
+  assert(mine()["ff.Sound_MusicVolume"] == 0.2 and theirs()["ff.Sound_MusicVolume"] == nil)
+  local page = helpPage("Other addons")
+  assert(page:find("\n- OpenMap: its own map style, what's new quiet\n", 1, true) and not page:find("shares your position", 1, true) and not page:find("Shortest Path: what's new off", 1, true), page)
+  assert(page:find("\n\nLeft as you have it:\n- Your changes in OpenMap, Spoken, Shortest Path and Forever Fishing.", 1, true), page)
+  assert(page:find("\n- Spoken: welcome skipped\n", 1, true), page)
+  -- /lt addons: the settings again; the question the player answered their own way stays answered
+  chat = {}; lt("addons")
+  assert(map().friendsShare == false and world.spf.whatsNew == false and levels().Sound_MusicVolume == 0.2 and me.spoken.Contribute.HideFeedback == true, "/lt addons sets the notice, the level and the invitation, and does not switch the sharing on")
+  assert(theirs()["om.friendsShare"] == true and theirs()["sp.whatsNew"] == nil and account()["sp.whatsNew"].was == true and account()["ff.Sound_MusicVolume"].was == nil, "the first backup stays")
+  -- changed back by hand, a thing is LittleTurtle's again
+  map().friendsShare = true; logout(); login("Aly"); assert(theirs() == nil and mine()["om.friendsShare"] == true and #chat == 0)
+
+  -- Put back by the switch ----------------------------------------------------------------------
+  -- Everything gets back what it held, nil included, where it still holds what LittleTurtle
+  -- wrote. Questie has started by now: it is told to draw again, and no reload is wanted.
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); intro().close:Click(); chat = {}
+  lt("disable addons")
+  assert(world.ofa.welcomeSeen == nil and world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and world.cvars.questPOI == "1",
+    "OneForAll's window is due again, Questie's chooser open again")
+  assert(QuestieTrace.settings.dataCollectionConsent == nil and map().presetAsked == false and map().friendsShare == false and map().shareAsked == nil and not openMapSends(), "QuestieTrace and OpenMap not answered")
+  assert(world.spoken.global.Welcomed == nil and me.spoken.Contribute.HideFeedback == false and world.spf.whatsNew == true and levels() == nil, "Spoken, Shortest Path and Forever Fishing as they were")
+  assert(questieResets == 1 and questieThemes == 0 and ns.reloadNeeded == false, "Questie drew again, once, with its own function")
+  identical(LittleTurtleDB.account, {}, "no backup and no ledger left"); assert(st("addons") == nil and status("addons") == "off")
+  assert(#chat == 2 and chat[1]:find("Other addons|r - the other addons have back what LittleTurtle had answered for you.", 1, true), table.concat(chat, " | "))
+  -- the next login is a new player's again
+  login("Aly"); identical(shown, { ofaWelcome = 1, questieChooser = 1, traceConsent = 1, spokenWelcome = 1, spokenInvite = 1 }, "and they ask again")
+  openTheMap(); assert(shown.openMapPreset == 1, "OpenMap too, on its map")
+  -- Switched on again in the middle of a session: what is still open is answered at once (the
+  -- windows that are up stay up, and what the player clicks in them is theirs). Questie has
+  -- started, so its own function applies the answer and draws; a fresh backup is taken.
+  shown = {}; chat = {}; world.questieGlobal.tutorialObjectiveTypeChosen = false; world.ofa.welcomeSeen = nil; world.spoken.global.Welcomed = nil   -- (not answered in the meantime)
+  lt("enable addons")
+  assert(world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and world.questieGlobal.tutorialObjectiveTypeChosen == true and questieThemes == 1 and questieResets == 0, "Questie's own function, once")
+  identical(questieShows, { objectives = false, theme = "blizzard", poi = "1" }, "and it draws with the answer"); assert(ns.reloadNeeded == false)
+  assert(world.ofa.welcomeSeen == "6.0.0" and map().presetAsked == true and openMapSends() and QuestieTrace.settings.dataCollectionConsent == false and levels().Sound_MusicVolume == 0.2)
+  identical(account(), backup, "a fresh backup"); identical(mine(), written)
+  -- Questie's function missing, or raising an error: the values are written all the same, and a reload is wanted
+  for _, broken in ipairs({ "missing", "error" }) do
+    fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly")
+    if broken == "missing" then questieUtils.ExecuteTheme, questieKept = nil, questieUtils.ExecuteTheme else questieThemeError = "questie changed" end
+    lt("enable addons")
+    assert(world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and ns.reloadNeeded == true and #errors == 0, "Questie's function "..broken..": written, and a reload offered")
+    lt("help"); assert(frames.LittleTurtleIntroReload and frames.LittleTurtleIntroReload._shown)
+    if questieKept then questieUtils.ExecuteTheme, questieKept = questieKept, nil end
+    questieResetError = "questie changed"; ns.reloadNeeded = false
+    lt("disable addons"); assert(world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and ns.reloadNeeded == true and #errors == 0, "the same when it is put back")
+  end
+
+  -- One answer goes back together or not at all. The player switched the sharing off: OpenMap's
+  -- question stays answered when the feature goes, and is not asked again. The same for Questie
+  -- after another theme was picked in its options.
+  fresh(); LittleTurtleDB = copy(only); login("Aly")
+  map().friendsShare = false; questieChoose("questie")
+  lt("disable addons")
+  assert(map().friendsShare == false and map().shareAsked == true, "the sharing answer stays the player's")
+  assert(world.questieGlobal.tutorialObjectiveTypeChosen == true and world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and world.cvars.questPOI == "0", "Questie stays as the player chose")
+  assert(map().presetAsked == false and world.ofa.welcomeSeen == nil, "the answers that were not touched go back")
+  identical(LittleTurtleDB.account, {}); login("Aly"); openTheMap(); openMapChoose(false); openTheMap(); assert(shown.questieChooser == nil and shown.openMapShare == nil, "neither asks again")
+  -- Forever Fishing's levels are three settings: each goes back by itself
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); levels().Sound_AmbienceVolume = 0.7
+  lt("disable addons"); identical(levels(), { Sound_AmbienceVolume = 0.7 }, "the level the player chose stays, the other two go")
+
+  -- Switched off before the pass has run (a click in the options in the first seconds): what
+  -- was answered at the load is put back all the same, because the character has its record
+  fresh(); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(world.ofa.welcomeSeen == "6.0.0" and map().friendsShare == true and me.spoken.Contribute.HideFeedback == true)
+  lt("disable addons")
+  assert(world.ofa.welcomeSeen == nil and map().friendsShare == false and map().shareAsked == nil and map().presetAsked == false and me.spoken.Contribute.HideFeedback == false
+    and world.spoken.global.Welcomed == nil and world.spf.whatsNew == true and world.questie.iconTheme == "questie" and QuestieTrace.settings.dataCollectionConsent == nil, "everything back")
+  identical(LittleTurtleDB.account, {}); assert(st("addons") == nil)
+  -- OneForAll's own news function is back at once, and the news it had asked for show: the feature is off
+  assert(OneForAll.ShowNews == ofaOwnNews); runTimers(); assert(st("addons") == nil and levels() == nil and shown.ofaNews == 1, "and the pass leaves it alone")
+  -- the same without Spoken, where nothing of the character's is set at the login: the record is made for the account's answers
+  local noSpoken = copy(everyAddon); noSpoken.Spoken = nil
+  fresh(noSpoken); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(st("addons") ~= nil and st("addons").status == nil and next(st("addons").backup) == nil and world.ofa.welcomeSeen == "6.0.0")
+  lt("disable addons"); assert(world.ofa.welcomeSeen == nil and map().friendsShare == false and st("addons") == nil, "put back without Spoken too"); identical(LittleTurtleDB.account, {})
+  -- an addon that is gone when the feature is switched off: its things wait for it, the rest go back
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); world.addons.OpenMap = nil; login("Aly"); chat = {}
+  lt("disable addons")
+  assert(said("couldn't put back what was there before: these could not be set back: OpenMap's map question (it is not loaded), OpenMap's sharing question (it is not loaded)"), table.concat(chat, " | "))
+  assert(status("addons") == "failed" and world.ofa.welcomeSeen == nil and account()["om.friendsShare"].was == false and account()["ofa.welcomeSeen"] == nil and mine()["om.friendsShare"] == true, "OpenMap's backup stays")
+  world.addons.OpenMap = true; login("Aly"); assert(map().friendsShare == true, "(nothing by itself while it is off)")
+  lt("restore addons"); assert(map().friendsShare == false and map().presetAsked == false and st("addons") == nil, "and /lt restore addons finishes it"); identical(LittleTurtleDB.account, {})
+  -- in combat a switch waits, like every feature's
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); combat = true; chat = {}
+  lt("disable addons"); assert(map().friendsShare == true and status("addons") == "waiting" and said("combat"))
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(map().friendsShare == false and st("addons") == nil)
+
+  -- Questie, when its answer can't be given at the login --------------------------------------
+  -- Switched on while Questie is still starting: half of it has read the old settings, so
+  -- nothing of Questie's is written. Its chooser comes up, the page says that the answer
+  -- follows, and the next login gives it before Questie starts.
+  fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly", { wait = false })
+  assert(Questie.started == false); lt("enable addons")
+  assert(world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and questieThemes == 0, "Questie is left alone while it starts")
+  assert(world.ofa.welcomeSeen == "6.0.0" and map().friendsShare == true and world.spoken.global.Welcomed == true, "the others are answered")
+  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Questie's objective question", 1, true) and not helpPage("Other addons"):find("- Questie:", 1, true), helpPage("Other addons"))
+  intro().close:Click(); runTimers(); assert(shown.questieChooser == 1, "its chooser comes up, this once")
+  login("Aly"); assert(shown.questieChooser == nil and world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and account()["q.iconTheme"].was == "questie", "the next login answers it")
+  assert(helpPage("Other addons"):find("\n- Questie: Blizzard objectives\n", 1, true) and not helpPage("Other addons"):find("Follows", 1, true))
+  -- A login in combat with the game's own objectives switched off: that setting is not changed
+  -- in combat, and an answer is not given by half. Questie asks; the other answers are tables
+  -- only, and are given.
+  fresh(); LittleTurtleDB = copy(only); world.cvars.questPOI = "0"; login("Aly", { combat = true })
+  assert(world.cvars.questPOI == "0" and world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and shown.questieChooser == 1, "nothing of Questie's in combat")
+  assert(world.ofa.welcomeSeen == "6.0.0" and map().friendsShare == true and world.spoken.global.Welcomed == true and shown.ofaWelcome == nil and shown.spokenWelcome == nil, "the rest is answered at the load")
+  -- out of combat the setting is set with the answer, and saved first
+  fresh(); LittleTurtleDB = copy(only); world.cvars.questPOI = "0"; login("Aly")
+  assert(world.cvars.questPOI == "1" and account()["q.questPOI"].was == "0" and mine()["q.questPOI"] == "1" and shown.questieChooser == nil, "the game's objectives switched on with the answer")
+  lt("disable addons"); assert(world.cvars.questPOI == "0", "and off again with the switch")
+  -- a client without the game's own quest objectives: Questie never asks there, and nothing is answered
+  fresh(); LittleTurtleDB = copy(only); world.cvars.questPOI = nil; login("Aly")
+  assert(shown.questieChooser == nil and world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and account()["q.chosen"] == nil)
+
+  -- Forever Fishing's levels --------------------------------------------------------------------
+  -- 20%, or the player's own level where that is lower: nobody's music gets louder while fishing
+  fresh(); LittleTurtleDB = copy(only); world.cvars.Sound_MusicVolume, world.cvars.Sound_AmbienceVolume = "0.1", "0.15000000596046"; login("Aly")
+  identical(levels(), { Sound_MusicVolume = 0.1, Sound_AmbienceVolume = 0.15, Sound_DialogVolume = 0.2 }, "the lower of the two, in whole percent")
+  assert(levels().Sound_MasterVolume == nil and levels().Sound_SFXVolume == nil, "the master volume and the effects are not written")
+  ffOpenBar(); assert(world.cvars.Sound_MusicVolume == "0.1" and world.cvars.Sound_AmbienceVolume == "0.15000000596046" and world.cvars.Sound_DialogVolume == "0.2", "nothing is louder while fishing"); ffCloseBar()
+  assert(helpPage("Other addons"):find("\n- Forever Fishing: music 10%, ambience 15%, dialogue 20% while fishing\n", 1, true), helpPage("Other addons"))
+  -- music switched off altogether stays off; a level between two percent is rounded down, never up
+  fresh(); LittleTurtleDB = copy(only); world.cvars.Sound_MusicVolume, world.cvars.Sound_AmbienceVolume = "0", "0.146"; login("Aly")
+  assert(levels().Sound_MusicVolume == 0 and levels().Sound_AmbienceVolume == 0.14 and levels().Sound_DialogVolume == 0.2)
+  -- With its fishing bar open at the login (a pole equipped), the game's variables hold Forever
+  -- Fishing's own mix: the player's levels are in its record of what to put back.
+  fresh(); LittleTurtleDB = copy(only); world.cvars.Sound_MusicVolume = "0.1"; login("Aly", { fishing = true, wait = false })
+  assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_DialogVolume == "0" and ForeverFishing.db.soundRestore.Sound_MusicVolume.old == "0.1", "its mix is in force")
+  runTimers(); identical(levels(), { Sound_MusicVolume = 0.1, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "from its record, not from the muted variables")
+  ffCloseBar(); ffOpenBar(); assert(world.cvars.Sound_MusicVolume == "0.1" and world.cvars.Sound_DialogVolume == "0.2", "from the next time the bar opens"); ffCloseBar()
+  -- Where its record does not have a channel's level, that channel waits: for a login that
+  -- finds the mix released. Nothing is guessed from a muted variable.
+  fresh(); LittleTurtleDB = copy(only)
+  local realOpen = ffOpenBar
+  ffOpenBar = function()   -- (its record of the music is in a form LittleTurtle can't read)
+    realOpen(); local entry = ForeverFishing.db.soundRestore.Sound_MusicVolume
+    entry.old, entry.hidden = nil, entry.old
+  end
+  login("Aly", { fishing = true })
+  identical(levels(), { Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "the channel whose level can't be told is not written"); assert(account()["ff.Sound_MusicVolume"] == nil)
+  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Forever Fishing's sound levels", 1, true), helpPage("Other addons"))
+  intro().close:Click(); logout(); login("Aly", { fishing = true }); assert(levels().Sound_MusicVolume == nil and #chat == 0, "still fishing at the next login: still waiting, and not a word")
+  ffOpenBar = realOpen
+  logout(); login("Aly"); assert(levels().Sound_MusicVolume == 0.2 and line():find("brought up to date: Other addons.", 1, true), "the first login that finds the mix released writes it: "..line())
+  logout(); login("Aly"); assert(#chat == 0)
+  -- Its author changes the format of its settings, and its reset drops the levels: LittleTurtle
+  -- set them, now they are gone, so they are written again, with one line in chat
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); logout(); ffSchema = 7
+  login("Aly", { wait = false }); assert(ForeverFishing.db.soundFocusVolumes == nil and ForeverFishing.db.uiSchemaVersion == 7, "its reset")
+  runTimers(); identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "written again")
+  assert(line():find("brought up to date: Other addons.", 1, true) and not intro(), line()); identical(account(), backup, "the first backup stands")
+  logout(); login("Aly"); assert(#chat == 0, "once")
+  -- a level the player chose is not a reset: left, at whatever login looks at it
+  levels().Sound_DialogVolume = 0.9; logout(); ffSchema = 8; login("Aly")
+  identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "(its reset took the player's level too: nothing is saved, so 20% again)")
+  levels().Sound_DialogVolume = 0.9; levels().Sound_MusicVolume = nil; logout(); login("Aly")
+  identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.9 }, "one level gone, one chosen: the first is written, the second left")
+  assert(theirs()["ff.Sound_DialogVolume"] == true and line():find("brought up to date: Other addons.", 1, true))
+  -- once the levels are there, a login with the fishing bar open is like any other: the feature
+  -- is not looked at again for it
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); local around = st("addons").around; logout()
+  login("Aly", { fishing = true }); assert(st("addons").around == around and #chat == 0 and world.cvars.Sound_MusicVolume == "0.2"); ffCloseBar()
+  -- Never before the pass: a saved table made at the load would look like an old save to
+  -- Forever Fishing, and its reset would drop the levels at once
+  fresh(); LittleTurtleDB = copy(only); login("Aly", { world = false, wait = false })
+  assert(ForeverFishingDB.soundFocusVolumes == nil and next(ForeverFishingDB) ~= nil and ForeverFishing.db.uiSchemaVersion == 6, "nothing of LittleTurtle's in it at the load")
+  -- its settings not built yet when the pass runs (no login of its own): nothing is written into them
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then ForeverFishing = { db = nil } end end
+  local realPrompts = promptsLogin
+  promptsLogin = function(o) local ff = ForeverFishing ForeverFishing = nil realPrompts(o) ForeverFishing = ff end
+  login("Aly"); promptsLogin = realPrompts
+  assert(ForeverFishingDB == nil and account()["ff.Sound_MusicVolume"] == nil and #errors == 0)
+  assert(helpPage("Other addons"):find("\n\nNot set:\n- Forever Fishing's sound levels: not in this version of it.", 1, true), helpPage("Other addons"))
+
+  -- Kept up to date -------------------------------------------------------------------------------
+  -- An addon that arrives after the setup (OpenMap, for a character set up before it was
+  -- installed): its questions are answered at the load of the next login, and the pass says in
+  -- its one line that the feature was brought up to date. The page then tells of the sharing.
+  local noMap = copy(everyAddon); noMap.OpenMap = nil
+  fresh(noMap); LittleTurtleDB = copy(only); login("Aly"); intro().close:Click()
+  assert(not helpPage("Other addons"):find("OpenMap", 1, true), "no word of an addon that is not there"); intro().close:Click()
+  logout(); world.addons.OpenMap = true; login("Aly")
+  assert(map().presetAsked == true and map().friendsShare == true and account()["om.friendsShare"].was == false and mine()["om.shareAsked"] == true, "answered at the next login")
+  openTheMap(); assert(shown.openMapPreset == nil and shown.openMapShare == nil)
+  assert(line():find("brought up to date: Other addons.", 1, true) and not intro(), line())
+  assert(helpPage("Other addons"):find("\n\nOpenMap shares your position, class and level with your guild and with friends who use OpenMap.\n- Switch it off: ", 1, true))
+  logout(); login("Aly"); assert(#chat == 0, "once")
+  -- OpenMap is updated: its "what's new" is marked as seen at the load, so it neither says so in
+  -- chat nor pulses its button. Not a word from LittleTurtle either. The switch gives it back.
+  logout(); openMapVersion = "v0.8.16"; login("Aly")
+  assert(shown.openMapNews == nil and map().newsSeen == "v0.8.16" and account()["om.newsSeen"].was == "v0.8.15" and mine()["om.newsSeen"] == "v0.8.16" and #chat == 0, "OpenMap's news, quiet")
+  logout(); openMapVersion = "v0.8.17"; login("Aly"); assert(shown.openMapNews == nil and map().newsSeen == "v0.8.17" and account()["om.newsSeen"].was == "v0.8.15", "and the next; the first backup stands")
+  lt("disable addons"); assert(map().newsSeen == "v0.8.15"); login("Aly"); assert(shown.openMapNews == 1, "switched off, OpenMap tells of its update again")
+  -- Shortest Path is updated: nothing said, its notice being off (with it on, it says so)
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); logout(); spfVersion = "1.51.4"; login("Aly"); assert(shown.spfNews == nil)
+  fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly"); logout(); spfVersion = "1.51.4"; login("Aly"); assert(shown.spfNews == 1, "(the mock: it does, without the feature)")
+  -- the notice is switched off at the load, so also at the login the feature first runs on an existing install
+  LittleTurtleDB.enabled.OtherAddons = true; spfVersion = "1.51.5"; login("Aly"); assert(shown.spfNews == nil and world.spf.whatsNew == false)
+  -- A later version of LittleTurtle answers differently: 30% for the fishing levels, the
+  -- invitation of Spoken's left to the player, and no answer to OpenMap's sharing question. A
+  -- thing that still holds what LittleTurtle wrote follows; a line taken out is given back.
+  local function later(ns)
+    ns.otherAddons.foreverFishing.level = 0.3
+    ns.otherAddons.spoken.hideFeedback = nil
+    ns.otherAddons.openMap.friendsShare = nil
+  end
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); levels().Sound_AmbienceVolume = 0.5; logout()
+  newVersion = later; login("Aly")
+  identical(levels(), { Sound_MusicVolume = 0.3, Sound_AmbienceVolume = 0.5, Sound_DialogVolume = 0.3 }, "the levels follow, the one the player chose does not")
+  assert(map().friendsShare == false and map().shareAsked == nil and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == nil and not openMapSends(), "the sharing answer is taken back")
+  assert(me.spoken.Contribute.HideFeedback == false and st("addons").backup["spoken.HideFeedback"] == nil and st("addons").ours["spoken.HideFeedback"] == nil, "and so is Spoken's setting")
+  assert(map().presetAsked == true and world.ofa.welcomeSeen == "6.0.0", "the rest stays")
+  assert(line():find("brought up to date: Other addons. What you had changed by hand was left as you have it.", 1, true), line())
+  openTheMap(); assert(shown.openMapShare == 1, "OpenMap asks the question LittleTurtle no longer answers")
+  logout(); login("Aly"); assert(#chat == 0, "once")
+  -- the player had switched the sharing off: a line taken out leaves that alone
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); map().friendsShare = false; logout(); newVersion = later; login("Aly")
+  assert(map().friendsShare == false and map().shareAsked == true, "left as the player has it: the question stays answered, and OpenMap does not ask again")
+  assert(account()["om.shareAsked"] == nil and account()["om.friendsShare"] == nil and mine()["om.shareAsked"] == nil and (theirs() or {})["om.friendsShare"] == nil, "and it is no longer LittleTurtle's")
+  openTheMap(); assert(shown.openMapShare == nil)
+  newVersion = nil
+
+  -- An account that an earlier release set up (v2: no such feature, no record of it), whose
+  -- player has met and answered every window. The first login with this version: the feature
+  -- is applied for the first time, changes nothing they chose, sets the three settings, and
+  -- says so in one line; the help window stays shut.
+  fresh(); LittleTurtleDB = copy(off); login("Aly"); intro().close:Click()
+  questieChoose("questie"); QuestieTrace.settings.dataCollectionConsent = false; openTheMap(); openMapChoose(false); openTheMap(); openMapAnswer(false)
+  logout(); login("Aly"); local chose = saved()
+  logout(); LittleTurtleDB.enabled.OtherAddons = nil; legacy()
+  login("Aly")
+  identical(shown, { traceLine = 1 }); assert(not intro() and st("addons").status == "applied")
+  now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], chose[part], "a v2 player's own "..part) end
+  assert(not openMapSends() and me.spoken.Contribute.HideFeedback == true and world.spf.whatsNew == false and levels().Sound_MusicVolume == 0.2)
+  assert(line():find("Other addons|r - set up for you: Spoken, Shortest Path and Forever Fishing.", 1, true), line())
+  logout(); login("Aly"); assert(#chat == 0 and not intro())
+
+  -- Never breaks another addon, and never raises an error because one changed --------------------
+  -- Each case: a piece of an addon that is not what it was. The prompt that needs it does
+  -- nothing, no error reaches the game, the other prompts are answered, and the page says what
+  -- was not found.
+  local function without(what, tweak, check, notSet)
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = tweak
+    login("Aly")
+    assert(#errors == 0, what..": an error reached the game: "..tostring(errors[1]))
+    assert(world.spf.whatsNew == false or what:find("Shortest Path"), what..": the other prompts are still answered")
+    check()
+    local page = helpPage("Other addons")
+    if notSet then assert(page:find("\nNot set:\n", 1, true) and page:find("\n- "..notSet..": not in this version of it.", 1, true), what..": "..page) end
+    pagesFit(what); intro().close:Click()
+    -- and switching off is as safe
+    lt("disable addons"); assert(#errors == 0 and st("addons") == nil, what..": switching off")
+  end
+  without("OneForAll without WelcomeDue", function(when) if when == "early" then OneForAll.WelcomeDue = nil end end,
+    function() assert(world.ofa.welcomeSeen == nil and account()["ofa.welcomeSeen"] == nil and map().friendsShare == true) end, "OneForAll's setup window")
+  without("a WelcomeDue that raises an error", function(when) if when == "early" then OneForAll.WelcomeDue = function() error("changed") end end end,
+    function() assert(world.ofa.welcomeSeen == nil and account()["ofa.welcomeSeen"] == nil) end)
+  -- a later OneForAll with another setup window: the id LittleTurtle knows does not mark it as
+  -- seen. The write is taken back, nothing is recorded, and the window shows itself.
+  without("OneForAll with a newer setup window", function(when) if when == "early" then ofaWelcomeId = "7.0.0" end end,
+    function() assert(shown.ofaWelcome == 1 and account()["ofa.welcomeSeen"] == nil and mine()["ofa.welcomeSeen"] == nil, "the write is undone and its window shows") end)
+  without("OneForAll without ShowNews", function(when) if when == "early" then OneForAll.ShowNews = nil end end,
+    function() assert(OneForAll.ShowNews == nil and world.ofa.welcomeSeen == "6.0.0") end, "OneForAll's news popup")
+  without("Questie with a placeholder for its settings", function(when) if when == "early" then Questie.db = { profile = { minimap = {} } } end end,
+    function() assert(account()["q.chosen"] == nil and world.questie.iconTheme == "questie") end, "Questie's objective question")
+  without("a Questie whose settings raise an error", function(when) if when == "early" then Questie.db.global = setmetatable({}, { __index = function() error("questie changed") end, __newindex = function() error("questie changed") end }) end end,
+    function() assert(account()["q.chosen"] == nil and world.questie.iconTheme == "questie") end, "Questie's objective question")
+  without("an OpenMap whose settings raise an error", function(when) if when == "early" then OpenMapDB.worldmap = setmetatable({}, { __index = function() error("openmap changed") end, __newindex = function() error("openmap changed") end }) end end,
+    function() assert(account()["om.friendsShare"] == nil and account()["om.presetAsked"] == nil and world.ofa.welcomeSeen == "6.0.0") end, "OpenMap's map question")
+  without("an OpenMap without sharing", function(when) if when == "early" then OpenMapDB.worldmap.friendsShare = nil end end,
+    function() assert(map().friendsShare == nil and map().shareAsked == nil and map().presetAsked == true) end, "OpenMap's sharing question")
+  without("an OpenMap without its notes", function(when) if when == "early" then OpenMap.MapChangelog = nil end end,
+    function() assert(map().presetAsked == true and map().friendsShare == true) end, "OpenMap's what's new")
+  -- an OpenMap that does not say whether it is a new install: its first question can't be told
+  -- from a setting that is not there at the load. OpenMap marks it as not asked at its login,
+  -- and the pass answers it then, a few seconds into the session.
+  local function noFresh(when) if when == "early" then openMapModule.fresh = nil end end
+  without("an OpenMap without `fresh`", noFresh,
+    function() assert(map().presetAsked == true and account()["om.presetAsked"].was == false and map().friendsShare == true); openTheMap(); assert(shown.openMapPreset == nil, "answered by the pass") end)
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = noFresh; login("Aly", { wait = false })
+  assert(map().presetAsked == false and account()["om.presetAsked"] == nil and map().friendsShare == true, "(not at the load)"); runTimers(); assert(map().presetAsked == true)
+  without("a Spoken without its settings object", function(when) if when == "late" then SpokenEnv.Addon = nil end end,
+    function() assert(world.spoken.global.Welcomed == nil and st("addons").backup["spoken.HideFeedback"] == nil) end, "Spoken's welcome")
+  without("a Spoken without the invitation's settings", function(when) if when == "late" then SpokenEnv.Addon.db.profile.Contribute = nil end end,
+    function() assert(world.spoken.global.Welcomed == true and st("addons").ours == nil) end, "Spoken's feedback invitation")
+  without("a Shortest Path without the setting", function(when) if when == "early" then ShortestPathForeverDB.whatsNew = nil end end,
+    function() assert(world.spf.whatsNew == nil and account()["sp.whatsNew"] == nil and map().friendsShare == true) end, "Shortest Path's what's new")
+  -- an install of an older OpenMap, with settings and no note of the first question: OpenMap
+  -- answers that itself, and LittleTurtle writes nothing for it
+  fresh(); world.openmap = { worldmap = { friendsShare = false } }; LittleTurtleDB = copy(only); login("Aly")
+  assert(map().presetAsked == true and account()["om.presetAsked"] == nil and account()["om.friendsShare"].was == false and map().friendsShare == true)
+  -- none of the addons there, and OneForAll itself gone: nothing happens, and nothing is raised
+  fresh({}); LittleTurtleDB = copy(only); login("Aly", { noOneForAll = true })
+  assert(#errors == 0 and account() == nil and st("addons").status == "applied")
+  reads(helpPage("Other addons"), { "Set for you in the other addons, so they don't ask:", "- Nothing was waiting for an answer." }, "with no addon at all")
+  -- a client without the game's timers (gone by LittleTurtle's PLAYER_LOGIN here): OneForAll's
+  -- function is put back at once, not held back for good, and nothing errors
+  fresh(); LittleTurtleDB = copy(only)
+  local timer, withTimers = C_Timer, promptsLogin
+  promptsLogin = function(o) withTimers(o); C_Timer = nil end
+  login("Aly", { world = false, wait = false }); C_Timer, promptsLogin = timer, withTimers
+  assert(OneForAll.ShowNews == ofaOwnNews and #errors == 0, "the news function is OneForAll's own again")
+
+  -- The page in its other states ----------------------------------------------------------------
+  -- switched off: what it would set, and that the sharing comes with it
+  fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly", { wait = false })
+  reads(helpPage("Other addons"), {
+    "|cff999999Off. Switch it on in the options.|r",
+    "",
+    "Sets these in the other addons, so they don't ask:",
+    "- OneForAll: setup window skipped, news popup off",
+    "- Questie: Blizzard objectives",
+    "- QuestieTrace: no data collection",
+    "- OpenMap: its own map style, sharing on, what's new quiet",
+    "- Spoken: welcome skipped, feedback invitation hidden",
+    "- Shortest Path: what's new off",
+    "- Forever Fishing: other sounds at 20% while fishing, not muted",
+    "",
+    "With this on, OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
+    "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
+    "",
+    "Left to you:",
+    "- Baganator asks once which bag view you want.",
+  }, "the page while it is switched off")
+  assert(helpPage("LittleTurtle"):find("\n- Other addons: |cff999999Off|r\n", 1, true))
+  -- The worst there is for its room: every addon there, its page under a status with a long
+  -- reason, things of four addons not found, one waiting, and the player's own changes in two.
+  fresh(); LittleTurtleDB = copy(only)
+  promptsTweak = function(when)
+    if when == "early" then OneForAll.WelcomeDue, OneForAll.ShowNews, OpenMap.MapChangelog, ShortestPathForeverDB.whatsNew = nil, nil, nil, nil end
+    if when == "late" then SpokenEnv.Addon.db.profile.Contribute = nil end
+  end
+  login("Aly"); questieChoose("questie"); map().friendsShare = false
+  ffOpenBar(); ForeverFishing.db.soundRestore.Sound_MusicVolume = {}; levels().Sound_MusicVolume = nil   -- (a level is gone, and can't be worked out while its bar is open)
+  st("addons").updateError = ("an addon said this and that about its settings "):rep(8)
+  local worst = helpPage("Other addons")
+  assert(worst:find("^|cffffd100Couldn't be brought up to date: ") and worst:find("\n- /lt addons tries again.\n\n", 1, true), worst)
+  assert(worst:find("\n\nNot set:\n- OneForAll's setup window: not in this version of it.\n- OneForAll's news popup: not in this version of it.\n- OpenMap's what's new: not in this version of it.\n- and 2 more\n", 1, true), worst)
+  assert(worst:find("\n\nFollows at your next login:\n- Forever Fishing's sound levels\n\nLeft as you have it:\n- Your changes in Questie and OpenMap.", 1, true), worst)
+  pagesFit("Other addons at its worst")
+  eachPage(function(heading, text)
+    if heading ~= "Other addons" then return end
+    local lines = intro().body:GetStringHeight() / 15
+    assert(lines >= 24 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
+  end)
+  -- the page has lists, short lines and no dash as an aside, like the others
+  for _, text in ipairs({ worst, table.concat(fullPage, "\n") }) do
+    assert(text:find("\n- ", 1, true) and not text:find("\226\128\148", 1, true) and not text:find(" - ", 1, true))
+    for l in (text.."\n"):gmatch("(.-)\n") do assert(#l <= 120 or l:find("^|cffffd100Couldn't"), "a long line: "..l) end
+  end
+
+  -- With every feature on (a real new install) ---------------------------------------------------
+  -- All six are applied, in order, with Other addons last; its line is one of the six.
+  fresh(); login("Aly")
+  for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks", "addons" }) do assert(st(key).status == "applied", key.." is "..tostring(st(key).status)) end
+  identical(shown, { traceLine = 1 }); assert(#errors == 0 and #chat == 7 and chat[6]:find("Other addons|r - set up for you: ", 1, true) and intro()._shown, table.concat(chat, " | "))
+  reads(helpPage("Other addons"), fullPage, "the same page with everything on"); pagesFit("a new install, every feature and every addon")
+  identical(mine(), written, "the same answers")
+  -- Map marks' page follows what really draws the quests. LittleTurtle's answer to Questie's
+  -- chooser: quest givers and turn-ins from Questie, the objectives from the game.
+  local function quests() return helpPage("Map marks"):match("\n(%- Quests[^\n]*)\n") end
+  assert(quests() == "- Quests: Questie (givers, turn-ins), the game (objectives)", quests())
+  -- the player picks "Questie Objectives" in Questie's options after all
+  questieChoose("questie"); assert(quests() == "- Quests on the map and minimap: Questie", quests())
+  -- both draw them (Questie's default before its chooser is answered), or neither
+  world.cvars.questPOI = "1"; assert(quests() == "- Quests: Questie, and the game draws objectives too", quests())
+  world.questie.enableObjectives = false; world.cvars.questPOI = "0"; assert(quests() == "- Quests: Questie (givers, turn-ins). Objectives are off", quests())
+  pagesFit("Map marks with the game's objectives")
+  -- and with the feature off on a new install, Questie's chooser decides: unanswered, both draw
+  fresh(); LittleTurtleDB = copy(off); login("Aly"); assert(quests() == "- Quests: Questie, and the game draws objectives too", quests())
+  -- a second character with everything on
+  fresh(); login("Aly"); login("Bo"); identical(shown, { traceLine = 1 }); assert(st("addons").status == "applied" and me.spoken.Contribute.HideFeedback == true and #errors == 0)
+
+  -- The framework's early phase -----------------------------------------------------------------
+  -- It runs the `early` of every feature that has one and is switched on, at the load and at
+  -- the login, with errors trapped; a record made early counts as not applied yet.
+  fresh(); LittleTurtleDB = copy(only); login("Aly")
+  local moments = {}
+  ns.features.addons.early = function(moment) moments[#moments + 1] = moment if moment == "login" then error("early exploded") end end
+  ns:RunEarly("loaded"); ns:RunEarly("login")
+  assert(table.concat(moments, " ") == "loaded login" and #errors == 1 and errors[1]:find("early exploded", 1, true), "both moments, and an error is trapped and reported")
+  ns.db.enabled.OtherAddons = false; ns:RunEarly("loaded"); assert(#moments == 2, "not for a feature that is switched off")
+  for _, key in ipairs(featureKeys) do assert(ns.features[key].early == nil, key.." has no early phase") end
+  fresh(); login("Aly", { world = false, wait = false })
+  local early = ns:EarlyState("layout")
+  assert(early == st("layout") and early.status == nil and type(early.backup) == "table" and status("layout") == "notyet" and ns:EarlyState("layout") == early, "a record made early: there, without a status, and not applied yet")
+
+  -- The manifest: an answer given at the load needs its addon loaded before LittleTurtle.
+  -- QuestieTrace is listed for that (its saved table is made or read then); OpenMap, Questie and
+  -- Shortest Path were there for Map marks, OneForAll is a dependency.
+  local deps = toc:match("## OptionalDeps:([^\n]*)") or ""
+  for _, addon in ipairs({ "QuestieTrace", "OpenMap", "Questie", "ShortestPathForever" }) do assert((deps..","):find(" "..addon..",", 1, true), addon.." is not in the .toc's OptionalDeps: "..deps) end
+  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddons.lua\n", 1, true), "the two new files, the data first")
+
+  -- The docs ------------------------------------------------------------------------------------
+  -- The README has the feature, each answer, the sharing with its way out, the fishing levels
+  -- and what the switch does; the CurseForge description says what is answered, that OpenMap
+  -- shares the player's place and where to stop that, that Baganator still asks, and the sizes.
+  for _, words in ipairs({
+    "## Other addons", "`/lt addons`", "marked as seen, and nothing in it is switched on", "\"Blizzard Objectives\"", "data collection: no", "\"OpenMap\", which changes nothing",
+    "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
+    "Baganator's welcome is left alone", "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
+    "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
+  }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
+  for _, words in ipairs({
+    "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
+    "Baganator still asks once", "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
+  }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
+  assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
+
+  say("ADDONS OK")
 end
 ''')
 
