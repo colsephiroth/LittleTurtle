@@ -24,6 +24,7 @@
 --       apply = function(state, force) return true, "for the chat window", "a short remark" end,
 --       restore = function(state) return true, "for the chat window" end,
 --       describe = function(state) return "text for its page in the help window" end,
+--                                      -- short, with "-" lists; see Core\IntroWindow.lua
 --       targets = function() return ns.itsData end,   -- the data its targets come from, see below
 --       -- optional:
 --       baseline = function(shared) return { id = value } end, -- what the release v2 set, see below
@@ -119,6 +120,7 @@ ns.featureOrder = {}   -- lowest `order` first
 ns.reloadNeeded = false -- true once something was applied or put back that wants a /reload
 
 local LOGIN_DELAY = 3  -- seconds after the world has loaded, so the loading screen is gone
+local REASON_ROOM = 160 -- how many characters of a reason the help window shows
 local READY_TRIES = 10 -- how often, a second apart, the first pass waits for a feature's `ready`
 
 local pending = {}     -- pending[key] = true | "switch" | "again": waiting for combat to end
@@ -521,6 +523,29 @@ function ns:Kept(key, shared)
     return kept
 end
 
+-- A block for a page of the help window: a line, then the items as a "-" list. A long list is
+-- cut short, because the pages have to fit their window: the first `most` (three unless given)
+-- and "- and 4 more". Nil when there is nothing to list.
+function ns.Listed(title, items, most)
+    if #items == 0 then return nil end
+    most = most or 3
+    if #items == most + 1 then most = #items end -- "and 1 more" would take the line that names it
+    local lines = { title }
+    for i = 1, math.min(#items, most) do lines[#lines + 1] = "- " .. items[i] end
+    if #items > most then lines[#lines + 1] = ("- and %d more"):format(#items - most) end
+    return table.concat(lines, "\n")
+end
+
+-- A text cut to `room` characters at most, at a word, with "..." where something was left out.
+-- For a reason in the help window: it was said in full in chat when it happened, and a page
+-- with a long one still has to fit the window.
+function ns.Cut(text, room)
+    text = tostring(text)
+    if #text <= room then return text end
+    local cut = text:sub(1, room - 3)
+    return (cut:match("^(.*%S)%s+%S*$") or cut) .. "..."
+end
+
 -- As many of the words as fit in `room` characters, then "and 3 more": "a, b, c and 3 more".
 -- At least one word is named. For the help window, whose pages have to fit their window.
 function ns.Some(words, room)
@@ -852,7 +877,7 @@ function ns:RunSetup()
     local char = self:CharState()
     if applied > 0 and not char.introShown then
         char.introShown = true
-        self:Print("this character is set up. /lt help shows what changed and how to undo it.")
+        self:Print("this character is set up. /lt help shows what changed.")
         self:ShowIntro()
     end
 end
@@ -900,39 +925,46 @@ ns:RegisterCommand("restore", function(text)
             feature.module:Print("is already switched off.")
         end
     end
-end, "<feature|all>: switch a setup feature off and put back what was there before")
+end, "<feature|all>: switch a part off and get back what you had")
 
--- Where a feature stands on this character: a kind ("applied", "stale", "off", "waiting",
--- "failed", "needs" or "notyet") and the words for it.
+-- Where a feature stands on this character, for the help window:
+--   a kind    "applied", "stale", "off", "waiting", "failed", "needs" or "notyet"
+--   a word or two for it, for the list on the first page ("Applied", "Off", "Failed")
+--   the lines that say more on the feature's own page, the first a sentence and the rest a "-"
+--   list; nil when it is simply applied. What goes with "applied" (a setting this client lacks,
+--   an addon that is not loaded: state.note) is said by the feature itself, in its `describe`.
 function ns:FeatureStatus(feature)
     local state = self:FeatureState(feature.key)
+    -- "Couldn't apply: the reason." and, unless the reason says what to type already, how to try
+    -- again. A long reason is cut short (REASON_ROOM): the page has to fit the window.
+    local function Why(lead, reason, command)
+        reason = ns.Cut(reason, REASON_ROOM)
+        local lines = { lead .. (reason:find("%.%.%.$") and reason or (reason:gsub("%.$", "") .. ".")) }
+        if not reason:find("/lt ", 1, true) then lines[2] = ("- /lt %s tries again."):format(command) end
+        return lines
+    end
     if pending[feature.key] then
-        return "waiting", "Waiting for combat to end"
+        return "waiting", "Waiting for combat", { "Waiting for combat to end." }
     end
     if not feature.module.enabled then
         if state and state.restoreError then
-            return "failed", "Switched off, but what was there before couldn't be put back: " .. state.restoreError
+            return "failed", "Off, not put back", Why("Off, but what you had couldn't be put back: ", state.restoreError, "restore " .. feature.key)
         end
-        return "off", "Switched off"
+        return "off", "Off", { "Off. Switch it on in the options." }
     end
     if not state then
         local missing = Missing(feature)
         if missing then
-            return "needs", (missing:gsub("^%l", string.upper))
+            local words = missing:gsub("^%l", string.upper)
+            return "needs", words, { words .. ".", "- Nothing is changed until then." }
         end
-        return "notyet", "Not applied yet"
+        return "notyet", "Not applied yet", { "Not applied yet." }
     end
     if state.status ~= "applied" then
-        return "failed", "Couldn't apply: " .. tostring(state.reason)
+        return "failed", "Failed", Why("Couldn't apply: ", state.reason, feature.key)
     end
     if state.updateError then
-        local words = "Applied, but couldn't be brought up to date: " .. state.updateError
-        -- the reason may say what to type already
-        if not state.updateError:find("/lt ", 1, true) then words = ("%s. /lt %s tries again"):format(words, feature.key) end
-        return "stale", words
-    end
-    if state.note then
-        return "applied", "Applied (" .. state.note .. ")"
+        return "stale", "Applied, not up to date", Why("Couldn't be brought up to date: ", state.updateError, feature.key)
     end
     return "applied", "Applied"
 end

@@ -4,6 +4,16 @@ local _, ns = ...
 
 ns.oneForAllProfileName = "LittleTurtle"
 
+-- What the help window says of the profile below: a short list, not every setting (the README
+-- names more). { words, the qol settings they stand for }: a line is shown while one of them is
+-- on in the profile. Changing this changes nothing in the profile.
+ns.oneForAllHelp = {
+    { "Auto accept and turn in quests", "autoAccept", "autoTurnIn" },
+    { "Sell junk and repair", "sellJunk", "autoRepair" },
+    { "Loot feed", "lootFeed" },
+    { "Quest progress on nameplates", "questMarks" },
+}
+
 ns.oneForAllProfile = {
     browse = {
         hiddenBrackets = {},

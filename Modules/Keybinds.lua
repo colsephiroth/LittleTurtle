@@ -36,7 +36,7 @@ local _, ns = ...
 
 local M = ns:NewModule("Keybinds", {
     title = "Keybindings",
-    desc = "The LittleTurtle keybindings: the same keys on every action bar, with a modifier per bar. Your keybindings are saved first. Then the keys the game binds by default are put back to their defaults and LittleTurtle's keys are applied. Keys you or other addons have bound elsewhere are left alone, unless LittleTurtle uses that key. Switching it off puts back the keys LittleTurtle changed, as they were before.",
+    desc = "The same keys on every action bar, with a modifier per bar. Keys bound elsewhere are left alone. Off: the keys LittleTurtle changed go back to what you had before.",
     defaultEnabled = true,
     section = "Setup",
     order = 20,
@@ -167,7 +167,7 @@ do
     for _, section in ipairs(data.sections) do
         M.options[#M.options + 1] = {
             key = section.key, name = section.label, default = section.default, choices = choices,
-            tooltip = "The modifier held with this bar's keys. Each modifier is used by one bar, so picking one that is taken swaps the two. While Keybindings is on, the keys are bound again straight away with the new modifiers, and the keys the old ones used go back to what they were.",
+            tooltip = "The modifier held with this bar's keys. Picking one that another bar uses swaps the two.",
             get = function() return M:Modifiers()[section.key] end,
             set = function(value) M:SetModifier(section.key, value) end,
         }
@@ -1009,69 +1009,75 @@ end
 ------------------------------------------------------------------------------------------------
 -- The help window's page
 
-local function Capital(text)
-    return text:sub(1, 1):upper() .. text:sub(2)
-end
-
-function M:Describe()
+-- Its page (how the pages are written: Core\IntroWindow.lua). The modifiers are the player's
+-- choice, so every line that names one follows it.
+function M:Describe(state)
     local modifiers = self:Modifiers()
-    local names = data.modifierNames
+    local names, help = data.modifierNames, data.help
     local barKeys = data.sections[1].keys
     local function Row(first) -- four keys, from the button they start at
-        return table.concat(barKeys, " ", first, first + 3)
+        return "    " .. table.concat(barKeys, " ", first, first + 3)
+    end
+    -- "Alt-Z", or "Z" with no modifier
+    local function Shown(modifier, key)
+        return modifier == "NONE" and key or (names[modifier] .. "-" .. key)
     end
 
-    local lines = {
-        ("Every action bar uses the same twelve keys, each bar with its own modifier. With the LittleTurtle layout a bar is four buttons wide and three rows tall, and the keys sit on it like on the keyboard: %s on the top row, %s in the middle, %s on the bottom."):format(Row(9), Row(5), Row(1)),
-        "",
-    }
+    -- The keys as they sit on a bar of the LittleTurtle layout: the top row first.
+    local lines = { "Every action bar uses the same keys, laid out like your keyboard:", Row(9), Row(5), Row(1), "Modifiers:" }
     for _, section in ipairs(data.sections) do
         local modifier = modifiers[section.key]
+        local label = help.sections[section.key] or section.label
         if section.extra then
-            lines[#lines + 1] = ("%s (this character's extra bar): %s"):format(Capital(self:ExtraBar().label), ExtraKeysText(modifier))
+            local keys = table.concat(extraKeys, " ")
+            lines[#lines + 1] = ("- %s: %s"):format(label, modifier == "NONE" and keys or (names[modifier] .. " + " .. keys))
         else
-            lines[#lines + 1] = ("%s: %s"):format(section.label, modifier == "NONE" and "no modifier" or names[modifier])
+            lines[#lines + 1] = ("- %s: %s"):format(label, modifier == "NONE" and "none" or names[modifier])
         end
     end
 
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Also: G interacts with your target, A and D strafe, and 5 to =, the keys that flip action bar pages and the default pet bar keys are unbound. Self-cast on a modifier key is off, so every modifier is free for a bar."
-
-    -- What the bar keys used to do, on the extra bar's layer; the same keys are skipped as in
-    -- WriteScheme (with no modifier there, bare G interacts).
-    local taken, moved = {}, {}
+    -- The keys that are not on a bar: the fixed ones (keys that do the same thing share a line),
+    -- then what the bar keys used to do, on the extra bar's layer. The same keys are skipped as
+    -- in WriteScheme (with no modifier there, bare G interacts).
+    lines[#lines + 1] = "Other keys:"
+    local taken, last = {}, nil
     for _, entry in ipairs(data.fixed) do
         taken[entry[1]] = true
+        local what = entry[2] and (help.commands[entry[2]] or entry[2])
+        if what and last and last.what == what then
+            last.keys = last.keys .. " / " .. entry[1]
+            lines[last.at] = ("- %s: %s"):format(last.keys, what)
+        elseif what then
+            lines[#lines + 1] = ("- %s: %s"):format(entry[1], what)
+            last = { what = what, keys = entry[1], at = #lines }
+        end
     end
     for _, barKey in ipairs(extraKeys) do
         taken[KeyFor(modifiers.extra, barKey)] = true
     end
     for _, entry in ipairs(data.extraTail) do
-        local key = KeyFor(modifiers.extra, entry[1])
-        if not taken[key] then
-            local shown = modifiers.extra == "NONE" and key or (names[modifiers.extra] .. "-" .. entry[1])
-            moved[#moved + 1] = shown .. " " .. entry[3]:match("^[^;]+")
+        if not taken[KeyFor(modifiers.extra, entry[1])] then
+            lines[#lines + 1] = ("- %s: %s"):format(Shown(modifiers.extra, entry[1]), help.commands[entry[2]] or entry[3]:match("^[^;]+"))
         end
     end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "What those keys did before is on the extra bar's layer: " .. table.concat(moved, ", ") .. "."
+    lines[#lines + 1] = "Change the modifiers in the options. Your old keys come back when you switch this off."
+    local blocks = { table.concat(lines, "\n") }
 
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Change the modifiers under Keybinding modifiers in the options, or with /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt."
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Your keybindings are saved first. Then every key the game binds by default is put back to its default, and LittleTurtle's keys are applied. Keys you or other addons have bound elsewhere are left alone, unless LittleTurtle uses that key. Switching Keybindings off puts back the keys LittleTurtle changed. A modifier change or /lt keybinds applies again: a key you bound by hand on a default key or on one of LittleTurtle's keys is then overwritten."
-
+    -- Keys the game would not take at the last apply.
+    if state and state.status == "applied" and state.note then
+        blocks[#blocks + 1] = ns.Listed("Not bound:", { state.note:gsub("^%l", string.upper) .. ". /lt keybinds tries again." })
+    end
     -- The keys kept as the player has bound them since, in the bindings this character uses.
+    -- There can be many, and this page is the longest: one line of them.
     local keys = {}
     for id in pairs(ns:Kept(KEY, BindingSet() == ACCOUNT_BINDINGS)) do
         if not id:find("^click:") then keys[#keys + 1] = id end
     end
+    table.sort(keys)
     if #keys > 0 then
-        -- One line, straight after the paragraph above: this page has none to spare.
-        table.sort(keys)
-        lines[#lines + 1] = ("Bound by you since, and left so: %s."):format(ns.Some(keys, 24))
+        blocks[#blocks + 1] = ns.Listed("Left as you have it:", { ns.Some(keys, 40) })
     end
-    return table.concat(lines, "\n")
+    return table.concat(blocks, "\n\n")
 end
 
 ------------------------------------------------------------------------------------------------
@@ -1081,7 +1087,7 @@ ns:RegisterFeature({
     key = "keybinds", order = 2,
     module = M,
     title = M.title,
-    help = "[bar1=none bar2=ctrl bar3=shift extra=alt] put the keys the game binds by default back to their defaults and bind the LittleTurtle keys again, with these modifiers if given",
+    help = "[bar1=none bar2=ctrl bar3=shift extra=alt] bind the keys again, with these modifiers if given",
     reload = false,
     revision = 1,
     -- The modifiers the player chose are part of what the keys are, so they are in the signature.
@@ -1092,7 +1098,7 @@ ns:RegisterFeature({
     restore = function(state) return M:Restore(state) end,
     changed = function() M:Changed() end,
     arguments = function(text) return M:Arguments(text) end,
-    describe = function() return M:Describe() end,
+    describe = function(state) return M:Describe(state) end,
 })
 
 function M:OnEnable()

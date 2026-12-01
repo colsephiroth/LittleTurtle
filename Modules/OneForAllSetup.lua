@@ -33,7 +33,7 @@ local BROWSE = { "hiddenBrackets", "onlyFit", "highFirst" }
 
 local M = ns:NewModule("OneForAllSetup", {
     title = "OneForAll settings",
-    desc = "Switches OneForAll on this character to the LittleTurtle profile. Switching it off switches back to the profile that was in use before; the LittleTurtle profile stays in OneForAll's list.",
+    desc = "Switches OneForAll on this character to the \"LittleTurtle\" profile. Off: back to the profile you had before.",
     defaultEnabled = true,
     section = "Setup",
     order = 40,
@@ -332,18 +332,23 @@ function M:Surroundings()
     return (type(db.profiles) == "table" or char.profile ~= nil) and "profiles" or "no profiles"
 end
 
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua): the short list
+-- from the data file, then what was left as the player has it.
 function M:Describe(state)
-    local backup = state and state.backup
-    local undo = "Switching OneForAll settings off switches back to the profile that was in use before."
-    if backup and backup.live ~= nil then
-        undo = ("Before, this character used the profile \"%s\". Switching OneForAll settings off switches back to it."):format(
-            tostring(backup.profile or DEFAULT_PROFILE))
+    local applied = state and state.status == "applied"
+    local lines = { ("%s OneForAll to the \"%s\" profile:"):format(applied and "Switched" or "Switches", ns.oneForAllProfileName) }
+    local qol = type(ns.oneForAllProfile.qol) == "table" and ns.oneForAllProfile.qol or {}
+    for _, line in ipairs(ns.oneForAllHelp or {}) do
+        for i = 2, #line do
+            if qol[line[i]] == true then
+                lines[#lines + 1] = "- " .. line[1]
+                break
+            end
+        end
     end
-    local lines = {
-        ("Switches OneForAll on this character to the \"%s\" profile: automatic quest accept and turn-in, selling junk and repairing, the loot feed, quest markers, node glow, movable windows and its other quality-of-life options."):format(ns.oneForAllProfileName),
-        undo .. " The LittleTurtle profile stays in OneForAll's Settings > Profiles, where you can also switch by hand.",
-        "It takes effect after a reload. /lt oneforall puts the profile back to the bundled version.",
-    }
+    lines[#lines + 1] = "Your old profile is still in OneForAll."
+    local blocks = { table.concat(lines, "\n") }
+
     -- What is kept as the player has it. The settings are counted, not named: their names are
     -- OneForAll's own, and some of them it changes by itself.
     local kept, count = ns:Kept(KEY), 0
@@ -351,22 +356,24 @@ function M:Describe(state)
         if id ~= "profile" then count = count + 1 end
     end
     local own = {}
+    if applied and state.note then -- (the only remark there is: the profile is gone from its list)
+        own[#own + 1] = "The profile: you removed it in OneForAll. /lt oneforall puts it back."
+    end
     if kept.profile then
-        own[#own + 1] = "This character is on another OneForAll profile now, and stays on it."
+        own[#own + 1] = "This character is on another profile."
     end
     if count > 0 then
-        own[#own + 1] = ("%s of the profile's settings %s changed in OneForAll since, and %s left as %s when LittleTurtle's profile changes."):format(
-            count, count == 1 and "was" or "were", count == 1 and "is" or "are", count == 1 and "it is" or "they are")
+        own[#own + 1] = ("%d %s you changed in OneForAll."):format(count, count == 1 and "setting" or "settings")
     end
-    if #own > 0 then lines[#lines + 1] = table.concat(own, " ") end
-    return table.concat(lines, "\n\n")
+    blocks[#blocks + 1] = ns.Listed("Left as you have it:", own)
+    return table.concat(blocks, "\n\n")
 end
 
 ns:RegisterFeature({
     key = "oneforall", order = 4,
     module = M,
     title = M.title,
-    help = "put OneForAll's LittleTurtle profile back to the bundled version and switch to it",
+    help = "apply the OneForAll profile again, reset to the bundled one",
     reload = true,
     revision = 1,
     targets = function() return ns.oneForAllProfileName, ns.oneForAllProfile end,

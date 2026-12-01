@@ -35,3 +35,20 @@ ns.gameSettings = {
 
 -- Extra action bars to show. 2 = bottom left, 3 = bottom right (the Ctrl and Shift keybinds use them).
 ns.gameSettingsActionBars = { 2, 3 }
+
+-- What the help window says of the settings above: a short list, not every line (the README has
+-- them all). { words, the settings they stand for }: a line is shown while one of its settings is
+-- still set above and this client has it. `off` is the sentence under the list. Changing this
+-- changes no setting.
+ns.gameSettingsHelp = {
+    { "Auto-loot", "autoLootDefault" },
+    { "Class-coloured nameplates", "nameplateShowClassColor", "nameplateShowFriendlyClassColor" },
+    { "Health and mana numbers", "statusText", "statusTextDisplay" },
+    { "Experience bar text", "xpBarText" },
+    { "Target of target", "showTargetOfTarget" },
+    { "Cooldown numbers", "countdownForCooldowns" },
+    { "Combined bags", "combinedBags" },
+    { "Party power bars", "raidFramesDisplayPowerBars" },
+    { "Floating combat text", "enableFloatingCombatText" },
+    off = { "Tutorials are off.", "showTutorials", "showNPETutorials" },
+}

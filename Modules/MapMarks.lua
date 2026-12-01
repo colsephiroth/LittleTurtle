@@ -72,24 +72,17 @@ local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a chara
 local OPENMAP_MODULE = "worldmap" -- OpenMap's one module: its settings are OpenMapDB[this]
 
 local PARTS = { "shortestpath", "tracking", "questie", "nameplates", "oneforall", "openmap" }
-local NAMES = {
-    shortestpath = "Shortest Path Forever",
+local NAMES = { -- as players are told of them; the first is "Shortest Path Forever" in full
+    shortestpath = "Shortest Path",
     tracking = "the game's minimap tracking",
     questie = "Questie",
     nameplates = "Questie's nameplate icons",
     oneforall = "OneForAll",
     openmap = "OpenMap",
 }
-local LEVELS = {
-    all = "in every town",
-    important = "in the capitals, and for the important services elsewhere",
-    capitals = "in the capitals",
-    off = "switched off",
-}
-
 local M = ns:NewModule("MapMarks", {
     title = "Map marks",
-    desc = "Each kind of mark on the map and the minimap from one addon: town marks from Shortest Path Forever, and the same marks off in the game's minimap tracking, Questie and OneForAll, so nothing shows twice. OpenMap provides the seamless map, with unexplored areas hidden; when it is installed it also draws the dungeon and raid entrances, otherwise OneForAll does. Switching it off puts each of them back on what it was set to before.",
+    desc = "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
     defaultEnabled = true,
     section = "Setup",
     order = 45,
@@ -97,10 +90,6 @@ local M = ns:NewModule("MapMarks", {
 
 local function InCombat()
     return InCombatLockdown and InCombatLockdown()
-end
-
-local function Capital(text)
-    return (text:gsub("^%l", string.upper))
 end
 
 -- An addon that could not be told about a change shows it after a reload; the help window then
@@ -150,7 +139,7 @@ end
 -- What is missing, in words, or nil.
 function M:Missing()
     local missing = {}
-    if not ShortestPath() then missing[#missing + 1] = "Shortest Path Forever" end
+    if not ShortestPath() then missing[#missing + 1] = NAMES.shortestpath end
     if not HasQuestieDB() then missing[#missing + 1] = "QuestieDB" end
     if #missing > 0 then
         return "needs " .. table.concat(missing, " and ")
@@ -1024,7 +1013,7 @@ function M:Apply(state, force)
             ns.Trap(RestoreShortestPath, store)
             Tidy()
         end
-        return false, ("Shortest Path Forever's town marks couldn't be switched on (%s), so the other marks were left as they are"):format(parts.shortestpath[2])
+        return false, ("Shortest Path's town marks couldn't be switched on (%s), so the other marks were left as they are"):format(parts.shortestpath[2])
     end
     parts.tracking = Run(ApplyTracking, state.backup, force)
     parts.questie = Run(ApplyQuestie, store, force)
@@ -1061,7 +1050,7 @@ function M:Apply(state, force)
     self:WatchTracking(parts.tracking[1] == "waiting")
 
     local note = Note(parts)
-    local message = "town marks now come from Shortest Path Forever, on the map and the minimap, and the same marks are off everywhere else."
+    local message = "town marks now come from Shortest Path, on the map and the minimap, and the same marks are off everywhere else."
     if note then
         message = message .. " Except: " .. note .. "."
     end
@@ -1198,43 +1187,10 @@ function M:Baseline(shared)
     return values
 end
 
--- The descriptions of the lines that are set on (or off), as "a, b and c".
+-- "a", "a and b", "a, b and c"
 local function Join(words)
     if #words < 2 then return words[1] or "nothing" end
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
-end
-
-local function Words(rows, on)
-    local words = {}
-    for _, row in ipairs(rows) do
-        if row[2] == on then words[#words + 1] = row[3] end
-    end
-    return words
-end
-
-local function List(rows, on)
-    return Join(Words(rows, on))
-end
-
--- OpenMap's choices as they are set, in words ("unexplored areas hidden"): the lines whose value
--- is a text.
-local function OpenMapChoices(rows)
-    local words = {}
-    for _, row in ipairs(rows) do
-        if type(row[2]) ~= "boolean" then
-            words[#words + 1] = row[3] .. " " .. (UNEXPLORED[row[2]] or tostring(row[2]))
-        end
-    end
-    return words
-end
-
--- What is set in OpenMap, in words: its switches by what they are set to, then its choices.
-local function OpenMapLine(rows)
-    local off, on = Words(rows, false), Words(rows, true)
-    local pieces = OpenMapChoices(rows)
-    if #on > 0 then table.insert(pieces, 1, "its " .. Join(on) .. " on") end
-    if #off > 0 then table.insert(pieces, 1, "its icons for " .. Join(off) .. " off") end
-    return table.concat(pieces, ", ") .. "."
 end
 
 -- The sources in which the player has changed something by hand since, which is left as they
@@ -1256,117 +1212,113 @@ function M:Own()
     return names
 end
 
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua): who draws
+-- what, in one list, and under it what could not be set and what was left as the player has it.
+-- What each addon is set to for that is in the README.
 function M:Describe(state)
     local data = ns.mapMarks
     local parts = state and state.status == "applied" and state.parts
     local store = Store()
-    -- Dungeon and raid entrances are OpenMap's while it is loaded with its map switched on, and
-    -- OneForAll's otherwise. Nobody's, where OneForAll's are still off for an OpenMap that does
-    -- not draw them (any more).
+    -- OpenMap draws its map while it is loaded with the map switched on. The dungeon and raid
+    -- entrances are OpenMap's with it; once the feature is applied, only while OpenMap really
+    -- draws them (its part set, and its own switch for them on: a player who has switched that
+    -- off keeps it off, and OneForAll draws them). Nobody's, where OneForAll's are still off for
+    -- an OpenMap that does not draw them (any more).
     local loaded = OpenMapSettings() ~= nil
-    local mapOn = OpenMapOn() and #data.oneForAllWithOpenMap > 0
-    if parts and mapOn then
-        -- Once the feature is applied, the entrances are OpenMap's only while it really draws
-        -- them: its part set, and its own switch for them on. A player who has switched that
-        -- off keeps it off, and OneForAll draws them.
+    local mapOn = OpenMapOn()
+    local entrances = mapOn and #data.oneForAllWithOpenMap > 0
+    if parts and entrances then
         for _, mark in ipairs(data.oneForAllWithOpenMap) do
-            if not (store and OpenMapDraws(store, parts.openmap, mark.openMap)) then mapOn = false end
+            if not (store and OpenMapDraws(store, parts.openmap, mark.openMap)) then entrances = false end
         end
     end
     local nobody = NobodyDraws(store, parts and parts.openmap)
-    local entrances = List(data.oneForAllWithOpenMap, false)
-    local choices = OpenMapChoices(data.openMap)
+    -- Quest marks on nameplates: OneForAll's, as the feature leaves them; once it is applied,
+    -- whoever draws them now.
+    local ofa, questie = true, false
+    if parts then ofa, questie = NameplateMarks() end
+
     local lines = {
-        "Each kind of mark on the map and the minimap is drawn by one addon:",
-        "",
-        ("- Town marks (%s): Shortest Path Forever, on the map and the minimap."):format(List(data.shortestPath.kinds, true)),
-        "- Flight masters: Shortest Path Forever on the map, the game's own tracking on the minimap.",
-        "- Quest marks: Questie.",
-        nobody and "- Dungeon entrances: nobody right now. The other landmarks: OneForAll."
-            or mapOn and ("- %s: OpenMap. The other landmarks: OneForAll."):format(Capital(entrances))
-            or "- Dungeon entrances and the rest: OneForAll.",
-        "- The seamless map: OpenMap" .. (#choices > 0 and (", with " .. Join(choices)) or "") .. ".",
-        "",
-        "What the feature sets for that:",
+        "One addon draws each kind of mark, so nothing shows twice:",
+        ("- Town services: %s"):format(NAMES.shortestpath),
+        ("- Flight masters: %s (map), the game (minimap)"):format(NAMES.shortestpath),
+        "- Quests on the map and minimap: Questie",
     }
-
-    -- OpenMap is optional, so a record can be without a part for it: it was not loaded when
-    -- Map marks was applied here, or the record is older than this part. What stands in for the
-    -- part then says where things are now.
-    local openmap = parts and parts.openmap
-    if parts and not openmap then
-        if not loaded then
-            openmap = { "absent" }
-        elseif store and store.openmap then
-            openmap = { "kept", OpenMapRemark() }
-        else
-            openmap = { "later" }
-        end
+    if ofa or questie then
+        lines[#lines + 1] = "- Quest progress on nameplates: " .. (ofa and questie and "OneForAll and Questie" or ofa and "OneForAll" or "Questie")
     end
-
-    -- One line per part: what is set, or what happened instead. The parts that were set from
-    -- another character are named together afterwards; the page has to fit its window.
-    local kept = {}
-    local function Line(name, text, part)
-        part = part or (parts and parts[name])
-        local kind, remark = part and part[1], part and part[2]
-        if kind == "failed" then
-            text = "couldn't be set (" .. tostring(remark) .. "). /lt mapmarks tries again."
-        elseif kind == "absent" then
-            text = name == "tracking" and "this client has none that can be set, so it is left alone."
-                or "not loaded, so it is left alone. It is set by itself once it is."
-        elseif kind == "later" then
-            text = "not set yet. It follows by itself, or with /lt mapmarks."
-        elseif kind == "waiting" then
-            text = text .. " This follows as soon as the game has loaded its tracking."
-        elseif kind == "kept" then
-            kept[#kept + 1] = Capital(NAMES[name])
-        end
-        if remark and (kind == "applied" or kind == "kept") then
-            text = text .. " (" .. Capital(remark) .. ".)"
-        end
-        lines[#lines + 1] = ("- %s: %s"):format(Capital(NAMES[name]), text)
-    end
-    Line("shortestpath", ("town service icons %s."):format(LEVELS[data.shortestPath.level] or tostring(data.shortestPath.level)))
-    Line("tracking", ("%s on; %s off."):format(List(data.tracking, true), List(data.tracking, false)))
-    Line("questie", ("its pins for %s off. Its quest marks are not touched."):format(List(data.questie, false)))
-    local landmarks = ("its landmarks for %s off."):format(List(data.oneForAll, false))
     if nobody then
-        landmarks = landmarks .. (" Nobody draws the %s right now: the next login or /lt mapmarks brings them back."):format(entrances)
+        lines[#lines + 1] = "- Dungeon entrances: nobody until your next login or /lt mapmarks"
+    elseif entrances then
+        lines[#lines + 1] = "- Dungeon entrances and the map itself: OpenMap"
     elseif mapOn then
-        landmarks = landmarks .. (" Its %s too: OpenMap draws those."):format(entrances)
+        lines[#lines + 1] = "- Dungeon entrances: OneForAll"
     end
-    Line("oneforall", landmarks)
-    Line("openmap", OpenMapLine(data.openMap), openmap)
+    if mapOn and not entrances then lines[#lines + 1] = "- The map itself: OpenMap" end
+    lines[#lines + 1] = "- Everything else: OneForAll"
+    local blocks = { table.concat(lines, "\n") }
 
-    lines[#lines + 1] = ""
-    -- What the player has changed by hand since, which is left as they have it: named by its
-    -- addon. With parts that were set from another character the page has no line to spare, and
-    -- it is said in four words.
-    local own = self:Own()
-    if #kept > 0 then
-        lines[#lines + 1] = ("%s set from another character and left here as %s now.%s"):format(
-            Join(kept) .. (#kept > 1 and " were" or " was"), #kept > 1 and "they are" or "it is",
-            #own > 0 and " Your own changes stay." or "")
-    elseif #own > 0 then
-        lines[#lines + 1] = ("What you have changed since in %s is left as you have it."):format(Join(own))
-    end
+    -- Applied, and what it can't do without has gone since: the town marks are missing.
     local missing = self:Missing()
     if missing and parts then
-        lines[#lines + 1] = ("This %s, and that is not loaded right now, so the town marks are missing. Enable it again, or switch Map marks off to get the other marks back."):format(missing)
-    elseif missing then
-        lines[#lines + 1] = ("This %s. Nothing is changed until Shortest Path Forever and QuestieDB are both loaded, because switching the other marks off with nothing in their place would only remove marks. It is applied at the first login that has them."):format(missing)
-    else
-        lines[#lines + 1] = "Switching Map marks off puts each of these back on what it was set to before. /lt mapmarks sets them again."
+        table.insert(blocks, 1, ("|cffffd100The town marks are missing: this %s.|r\n- Enable it again, or switch Map marks off."):format(missing))
     end
-    return table.concat(lines, "\n")
+
+    -- OpenMap is optional, so a record can be without a part for it: it was not loaded when
+    -- Map marks was applied here, or the record is older than this part. Where OpenMap is there
+    -- by now, what stands in for the part says where things are.
+    local openmap = parts and parts.openmap
+    if parts and not openmap and loaded then
+        openmap = store and store.openmap and { "kept", OpenMapRemark() } or { "later" }
+    end
+
+    -- What could not be set, part by part, and what a part says of itself. A character's own
+    -- choice for unexplored areas is the player's: it goes with what was left as they have it.
+    -- A failure's reason is cut short (it was said in full in chat): the page has to fit.
+    local unset, left, failed = {}, {}, false
+    local function Part(name, part)
+        local kind, remark = part and part[1], part and part[2]
+        local short = name == "tracking" and "Minimap tracking" or NAMES[name]
+        if kind == "failed" then
+            unset[#unset + 1] = ("%s: failed (%s)."):format(short, ns.Cut(remark, 36))
+            failed = true
+        elseif kind == "absent" then
+            unset[#unset + 1] = name == "tracking" and "Minimap tracking: this client has none that can be set." or (short .. ": not loaded.")
+        elseif kind == "later" then
+            unset[#unset + 1] = short .. ": follows at your next login, or with /lt mapmarks."
+        elseif kind == "waiting" then
+            unset[#unset + 1] = short .. ": waiting for the game to load it."
+        elseif remark then
+            for piece in (remark .. "; "):gmatch("(.-); ") do
+                local own = piece:match("^this character's own choice keeps unexplored areas (.+)$")
+                if own then
+                    left[#left + 1] = ("Unexplored areas stay %s: this character's own OpenMap choice."):format(own)
+                else
+                    unset[#unset + 1] = ("%s: %s."):format(short, piece)
+                end
+            end
+        end
+    end
+    if parts then
+        for _, name in ipairs(PARTS) do
+            if name == "openmap" then Part(name, openmap) else Part(name, parts[name]) end
+        end
+    end
+    if failed then unset[#unset + 1] = "/lt mapmarks tries again." end
+    blocks[#blocks + 1] = ns.Listed("Not set:", unset, 6)
+
+    -- What the player has changed by hand since, which is left as they have it: named by its addon.
+    local own = self:Own()
+    if #own > 0 then table.insert(left, 1, "Your changes in " .. Join(own) .. ".") end
+    blocks[#blocks + 1] = ns.Listed("Left as you have it:", left)
+    return table.concat(blocks, "\n\n")
 end
 
 ns:RegisterFeature({
     key = KEY, order = 5,
     module = M,
     title = M.title,
-    help = "set the map and minimap marks again: town marks from Shortest Path Forever, the same marks off elsewhere",
+    help = "set the map marks again",
     revision = 1,
     targets = function() return ns.mapMarks end,
     baseline = function(shared) return M:Baseline(shared) end,

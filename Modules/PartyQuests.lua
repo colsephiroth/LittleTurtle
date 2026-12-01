@@ -332,20 +332,31 @@ function M:OnOptionChanged(key, value)
     end
 end
 
--- Its page in the help window.
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua). Why sharing a
+-- quest takes a click is in the README.
 ns:RegisterIntroPage({
     key = "party", order = 50,
     title = M.title,
     status = function()
-        if not M.enabled then return "|cff999999Switched off|r" end
-        return M.db.active and "|cff40ff40On|r" or "|cff999999On, but not sharing|r"
+        if M.enabled then return "applied", "On" end
+        return "off", "Off"
     end,
     text = function()
-        return table.concat({
-            "While you are in a party, each quest you accept brings up a small Share button near the top of the screen; one click offers the quest to the party. The game only lets an addon share a quest from a mouse click, so it can't be fully automatic.",
-            "Left-clicking the LittleTurtle button on the minimap offers every quest in your log to the party; right-clicking it opens the options. /lt share does the same as the left click.",
-            "Nothing of the game's is changed by this, so there is nothing to put back. Switch it on or off under Party quest sharing in the options.",
-        }, "\n\n")
+        local lines = {}
+        if not M.enabled then
+            lines[#lines + 1] = "|cff999999Off.|r " .. (M.db.minimap and "Right-click the minimap button to switch it on." or "Switch it on in the options.")
+            lines[#lines + 1] = ""
+        end
+        lines[#lines + 1] = M.db.active and "- In a party, accepting a quest shows a Share button. One click offers it to your group."
+            or "- The Share button for accepted quests is switched off in the options."
+        if M.db.minimap then
+            lines[#lines + 1] = "- Left-click the minimap button to offer all your quests."
+            lines[#lines + 1] = "- Right-click it to switch sharing on or off."
+        else
+            lines[#lines + 1] = "- /lt share offers all your quests."
+            lines[#lines + 1] = "- The minimap button is hidden. Show it in the options."
+        end
+        return table.concat(lines, "\n")
     end,
 })
 

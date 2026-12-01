@@ -96,6 +96,19 @@ ns.keybindData = {
     },
 }
 
+-- What the help window calls the commands above (its Keybindings page lists the keys that are
+-- not on a bar), and the four sections. The extra bar goes by one name on every character (the
+-- owner, 2026-12-01: "stance bar should be Pet/Stance/Totem"). Not part of the scheme: a change
+-- here binds nothing.
+ns.keybindData.help = {
+    sections = { bar1 = "Action bar 1", bar2 = "Action bar 2", bar3 = "Action bar 3", extra = "Pet/Stance/Totem" },
+    commands = {
+        INTERACTTARGET = "interact", STRAFELEFT = "strafe", STRAFERIGHT = "strafe",
+        TOGGLEUI = "hide interface", SITORSTAND = "sit", TOGGLECHARACTER0 = "character",
+        NAMEPLATES = "nameplates", TARGETLASTHOSTILE = "last target", REPLY = "reply",
+    },
+}
+
 -- Modifier-click settings: { action, modifier }. "NONE" turns the modifier off, which keeps Alt
 -- free to be used as a layer.
 ns.modifiedClicks = {

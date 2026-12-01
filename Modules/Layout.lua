@@ -20,7 +20,7 @@ local LAYOUT_NAME = "LittleTurtle"
 
 local M = ns:NewModule("Layout", {
     title = "Interface layout",
-    desc = "Switches this character to the LittleTurtle layout in Edit Mode. Switching it off goes back to the layout that was active before; the LittleTurtle layout stays in Edit Mode's list.",
+    desc = "Switches this character to the \"LittleTurtle\" layout in Edit Mode. Off: back to the layout you had before.",
     defaultEnabled = true,
     section = "Setup",
     order = 10,
@@ -292,40 +292,37 @@ function M:Baseline(shared)
     return { layout = Print(layout), bundle = ns.Signature(text) }
 end
 
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua).
 function M:Describe(state)
-    local backup = state and state.backup
-    local undo = "Switching Interface layout off goes back to the layout that was active before."
-    if backup and backup.index then
-        undo = ("Before, this character used %s. Switching Interface layout off goes back to it."):format(
-            backup.name and ("the layout \"" .. backup.name .. "\"") or "one of the game's built-in layouts")
-    end
-    local lines = {
-        ("Adds a layout called \"%s\" to Edit Mode and switches this character to it. It moves the action bars, unit frames and other parts of the interface. Your own layouts are kept."):format(LAYOUT_NAME),
-        undo .. " The LittleTurtle layout stays in Edit Mode's list.",
-        "The layout was made on one screen size, so some frames may sit a little differently on yours. Adjust them in Edit Mode; /lt layout puts the layout back to the bundled version.",
-    }
+    local applied = state and state.status == "applied"
+    local blocks = { table.concat({
+        ("%s to the \"%s\" layout in Edit Mode."):format(applied and "Switched" or "Switches", LAYOUT_NAME),
+        "- Your own layouts are still there.",
+        "- Frames may sit a little differently on your screen size. Move them in Edit Mode.",
+        "- Reset it with /lt layout.",
+    }, "\n") }
     -- What is kept as the player has it: a layout they have changed, another layout in use.
     local kept, own = ns:Kept(KEY), {}
     if kept.layout then
         local installed = ns:Ours(KEY, true).bundle
         if installed ~= nil and installed ~= Bundle() then
-            own[#own + 1] = "A newer LittleTurtle layout is available. Yours was changed in Edit Mode, so it was left as it is: /lt layout replaces it with the new one."
+            own[#own + 1] = "The layout: you changed it in Edit Mode. /lt layout installs the newer one."
         else
-            own[#own + 1] = "The LittleTurtle layout in Edit Mode is not the bundled one (it was changed there, or removed), so it is left as it is when LittleTurtle brings a newer one. /lt layout installs the bundled layout over it."
+            own[#own + 1] = "The layout: you changed or removed it in Edit Mode."
         end
     end
     if kept.active then
-        own[#own + 1] = "This character is on another layout now, and stays on it."
+        own[#own + 1] = "This character is on another layout."
     end
-    if #own > 0 then lines[#lines + 1] = table.concat(own, " ") end
-    return table.concat(lines, "\n\n")
+    blocks[#blocks + 1] = ns.Listed("Left as you have it:", own)
+    return table.concat(blocks, "\n\n")
 end
 
 ns:RegisterFeature({
     key = "layout", order = 1,
     module = M,
     title = M.title,
-    help = "put the LittleTurtle Edit Mode layout back to the bundled version and switch to it",
+    help = "apply the layout again, reset to the bundled one",
     reload = true,
     revision = 1,
     targets = function() return ns.layoutString end,
