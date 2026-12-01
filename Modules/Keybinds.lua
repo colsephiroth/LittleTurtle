@@ -1,6 +1,7 @@
 -- LittleTurtle setup feature: the keybinding scheme (the data is in KeybindData.lua).
 --
--- Applied once (Core\Setup.lua), and always the same way. The owner's decision, 2026-11-30: "for
+-- Applied in full the first time and whenever the player asks, always the same way; kept up to
+-- date key by key in between (Core\Setup.lua, and Update below). The owner's decision, 2026-11-30: "for
 -- the keybinds rather than full default just worry about things which are set by default (that
 -- way it won't conflict with other addons or other keybinds the user has set)". So:
 --   1. the first time only, every keybinding the player has is saved: the snapshot;
@@ -19,6 +20,14 @@
 -- with nothing saved in between (Probe), and kept in LittleTurtleDB.modules.Keybinds.defaultKeys.
 -- The keybindings in force are never the result of loading the default set and leaving it loaded.
 --
+-- Kept up to date (the owner, 2026-12-01). The feature's ledger holds, for every key LittleTurtle
+-- sets, what the key held right after the last apply (false: nothing). When the scheme in the
+-- data file changes, or the modifiers were changed from another character, the pass after login
+-- judges each key on its own: one that still holds that gets what the scheme has for it now, one
+-- the player has bound to something else since is left as it is, a key the scheme no longer
+-- uses gets back what the snapshot has for it. The defaults are not looked up again for that:
+-- the ones kept from the last lookup are used, whatever build of the game they are from.
+--
 -- One part runs at every login while the feature is on, with the owner's approval (2026-11-30):
 -- a key can hold one binding, so the "extra" section's keys are pointed at the bar the
 -- character's class uses (pet, stance or totem) with override bindings. Those are never saved,
@@ -34,6 +43,7 @@ local M = ns:NewModule("Keybinds", {
     optionsSection = "Keybinding modifiers",
 })
 
+local KEY = "keybinds"
 local data = ns.keybindData
 local extraKeys -- the extra section's keys, one per button of the pet, stance or totem bar
 for _, section in ipairs(data.sections) do
@@ -262,6 +272,13 @@ local function Store(state, set, create)
     local account = ns.db.account
     if create and type(account.keybinds) ~= "table" then account.keybinds = {} end
     return account.keybinds
+end
+
+-- The account's backup has done its job: it goes, and with it the account's ledger (what
+-- LittleTurtle set in those bindings). A character's own go with its record.
+local function DropAccount()
+    ns.db.account.keybinds = nil
+    ns:Forget(KEY)
 end
 
 local function HasBackup(store)
@@ -507,6 +524,29 @@ local function TouchedByReset(store, defaults)
     return touched
 end
 
+-- Every key LittleTurtle sets, with the action it gets (false: none): the scheme with these
+-- modifiers, on top of the game's default keys. Without `defaults` it is the scheme alone, which
+-- is all that the first version (a backup with `keys`) ever set; `earlier` is then that backup's
+-- list of what its keys had before, so that the keys it took from a command the scheme unbinds
+-- count as LittleTurtle's too.
+local function Targets(modifiers, defaults, earlier)
+    local result = {}
+    for key, action in pairs(defaults or {}) do result[key] = action end
+    WriteScheme(modifiers,
+        function(key, command) result[key] = command or false end,
+        GetBindingKey and function(command)
+            local keys = {}
+            for key, action in pairs(result) do
+                if action == command then keys[#keys + 1] = key end
+            end
+            for key, action in pairs(earlier or {}) do
+                if action == command and result[key] == nil then keys[#keys + 1] = key end
+            end
+            return unpack(keys)
+        end)
+    return result
+end
+
 -- A backup from before 2026-11-30 (see Store): binds every key in it to the command it had.
 -- This is how that version put its keys back, and how it has to be done for such a backup: the
 -- keys it does not list were never changed, so they are left alone.
@@ -526,7 +566,7 @@ local function Count(map)
     return count
 end
 
-function M:Apply(state, again)
+function M:Apply(state, force)
     local missing = MissingFunction(APPLY_FUNCTIONS)
     if missing then
         return false, ("this client has no %s, which is needed to save the keybindings and to look up the game's defaults, so nothing was changed"):format(missing)
@@ -537,11 +577,11 @@ function M:Apply(state, again)
     local store = Store(state, set)
     state.set = set
 
-    if HasBackup(store) and set == ACCOUNT_BINDINGS and not again and store.modifiers == signature then
-        -- Every character shares these bindings, and they are LittleTurtle's already. Bound
-        -- once: whatever the player changed since stays.
-        return true, ("the account's keybindings were already set up from another character. %s drives the %s on this one."):format(
-            ExtraKeysText(modifiers.extra), self:ExtraBar().label)
+    if HasBackup(store) and store.modifiers ~= nil and not force then
+        -- These bindings are LittleTurtle's already: set up from another character that shares
+        -- them, or on this one before. They are not bound again as a whole. Each key is brought
+        -- up to date on its own, and whatever the player changed since stays.
+        return self:Update(set, store, modifiers, signature)
     end
 
     -- The game's default keys, before anything is changed. Looking them up loads the saved
@@ -645,6 +685,21 @@ function M:Apply(state, again)
     unsaved = nil
     store.modifiers, store.touched = signature, touched
 
+    -- What is LittleTurtle's from now on, for keeping it up to date later: every key it sets,
+    -- with what the key holds now. Written down like the list above: only once the keys are saved.
+    local ledger = ns:Ledger(KEY, set == ACCOUNT_BINDINGS)
+    ledger:Reset()
+    for key in pairs(Targets(modifiers, defaults)) do
+        ledger:Settle(key, "same", ActionOf(key) or false)
+    end
+    if SetModifiedClick and GetModifiedClick then
+        for _, entry in ipairs(ns.modifiedClicks or {}) do
+            if (store.clicks or {})[entry[1]] ~= nil then
+                ledger:Settle("click:" .. entry[1], "same", GetModifiedClick(entry[1]))
+            end
+        end
+    end
+
     local message = ("%s %d LittleTurtle keybindings are applied and saved. Keys bound elsewhere were left alone. %s drives the %s on this character."):format(
         kept and ("the %d keybindings you had are saved; switching Keybindings off puts back the keys LittleTurtle changed. The keys the game binds by default are back on their defaults and"):format(kept)
             or "the keys the game binds by default are back on their defaults and",
@@ -652,6 +707,168 @@ function M:Apply(state, again)
     if failed > 0 then
         return true, message .. (" %d could not be bound; /lt debug and /lt keybinds show which."):format(failed),
             failed == 1 and "1 key could not be bound" or ("%d keys could not be bound"):format(failed)
+    end
+    return true, message
+end
+
+-- The game's default keys as they were last looked up, whatever build that was for; nil when
+-- they never were. Keeping the keys up to date uses these, so that it never loads a binding set
+-- by itself: a patch that changed the defaults is picked up by the next apply the player asks for.
+function M:KnownDefaults()
+    local saved = self.db.defaultKeys
+    if type(saved) == "table" and type(saved.keys) == "table" and next(saved.keys) ~= nil then
+        return saved.keys
+    end
+end
+
+-- Brings keybindings that are LittleTurtle's already up to date, key by key (Core\Setup.lua):
+--   a key that has what the scheme wants        nothing to do
+--   a key that holds what LittleTurtle left it   gets what the scheme wants now
+--   with after its last apply
+--   a key the player has bound to something      left alone, and remembered as theirs
+--   else since
+--   a key that is new to the scheme              what it holds is saved for when the feature is
+--                                                switched off, then it gets its action
+--   a key the scheme no longer uses              back to what the snapshot has for it, if it
+--                                                still holds what LittleTurtle left it with
+-- The snapshot and the list of changed keys stay true: nothing is written down before the keys
+-- are saved, and a key ends in `touched` exactly when it differs from the snapshot through
+-- LittleTurtle's doing. A backup of the first version (`keys`) is kept its own way: the scheme
+-- alone, with no default key put back, and each key's earlier command written into `keys` the
+-- first time it is changed. A snapshot of the full-reset version is left as it is until the
+-- player asks: what that version changed is only worked out then.
+function M:Update(set, store, modifiers, signature)
+    local message = ("the account's keybindings were already set up from another character. %s drives the %s on this one."):format(
+        ExtraKeysText(modifiers.extra), self:ExtraBar().label)
+    if store.snapshot and not store.touched then
+        return true, message
+    end
+
+    local old = store.keys ~= nil
+    local targets = Targets(modifiers, not old and (self:KnownDefaults() or self:DefaultKeys(set)) or nil, store.keys)
+    local snapshot, touched = store.snapshot, store.touched
+    local ledger = ns:Ledger(KEY, set == ACCOUNT_BINDINGS)
+    local how = ledger:How(false, true)
+
+    -- Judged first.
+    local plan, gone, clicks = {}, {}, {}
+    for key, target in pairs(targets) do
+        local live = ActionOf(key) or false
+        plan[#plan + 1] = { key = key, target = target, live = live, known = ledger:Known(key), verdict = ledger:Judge(how, key, live, target) }
+    end
+    for _, id in ipairs(ledger:Ids()) do
+        if targets[id] == nil and not id:find("^click:") then
+            local live = ActionOf(id) or false
+            local verdict = ledger:Judge(false, id, live, nil)
+            -- What the key gets again: its command from before in a backup of the first version
+            -- ("" for none), what the snapshot has for it otherwise.
+            local had
+            if old then
+                had = store.keys[id]
+                if had == "" then had = false end
+            else
+                had = snapshot[id] or false
+            end
+            if verdict == "back" and (had == nil or had == live) then verdict = "drop" end
+            gone[#gone + 1] = { key = id, verdict = verdict, had = had }
+        end
+    end
+    if SetModifiedClick and GetModifiedClick then
+        local wanted = {}
+        for _, entry in ipairs(ns.modifiedClicks or {}) do
+            local action, target = entry[1], entry[2]
+            wanted["click:" .. action] = true
+            local live = GetModifiedClick(action)
+            if live ~= nil then
+                clicks[#clicks + 1] = { action = action, live = live, target = target, verdict = ledger:Judge(how, "click:" .. action, live, target) }
+            end
+        end
+        for _, id in ipairs(ledger:Ids()) do
+            local action = id:match("^click:(.+)$")
+            if action and not wanted[id] then
+                local live, had = GetModifiedClick(action), (store.clicks or {})[action]
+                local verdict = ledger:Judge(false, id, live, nil)
+                if verdict == "back" and (had == nil or had == live) then verdict = "drop" end
+                clicks[#clicks + 1] = { action = action, live = live, had = had, verdict = verdict, gone = true }
+            end
+        end
+    end
+
+    -- Then the keys. From the first change until they are saved, an error brings the saved
+    -- keybindings back (Changed).
+    local wrote, failed = false, 0
+    local function Bind(key, action)
+        if not wrote then unsaved, wrote = set, true end
+        if action then SetBinding(key, action) else SetBinding(key) end
+        if (ActionOf(key) or false) == (action or false) then return true end
+        ns:Debug("binding failed:", key, tostring(action))
+        failed = failed + 1
+        return false
+    end
+    for _, item in ipairs(plan) do
+        if item.verdict == "set" then item.done = Bind(item.key, item.target) end
+    end
+    for _, item in ipairs(gone) do
+        if item.verdict == "back" then item.done = Bind(item.key, item.had) end
+    end
+    for _, click in ipairs(clicks) do
+        if click.verdict == "set" or click.verdict == "back" then
+            if not wrote then unsaved, wrote = set, true end
+            SetModifiedClick(click.action, click.verdict == "set" and click.target or click.had)
+        end
+    end
+    if wrote then
+        SaveBindings(set)
+        unsaved = nil
+    end
+
+    -- Only now is any of it written down: until the keys are saved, what was written down
+    -- before is what is true of the saved keybindings.
+    for _, item in ipairs(plan) do
+        local key = item.key
+        if item.verdict ~= "set" then
+            ledger:Settle(key, item.verdict, item.target)
+        elseif item.done then
+            if old then
+                if store.keys[key] == nil then store.keys[key] = item.live or "" end
+            else
+                -- A key LittleTurtle has not had before: what it held is the player's, and is
+                -- what it gets again when the feature is switched off.
+                if not item.known and not touched[key] then snapshot[key] = item.live or nil end
+                touched[key] = (ActionOf(key) ~= snapshot[key]) or nil
+            end
+            ledger:Settle(key, "set", item.target)
+        end -- a key the game would not take stays as it is, and is tried again the next time
+    end
+    for _, item in ipairs(gone) do
+        local key = item.key
+        if item.verdict == "drop" or item.done then
+            -- Back on what it had, or the player's by now: no longer LittleTurtle's either way.
+            if old then
+                store.keys[key] = nil
+            else
+                touched[key] = (item.verdict == "back" and ActionOf(key) ~= snapshot[key]) or nil
+            end
+            ledger:Settle(key, item.verdict)
+        end
+    end
+    for _, click in ipairs(clicks) do
+        local id = "click:" .. click.action
+        if click.gone then
+            if store.clicks then store.clicks[click.action] = nil end
+            ledger:Settle(id, click.verdict)
+        else
+            if click.verdict == "set" then
+                store.clicks = store.clicks or {}
+                if store.clicks[click.action] == nil then store.clicks[click.action] = click.live end
+            end
+            ledger:Settle(id, click.verdict, click.target)
+        end
+    end
+    store.modifiers = signature
+
+    if failed > 0 then
+        return true, message, failed == 1 and "1 key could not be bound" or ("%d keys could not be bound"):format(failed)
     end
     return true, message
 end
@@ -674,7 +891,7 @@ function M:Restore(state)
         local count = PutBackOld(store)
         SaveBindings(set)
         unsaved = nil
-        if set == ACCOUNT_BINDINGS then ns.db.account.keybinds = nil end
+        if set == ACCOUNT_BINDINGS then DropAccount() end
         return true, ("%d keys are back on what they were bound to before."):format(count)
     end
 
@@ -722,7 +939,7 @@ function M:Restore(state)
     end
 
     local count = Count(touched)
-    if set == ACCOUNT_BINDINGS then ns.db.account.keybinds = nil end
+    if set == ACCOUNT_BINDINGS then DropAccount() end
     if count == 0 then
         return true, "LittleTurtle had changed none of your keys, so there was nothing to put back."
     end
@@ -731,12 +948,17 @@ function M:Restore(state)
             or ("the %d keys LittleTurtle had changed are back on what they did before"):format(count))
 end
 
--- True when this character's bindings are no longer the ones the feature would bind now: the
--- modifiers were changed from a character with other bindings, or the account's bindings were
--- put back from one. They are bound again at login then.
-function M:Outdated(state)
-    local store = state.set and Store(state, state.set)
-    return not HasBackup(store) or store.modifiers ~= Signature(self:Modifiers())
+-- What the keybindings on this character rest on: the binding set the feature was applied to,
+-- whether the backup for that set is still there, and the function an apply lacks, if any. When
+-- the backup is gone (the account's bindings were put back from another character), or the
+-- function has come, the pass after login looks at the feature again. The modifiers are part of
+-- the feature's signature, so a choice changed from a character with other bindings is followed
+-- here at the next login.
+function M:Surroundings()
+    local state = ns:FeatureState(KEY)
+    local set = (state and state.set) or BindingSet()
+    return ("set %s%s%s"):format(tostring(set), HasBackup(state and Store(state, set)) and ", saved" or "",
+        MissingFunction(APPLY_FUNCTIONS) and (", no " .. MissingFunction(APPLY_FUNCTIONS)) or "")
 end
 
 -- After every apply and restore, also one that failed.
@@ -806,6 +1028,17 @@ function M:Describe()
     lines[#lines + 1] = "Change the modifiers under Keybinding modifiers in the options, or with /lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt."
     lines[#lines + 1] = ""
     lines[#lines + 1] = "Your keybindings are saved first. Then every key the game binds by default is put back to its default, and LittleTurtle's keys are applied. Keys you or other addons have bound elsewhere are left alone, unless LittleTurtle uses that key. Switching Keybindings off puts back the keys LittleTurtle changed. A modifier change or /lt keybinds applies again: a key you bound by hand on a default key or on one of LittleTurtle's keys is then overwritten."
+
+    -- The keys kept as the player has bound them since, in the bindings this character uses.
+    local keys = {}
+    for id in pairs(ns:Kept(KEY, BindingSet() == ACCOUNT_BINDINGS)) do
+        if not id:find("^click:") then keys[#keys + 1] = id end
+    end
+    if #keys > 0 then
+        -- One line, straight after the paragraph above: this page has none to spare.
+        table.sort(keys)
+        lines[#lines + 1] = ("Bound by you since, and left so: %s."):format(ns.Some(keys, 24))
+    end
     return table.concat(lines, "\n")
 end
 
@@ -818,9 +1051,12 @@ ns:RegisterFeature({
     title = M.title,
     help = "[bar1=none bar2=ctrl bar3=shift extra=alt] put the keys the game binds by default back to their defaults and bind the LittleTurtle keys again, with these modifiers if given",
     reload = false,
-    apply = function(state, again) return M:Apply(state, again) end,
+    revision = 1,
+    -- The modifiers the player chose are part of what the keys are, so they are in the signature.
+    targets = function() return data.sections, data.fixed, data.extraTail, data.unbindCommands, ns.modifiedClicks, Signature(M:Modifiers()) end,
+    surroundings = function() return M:Surroundings() end,
+    apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
-    outdated = function(state) return M:Outdated(state) end,
     changed = function() M:Changed() end,
     arguments = function(text) return M:Arguments(text) end,
     describe = function() return M:Describe() end,

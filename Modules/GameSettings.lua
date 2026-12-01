@@ -1,10 +1,16 @@
 -- LittleTurtle setup feature: the bundled game settings (GameSettingsData.lua) and the two extra
 -- bottom action bars.
 --
--- Applied once (Core\Setup.lua). Before a setting is changed its value is saved, and switching
--- the feature off sets every one of them back. A setting that already has the bundled value is
--- left alone and has nothing to put back.
+-- Applied once and then kept up to date (Core\Setup.lua). Before a setting is changed its value
+-- is saved, and switching the feature off sets every one of them back. A setting that already
+-- has the bundled value is left alone and has nothing to put back.
+--
+-- Each setting and each bar is one thing in the feature's ledger: a setting by its name, a bar
+-- as "bar2". What the game keeps per character is in the character's ledger, the rest in the
+-- account's. A setting the player has changed by hand since is left as it is, until /lt settings.
 local _, ns = ...
+
+local KEY = "settings"
 
 local M = ns:NewModule("GameSettings", {
     title = "Game settings",
@@ -79,59 +85,74 @@ local function ShowBar(index, show)
     return SetVar("enableMultiActionBars", tostring(current + (show and flag or -flag)))
 end
 
-function M:Apply(state, again)
+function M:Apply(state, force)
     local backup, account = state.backup, ns.db.account
     backup.cvars = backup.cvars or {} -- cvars[name] = the value before, for per-character settings
     backup.bars = backup.bars or {}   -- bars[index] = whether the bar was shown before
+    local mine, shared = ns:Ledger(KEY, false), ns:Ledger(KEY, true)
+    local how, sharedHow = mine:How(force), shared:How(force)
 
-    local applied, missing = 0, {}
+    local applied, kept, missing, wanted = 0, 0, {}, {}
+    local function Count(verdict, text)
+        if verdict == "failed" then
+            missing[#missing + 1] = text
+        elseif verdict == "keep" or verdict == "theirs" then
+            kept = kept + 1 -- the player's own by now, and left as it is
+        else
+            applied = applied + 1
+        end
+    end
+
     for _, entry in ipairs(ns.gameSettings) do
         local name, value = entry[1], entry[2]
         local current = GetVar(name)
-        local store = backup.cvars
-        local shared = current ~= nil and not PerCharacter(name)
-        if shared then
-            account.cvars = account.cvars or {}
-            store = account.cvars
-        end
-
+        wanted[name] = true
         if current == nil then
             missing[#missing + 1] = entry[3] or name
-        elseif current == value or (shared and store[name] ~= nil and not again) then
-            -- It has the value already. Or it is shared, was set from another character, and
-            -- whatever the player has made of it since stays.
-            applied = applied + 1
         else
-            local first = store[name] == nil
-            if first then store[name] = current end -- saved before it changes, and only once
-            if SetVar(name, value) then
-                applied = applied + 1
-            else
-                if first then store[name] = nil end
-                missing[#missing + 1] = entry[3] or name
+            -- A setting the account shares was set from another character, if at all: it is only
+            -- changed here when it is still as LittleTurtle set it (or the player asked).
+            local ledger, mode, store = mine, how, backup.cvars
+            if not PerCharacter(name) then
+                account.cvars = account.cvars or {}
+                ledger, mode, store = shared, sharedHow, account.cvars
+            end
+            Count(ledger:Manage(mode, name, current, value, function(new) return SetVar(name, new) end, store, name), entry[3] or name)
+        end
+    end
+
+    for _, index in ipairs(ns.gameSettingsActionBars or {}) do
+        wanted["bar" .. index] = true
+        Count(mine:Manage(how, "bar" .. index, BarShown(index), true, function(show) return ShowBar(index, show) end, backup.bars, index),
+            "action bar " .. index)
+    end
+
+    -- What LittleTurtle used to set and no longer does: given back where it is still as
+    -- LittleTurtle set it, and left alone where the player has changed it.
+    local function LetGo(ledger, store)
+        for _, id in ipairs(ledger:Ids()) do
+            if not wanted[id] then
+                local index = tonumber(id:match("^bar(%d+)$"))
+                if index then
+                    ledger:Release(id, BarShown(index), function(show) return ShowBar(index, show) end, backup.bars, index)
+                else
+                    ledger:Release(id, GetVar(id), function(old) return SetVar(id, old) end, store, id)
+                end
             end
         end
     end
+    LetGo(mine, backup.cvars)
+    LetGo(shared, account.cvars or {})
 
     if account.cvars and next(account.cvars) == nil then account.cvars = nil end
 
-    for _, index in ipairs(ns.gameSettingsActionBars or {}) do
-        if BarShown(index) then
-            applied = applied + 1
-        else
-            if backup.bars[index] == nil then backup.bars[index] = false end
-            if ShowBar(index, true) then
-                applied = applied + 1
-            else
-                missing[#missing + 1] = "action bar " .. index
-            end
-        end
-    end
-
-    if applied == 0 then
+    if applied + kept == 0 then
         return false, "none of the settings exist on this client"
     end
     local message = ("%d settings in place."):format(applied)
+    if kept > 0 then
+        message = message .. (" %d left as you have set %s."):format(kept, kept == 1 and "it" or "them")
+    end
     if #missing > 0 then
         local list = table.concat(missing, ", ")
         return true, message .. " Not available on this client: " .. list .. ".", "not on this client: " .. list
@@ -167,19 +188,41 @@ function M:Restore(state)
         end
     end
 
+    ns:Forget(KEY) -- the account's settings are no longer LittleTurtle's
     if #stuck > 0 then
         return false, "these could not be set back: " .. table.concat(stuck, ", ")
     end
     return true, ("%d settings are back on what they were before. Some only show after a /reload."):format(restored)
 end
 
+-- The settings this client does not have, by name. They are the feature's surroundings: one that
+-- a later version of the game brings is then set by itself.
+function M:Surroundings()
+    local missing = {}
+    for _, entry in ipairs(ns.gameSettings) do
+        if GetVar(entry[1]) == nil then missing[#missing + 1] = entry[1] end
+    end
+    return table.concat(missing, " ")
+end
+
 function M:Describe()
     local lines = { "Shows the two extra bottom action bars (2 and 3) and sets these game options:", "" }
+    local kept, mine = ns:Kept(KEY), {}
     for _, entry in ipairs(ns.gameSettings) do
         lines[#lines + 1] = "- " .. (entry[3] or entry[1])
+        if kept[entry[1]] then mine[#mine + 1] = entry[3] or entry[1] end
+    end
+    for _, index in ipairs(ns.gameSettingsActionBars or {}) do
+        if kept["bar" .. index] then mine[#mine + 1] = "action bar " .. index end
     end
     lines[#lines + 1] = ""
     lines[#lines + 1] = "Only what had another value was changed. Switching Game settings off sets those back and hides an action bar that was hidden before."
+    if #mine > 0 then
+        -- the page has to fit its window: a long list is cut short
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = ("Changed by you since, and left as you have %s: %s. /lt settings sets %s again."):format(
+            #mine == 1 and "it" or "them", ns.Some(mine, 130), #mine == 1 and "it" or "them")
+    end
     return table.concat(lines, "\n")
 end
 
@@ -189,7 +232,10 @@ ns:RegisterFeature({
     title = M.title,
     help = "set the LittleTurtle game settings again and show the extra action bars",
     reload = true,
-    apply = function(state, again) return M:Apply(state, again) end,
+    revision = 1,
+    targets = function() return ns.gameSettings, ns.gameSettingsActionBars end,
+    surroundings = function() return M:Surroundings() end,
+    apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function() return M:Describe() end,
 })

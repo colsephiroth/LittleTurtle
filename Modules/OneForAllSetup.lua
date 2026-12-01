@@ -8,11 +8,20 @@
 -- Written against OneForAll 6.4.0 and 6.5.0. If OneForAll changes how it stores profiles, update
 -- this file.
 --
--- Applied once per character (Core\Setup.lua). The profile the character was on is remembered,
--- and switching the feature off switches back to it the same way; the LittleTurtle profile stays
--- in OneForAll's list. A stored LittleTurtle profile is not replaced when another character is
--- set up, so changes made to it in OneForAll last. /lt oneforall puts it back to the bundled one.
+-- Applied once per character and then kept up to date (Core\Setup.lua). The profile the
+-- character was on is remembered, and switching the feature off switches back to it the same
+-- way; the LittleTurtle profile stays in OneForAll's list. A stored LittleTurtle profile is not
+-- replaced when another character is set up or when the bundled profile changes: it is brought
+-- up to date value by value, and only where a value is still what LittleTurtle wrote. What
+-- OneForAll added to the profile itself and what the player changed in it are left.
+-- /lt oneforall puts it back to the bundled one.
+--
+-- The feature's ledger (Core\Setup.lua): for the account, every value LittleTurtle wrote into
+-- its profile, by where it sits ("qol.autoAccept", "browse.hiddenBrackets", "windowAlpha"); for
+-- the character, "profile": that it is on the LittleTurtle profile.
 local _, ns = ...
+
+local KEY = "oneforall"
 
 local TESTED_MAJOR = "6"
 local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a character that has not picked one
@@ -72,6 +81,81 @@ local function Live(db, char)
     return live
 end
 
+-- The bundled profile as the values LittleTurtle writes: id -> value. The tables `qol` and
+-- `browse` are taken apart, because OneForAll and the player change single settings in them;
+-- every other value is one thing, also when it is a table.
+local GROUPS = { qol = true, browse = true }
+local function Targets()
+    local targets = {}
+    for key, value in pairs(ns.oneForAllProfile) do
+        if GROUPS[key] and type(value) == "table" then
+            for sub, inner in pairs(value) do targets[key .. "." .. sub] = inner end
+        else
+            targets[key] = value
+        end
+    end
+    return targets
+end
+
+-- "qol.autoAccept" as "qol", "autoAccept"; "windowAlpha" as nil, "windowAlpha".
+local function Split(id)
+    local group, key = id:match("^(%l+)%.(.+)$")
+    if group and GROUPS[group] then return group, key end
+    return nil, id
+end
+
+-- A value in a stored profile.
+local function StoredValue(profile, id)
+    local group, key = Split(id)
+    if not group then return profile[key] end
+    if type(profile[group]) == "table" then return profile[group][key] end
+end
+
+local function SetStored(profile, id, value)
+    local group, key = Split(id)
+    if not group then
+        profile[key] = Copy(value)
+    else
+        if type(profile[group]) ~= "table" then profile[group] = {} end
+        profile[group][key] = Copy(value)
+    end
+end
+
+-- The same value in OneForAll's live settings, which are where it is read and written while the
+-- character is on the profile (see SetLive and Live).
+local function LiveValue(db, char, id)
+    local group, key = Split(id)
+    if group == "qol" then
+        if type(db.qol) == "table" then return db.qol[key] end
+    elseif group == "browse" then
+        if type(db.dungeonBrowse) == "table" then return db.dungeonBrowse[key] end
+    elseif key == "windowAlpha" then
+        if type(db.window) == "table" then return db.window.alpha end
+    elseif key == "tabs" or key == "tabOrder" then
+        return char[key]
+    else
+        return db[key]
+    end
+end
+
+local function SetLiveValue(db, char, id, value)
+    local group, key = Split(id)
+    if group == "qol" then
+        if type(db.qol) ~= "table" then db.qol = {} end
+        db.qol[key] = Copy(value)
+    elseif group == "browse" then
+        if type(db.dungeonBrowse) ~= "table" then db.dungeonBrowse = {} end
+        db.dungeonBrowse[key] = Copy(value)
+    elseif key == "windowAlpha" then
+        if type(db.window) ~= "table" then db.window = {} end
+        db.window.alpha = value
+    elseif key == "tabs" or key == "tabOrder" then
+        char[key] = Copy(value)
+    else
+        db[key] = Copy(value)
+    end
+end
+
 -- Other features keep OneForAll settings of their own on top of whichever profile is in use
 -- (Map marks: two landmark switches). Replacing the live settings drops those, so they are told
 -- and set them again.
@@ -91,7 +175,7 @@ local function OneForAllData()
     return db, char
 end
 
-function M:Apply(state, again)
+function M:Apply(state, force)
     local db, char, problem = OneForAllData()
     if not db then
         return false, problem
@@ -102,17 +186,69 @@ function M:Apply(state, again)
     end
 
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("OneForAll", "Version")
-    if version and tostring(version):match("^(%d+)") ~= TESTED_MAJOR then
+    -- Said when the feature is applied, not each time it is quietly brought up to date.
+    if version and tostring(version):match("^(%d+)") ~= TESTED_MAJOR and (force or state.status ~= "applied") then
         self:Print(("made for OneForAll %s.x; you have %s. If its settings look wrong afterwards, switch this feature off or pick your old profile in OneForAll's Settings > Profiles."):format(TESTED_MAJOR, tostring(version)))
     end
 
     local name = ns.oneForAllProfileName
     local leaving = char.profile or DEFAULT_PROFILE
     local stored = type(db.profiles) == "table" and db.profiles[name]
-    -- A stored LittleTurtle profile is the player's by now, and is used as it is.
-    local keep = type(stored) == "table" and type(stored.qol) == "table" and not again
-    if keep and leaving == name then
-        return true, ("OneForAll is already on the '%s' profile."):format(name)
+    local have = type(stored) == "table" and type(stored.qol) == "table"
+    local using = leaving == name
+    local account, mine = ns:Ledger(KEY, true), ns:Ledger(KEY, false)
+    local targets = Targets()
+
+    -- This character: put on the profile when that is new to it or the player asked. One that
+    -- the player has moved to another profile since stays there.
+    local verdict = mine:Judge(mine:How(force), "profile", using, true)
+    local switch = force or verdict == "set"
+
+    -- The stored profile. It is written anew when the player asked, or when there is none and
+    -- this character is about to go on it.
+    local fresh = force or (not have and switch)
+    if not have and not fresh then
+        -- The player has deleted it in OneForAll. Nothing to bring up to date.
+        mine:Settle("profile", verdict, true)
+        return true, ("OneForAll's '%s' profile is gone from its list, so there is nothing to bring up to date. /lt oneforall puts it back."):format(name),
+            "its profile is gone from OneForAll's list"
+    end
+    if not fresh then
+        -- Brought up to date value by value. A stored LittleTurtle profile is the player's by
+        -- now: only what is still as LittleTurtle wrote it is changed.
+        local how = account:How(false, true)
+        local function Value(id)
+            if using then return LiveValue(db, char, id) end
+            return StoredValue(stored, id)
+        end
+        local function Write(id, value)
+            SetStored(stored, id, value)
+            if using then SetLiveValue(db, char, id, value) end
+        end
+        for id, target in pairs(targets) do
+            -- A value the profile does not have at all is new to it, also in a profile that an
+            -- earlier version stored: LittleTurtle wrote every value it had then.
+            local live, mode = Value(id), how
+            if live == nil then mode = false end
+            account:Manage(mode, id, live, target, function(value) Write(id, value) end)
+        end
+        -- A value LittleTurtle wrote and no longer has in its profile goes, when it is still
+        -- what LittleTurtle wrote: OneForAll then uses its own default for it.
+        for _, id in ipairs(account:Ids()) do
+            if targets[id] == nil then
+                local gone = account:Judge(false, id, Value(id), nil)
+                if gone == "back" then Write(id, nil) end
+                account:Settle(id, gone)
+            end
+        end
+    end
+
+    if not switch then
+        mine:Settle("profile", verdict, true)
+        if using then
+            return true, ("OneForAll is already on the '%s' profile."):format(name)
+        end
+        return true, ("OneForAll is on the '%s' profile on this character, and stays there."):format(tostring(leaving))
     end
 
     -- What this character was on, saved once: the profile's name, and the live settings in case
@@ -130,11 +266,14 @@ function M:Apply(state, again)
     end
 
     -- 2. Store the profile and point this character at it.
-    if not keep then
+    if fresh then
         stored = Copy(ns.oneForAllProfile)
         db.profiles[name] = stored
+        account:Reset()
+        for id, target in pairs(targets) do account:Settle(id, "same", target) end
     end
     char.profile = name
+    mine:Settle("profile", "same", true)
 
     -- 3. Make the live settings match.
     SetLive(db, char, stored)
@@ -143,7 +282,7 @@ function M:Apply(state, again)
     return true, ("OneForAll switched to the '%s' profile. It takes effect after a /reload."):format(name)
 end
 
-function M:Restore(state)
+local function PutBack(state)
     local backup = state.backup
     if not backup or backup.live == nil then
         return true -- nothing was changed
@@ -176,6 +315,22 @@ function M:Restore(state)
     return true, ("OneForAll is back on the '%s' profile. It takes effect after a /reload."):format(tostring(previous))
 end
 
+-- The stored profile stays in OneForAll's list, as the player's own from here on: the account's
+-- ledger goes, and a later apply looks at the profile afresh.
+function M:Restore(state)
+    local done, message = PutBack(state)
+    if done then ns:Forget(KEY) end
+    return done, message
+end
+
+-- Whether OneForAll's saved data is there, and whether it has profiles: the feature's
+-- surroundings. A feature that failed for want of them is tried again when they are there.
+function M:Surroundings()
+    local db, char = OneForAllDB, OneForAllCharDB
+    if type(db) ~= "table" or type(char) ~= "table" then return "none" end
+    return (type(db.profiles) == "table" or char.profile ~= nil) and "profiles" or "no profiles"
+end
+
 function M:Describe(state)
     local backup = state and state.backup
     local undo = "Switching OneForAll settings off switches back to the profile that was in use before."
@@ -183,11 +338,27 @@ function M:Describe(state)
         undo = ("Before, this character used the profile \"%s\". Switching OneForAll settings off switches back to it."):format(
             tostring(backup.profile or DEFAULT_PROFILE))
     end
-    return table.concat({
+    local lines = {
         ("Switches OneForAll on this character to the \"%s\" profile: automatic quest accept and turn-in, selling junk and repairing, the loot feed, quest markers, node glow, movable windows and its other quality-of-life options."):format(ns.oneForAllProfileName),
         undo .. " The LittleTurtle profile stays in OneForAll's Settings > Profiles, where you can also switch by hand.",
         "It takes effect after a reload. /lt oneforall puts the profile back to the bundled version.",
-    }, "\n\n")
+    }
+    -- What is kept as the player has it. The settings are counted, not named: their names are
+    -- OneForAll's own, and some of them it changes by itself.
+    local kept, count = ns:Kept(KEY), 0
+    for id in pairs(kept) do
+        if id ~= "profile" then count = count + 1 end
+    end
+    local own = {}
+    if kept.profile then
+        own[#own + 1] = "This character is on another OneForAll profile now, and stays on it."
+    end
+    if count > 0 then
+        own[#own + 1] = ("%s of the profile's settings %s changed in OneForAll since, and %s left as %s when LittleTurtle's profile changes."):format(
+            count, count == 1 and "was" or "were", count == 1 and "is" or "are", count == 1 and "it is" or "they are")
+    end
+    if #own > 0 then lines[#lines + 1] = table.concat(own, " ") end
+    return table.concat(lines, "\n\n")
 end
 
 ns:RegisterFeature({
@@ -196,7 +367,10 @@ ns:RegisterFeature({
     title = M.title,
     help = "put OneForAll's LittleTurtle profile back to the bundled version and switch to it",
     reload = true,
-    apply = function(state, again) return M:Apply(state, again) end,
+    revision = 1,
+    targets = function() return ns.oneForAllProfileName, ns.oneForAllProfile end,
+    surroundings = function() return M:Surroundings() end,
+    apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function(state) return M:Describe(state) end,
 })
