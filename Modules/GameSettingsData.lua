@@ -22,6 +22,12 @@ ns.gameSettings = {
     { "showSwingTimer", "1", "swing timer" },
     { "showQuestLevel", "1", "quest levels in the quest log" },
     { "raidFramesDisplayClassColor", "1", "class colours on raid frames" },
+    -- The bundled layout uses raid-style party frames, which only show the mana, rage or energy
+    -- bar while this is on (the owner, 2026-12-01: "add powerbars to the party frames"). One
+    -- setting for party and raid frames alike. The second line keeps the bars from being limited
+    -- to healers: that is the game's default, so it is only written where it was changed.
+    { "raidFramesDisplayPowerBars", "1", "power bars (mana, rage, energy) on party and raid frames" },
+    { "raidFramesDisplayOnlyHealerPowerBars", "0", "power bars for every role, not only healers" },
     { "enableFloatingCombatText", "1", "floating combat text" },
     { "showTutorials", "0", "tutorials off" },
     { "showNPETutorials", "0", "new-player tutorials off" },
