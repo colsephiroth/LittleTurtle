@@ -6,7 +6,7 @@ Install this one addon with the CurseForge app. It brings a few recommended addo
 
 ## About this addon
 
-- I made this with Claude Fable 5.2 for my friends and me. We are new players, and it gives us all the same setup the easy way.
+- I made this with Claude Fable 5.2 for my friends and I. We are new players, and it gives us all the same setup the easy way.
 - You are welcome to use it and to suggest changes.
 - It is tuned for a good out-of-the-box experience for players who will probably never hit level 60, not for endgame play.
 
