@@ -39,6 +39,12 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 
 Use the CurseForge app so these are installed automatically.
 
+## Good to know
+
+- **OpenMap's first question:** the first time you open the map, OpenMap asks you to choose your map. Pick **OpenMap**. "Classic" hides the dungeon entrances; `/lt mapmarks` brings them back.
+- **Download size:** OpenMap's map art makes it a large download, about 230 MB.
+- **Updating from an earlier version:** run `/lt mapmarks` once on each character to pick up the OpenMap settings.
+
 ## Commands
 
 | Command | What it does |
