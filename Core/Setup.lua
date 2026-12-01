@@ -26,6 +26,7 @@
 --       describe = function(state) return "text for its page in the help window" end,
 --       targets = function() return ns.itsData end,   -- the data its targets come from, see below
 --       -- optional:
+--       baseline = function(shared) return { id = value } end, -- what the release v2 set, see below
 --       revision = 1,                                 -- see below
 --       surroundings = function() return "" end,      -- see below
 --       ready = function() return true end,           -- false while the game can't take it yet:
@@ -94,9 +95,18 @@
 --
 -- Records made before there were ledgers (the releases v1 and v2) have no `sig` and no `ours`.
 -- Such a feature is not applied again. The first time one is looked at, `How` answers "adopt"
--- for what was applied then: each thing that has the target counts as LittleTurtle's from now
--- on, each thing that differs as the player's, and nothing is written. What was never applied
--- (a part whose addon was missing) is applied as new in that same pass.
+-- for what was applied then, and each thing is judged against what v2 had set it to, which the
+-- feature's `baseline` returns (id -> value, for the account's things or the character's; it
+-- works that out from ns.baseline, v2's data files kept as they were, Modules\BaselineData.lua):
+--   it has the target                counts as LittleTurtle's from now on
+--   it is as v2 left it              LittleTurtle's: it gets the target the data files have now
+--   v2 did not set it                new to LittleTurtle: saved first, then set
+--   it differs from what v2 set      the player's own, and left; nothing is said about it
+-- So a setting that a later version adds reaches the players of v1 and v2 by itself, and one
+-- they changed by hand stays theirs. What v2 set and a later version no longer does is given
+-- back like any other (Release), if it is still as v2 left it. A feature without a `baseline`
+-- takes everything that differs as the player's. What was never applied (a part whose addon
+-- was missing) is applied as new in that same pass.
 --
 -- apply and restore return false and a reason when they can't. An error counts the same, and
 -- still reaches the game's error handler.
@@ -312,7 +322,7 @@ function ns:Ledger(key, shared)
     local state = self:FeatureState(key)
     local home, slot = state or {}, nil
     if shared then home, slot = self.db.account, key end
-    local ledger = setmetatable({ home = home, slot = slot, feature = key }, Ledger)
+    local ledger = setmetatable({ home = home, slot = slot, feature = key, shared = shared and true or false }, Ledger)
     ledger.ours = Slot(home, "ours", slot)
     ledger.theirs = Slot(home, "theirs", slot) or {}
     if not ledger.ours then
@@ -339,6 +349,26 @@ function Ledger:Commit()
     Put(self.home, "theirs", self.slot, next(self.theirs) ~= nil and self.theirs or nil)
 end
 
+-- What the release v2 had set a thing to, as a ledger keeps values; nil when v2 did not set it.
+-- Only for a scope that has no ledger yet and that a version without ledgers applied (v1 or v2):
+-- anywhere else there is nothing to take over, and the answer is nil. The feature's `baseline`
+-- is asked once.
+function Ledger:Before(id)
+    if not (self.legacy and self.was) then return nil end
+    if self.base == nil then
+        self.base = false
+        local feature = ns.features[self.feature]
+        if feature and feature.baseline then
+            local ok, values = pcall(feature.baseline, self.shared)
+            if ok and type(values) == "table" then
+                self.base = {}
+                for key, value in pairs(values) do self.base[key] = ns.Fingerprint(value) end
+            end
+        end
+    end
+    return self.base and self.base[id]
+end
+
 -- How the things of this ledger are to be judged: true when the player asked for the feature
 -- (`force`); "adopt" when they were applied by a version that kept no ledger, and are taken as
 -- they are; false otherwise. `was` says whether these things were applied before, for a feature
@@ -360,11 +390,16 @@ function Ledger:Value(id)
     return self.ours[id]
 end
 
--- Every thing in the ledger, sorted.
+-- Every thing in the ledger, sorted. While a record of v1 or v2 is being taken over, also every
+-- thing v2 set: one that the data files no longer have is then found, and given back (Release).
 function Ledger:Ids()
     local ids, seen = {}, {}
     for id in pairs(self.ours) do ids[#ids + 1] = id; seen[id] = true end
     for id in pairs(self.theirs) do
+        if not seen[id] then ids[#ids + 1] = id; seen[id] = true end
+    end
+    self:Before("")
+    for id in pairs(self.base or {}) do
         if not seen[id] then ids[#ids + 1] = id end
     end
     table.sort(ids)
@@ -377,7 +412,8 @@ end
 --   "set"     write the target: it is as LittleTurtle set it, or new to LittleTurtle, or the
 --             player asked
 --   "keep"    the player changed it since: leave it
---   "theirs"  taken as the player's from a record without a ledger: leave it
+--   "theirs"  taken as the player's from a record without a ledger (it is not as v2 left
+--             it): leave it
 --   "back"    no longer managed, and still as LittleTurtle set it: give it its backup again
 --   "drop"    no longer managed, and the player's by now: leave it
 -- Nothing is written down by this; Settle does that, once the game has taken the change.
@@ -385,12 +421,24 @@ function Ledger:Judge(how, id, live, target)
     local mine = self.ours[id]
     live = ns.Fingerprint(live)
     if target == nil then
+        if mine == nil then mine = self:Before(id) end -- what v2 set, in a record that is being taken over
         if mine ~= nil and mine == live then return "back" end
         return "drop"
     end
     if live == ns.Fingerprint(target) then return "same" end
     if how == true then return "set" end
-    if how == "adopt" then return "theirs" end
+    if how == "adopt" then
+        -- Applied by a version that kept no ledger. Where it is known what v2 had set, that
+        -- tells LittleTurtle's from the player's: a thing v2 did not set is new, and a thing
+        -- that is as v2 left it has only fallen behind the data files. Anything else was
+        -- changed by the player. Where it is not known, everything that differs is theirs.
+        self:Before(id)
+        if self.base then
+            local before = self.base[id]
+            if before == nil or before == live then return "set" end
+        end
+        return "theirs"
+    end
     if self.theirs[id] or (mine ~= nil and mine ~= live) then return "keep" end
     return "set"
 end

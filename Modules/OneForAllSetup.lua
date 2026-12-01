@@ -83,11 +83,12 @@ end
 
 -- The bundled profile as the values LittleTurtle writes: id -> value. The tables `qol` and
 -- `browse` are taken apart, because OneForAll and the player change single settings in them;
--- every other value is one thing, also when it is a table.
+-- every other value is one thing, also when it is a table. With `profile`, the same for another
+-- profile: the one v2 bundled (ns.baseline).
 local GROUPS = { qol = true, browse = true }
-local function Targets()
+local function Targets(profile)
     local targets = {}
-    for key, value in pairs(ns.oneForAllProfile) do
+    for key, value in pairs(profile or ns.oneForAllProfile) do
         if GROUPS[key] and type(value) == "table" then
             for sub, inner in pairs(value) do targets[key .. "." .. sub] = inner end
         else
@@ -369,6 +370,12 @@ ns:RegisterFeature({
     reload = true,
     revision = 1,
     targets = function() return ns.oneForAllProfileName, ns.oneForAllProfile end,
+    -- What the release v2 set (Core\Setup.lua): every value of the profile it bundled, and
+    -- that the character is on that profile.
+    baseline = function(shared)
+        if not shared then return { profile = true } end
+        return Targets(ns.baseline.oneForAllProfile)
+    end,
     surroundings = function() return M:Surroundings() end,
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,

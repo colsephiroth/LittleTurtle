@@ -75,11 +75,12 @@ local function Defaults()
     return modifiers
 end
 
--- True when every section has a known modifier and no two sections share one.
-local function IsValid(modifiers)
+-- True when every section has a known modifier and no two sections share one. `scheme` is the
+-- scheme whose sections are meant: the data file's, unless another is given.
+local function IsValid(modifiers, scheme)
     if type(modifiers) ~= "table" then return false end
     local used = {}
-    for _, section in ipairs(data.sections) do
+    for _, section in ipairs((scheme or data).sections) do
         local modifier = modifiers[section.key]
         if not data.modifierNames[modifier] or used[modifier] then return false end
         used[modifier] = true
@@ -440,8 +441,10 @@ end
 -- LittleTurtle's keys with these modifiers, written through `set(key, command)`; a command of
 -- false means "unbind this key". `keysOf(command)` returns the keys a command is on; without it
 -- nothing can be unbound by command. Apply runs this on the keybindings in force, and
--- TouchedByReset on a table.
-local function WriteScheme(modifiers, set, keysOf)
+-- TouchedByReset on a table. `scheme` is the scheme to write: the data file's, unless another is
+-- given (the one v2 had, for a setup that v1 or v2 made: see Baseline).
+local function WriteScheme(modifiers, set, keysOf, scheme)
+    local data = scheme or data
     -- First, so that none of the keys written below is unbound again afterwards: the commands
     -- listed in the data, and the ones about to be given their new keys.
     if keysOf then
@@ -488,15 +491,16 @@ local function WriteScheme(modifiers, set, keysOf)
     end
 end
 
--- "NONE CTRL SHIFT ALT" back into modifiers[sectionKey]; nil when it is not a choice.
-local function FromSignature(signature)
+-- "NONE CTRL SHIFT ALT" back into modifiers[sectionKey]; nil when it is not a choice. For the
+-- sections of `scheme`, or the data file's.
+local function FromSignature(signature, scheme)
     local modifiers, index = {}, 0
     for word in tostring(signature):gmatch("%S+") do
         index = index + 1
-        local section = data.sections[index]
+        local section = (scheme or data).sections[index]
         if section then modifiers[section.key] = word end
     end
-    return IsValid(modifiers) and modifiers or nil
+    return IsValid(modifiers, scheme) and modifiers or nil
 end
 
 -- For a backup made on 2026-11-30 by the version that reset every key (a snapshot, no
@@ -509,7 +513,10 @@ local function TouchedByReset(store, defaults)
     if not store.modifiers then return touched end
     local result = {}
     for key, action in pairs(defaults) do result[key] = action end
-    WriteScheme(FromSignature(store.modifiers) or Defaults(),
+    -- (the scheme of that version, which is the one v2 had: not the data file's, which may have
+    -- moved on since)
+    local scheme = ns.baseline.keybindData
+    WriteScheme(FromSignature(store.modifiers, scheme) or Defaults(),
         function(key, command) result[key] = command or nil end,
         GetBindingKey and function(command)
             local keys = {}
@@ -517,7 +524,7 @@ local function TouchedByReset(store, defaults)
                 if action == command then keys[#keys + 1] = key end
             end
             return unpack(keys)
-        end)
+        end, scheme)
     for _, key in ipairs(Differences(store.snapshot, result)) do
         touched[key] = true
     end
@@ -528,8 +535,8 @@ end
 -- modifiers, on top of the game's default keys. Without `defaults` it is the scheme alone, which
 -- is all that the first version (a backup with `keys`) ever set; `earlier` is then that backup's
 -- list of what its keys had before, so that the keys it took from a command the scheme unbinds
--- count as LittleTurtle's too.
-local function Targets(modifiers, defaults, earlier)
+-- count as LittleTurtle's too. `scheme` as in WriteScheme.
+local function Targets(modifiers, defaults, earlier, scheme)
     local result = {}
     for key, action in pairs(defaults or {}) do result[key] = action end
     WriteScheme(modifiers,
@@ -543,7 +550,7 @@ local function Targets(modifiers, defaults, earlier)
                 if action == command and result[key] == nil then keys[#keys + 1] = key end
             end
             return unpack(keys)
-        end)
+        end, scheme)
     return result
 end
 
@@ -754,7 +761,9 @@ function M:Update(set, store, modifiers, signature)
     local plan, gone, clicks = {}, {}, {}
     for key, target in pairs(targets) do
         local live = ActionOf(key) or false
-        plan[#plan + 1] = { key = key, target = target, live = live, known = ledger:Known(key), verdict = ledger:Judge(how, key, live, target) }
+        -- (a key v2 set is one LittleTurtle has had before, also where there is no ledger yet)
+        plan[#plan + 1] = { key = key, target = target, live = live, known = ledger:Known(key) or ledger:Before(key) ~= nil,
+            verdict = ledger:Judge(how, key, live, target) }
     end
     for _, id in ipairs(ledger:Ids()) do
         if targets[id] == nil and not id:find("^click:") then
@@ -871,6 +880,29 @@ function M:Update(set, store, modifiers, signature)
         return true, message, failed == 1 and "1 key could not be bound" or ("%d keys could not be bound"):format(failed)
     end
     return true, message
+end
+
+-- What the release v2 left on each key it set (Core\Setup.lua), for the account's bindings or
+-- the character's own: v2's scheme with the modifiers the keys were last saved with, on top of
+-- the game's default keys as they were last looked up. For a backup of the first version (`keys`)
+-- the scheme alone, which is all that version set. Nil when it can't be worked out: every key
+-- that differs from what the scheme wants now then counts as the player's.
+function M:Baseline(shared)
+    local state = ns:FeatureState(KEY)
+    local store = state and state.backup
+    if shared then store = ns.db.account.keybinds end
+    if not HasBackup(store) or store.modifiers == nil then return nil end
+    local scheme = ns.baseline.keybindData
+    local modifiers = FromSignature(store.modifiers, scheme)
+    if not modifiers then return nil end
+    local old = store.keys ~= nil
+    local defaults = not old and self:KnownDefaults() or nil
+    if not old and not defaults then return nil end
+    local values = Targets(modifiers, defaults, store.keys, scheme)
+    for _, entry in ipairs(ns.baseline.modifiedClicks) do
+        if (store.clicks or {})[entry[1]] ~= nil then values["click:" .. entry[1]] = entry[2] end
+    end
+    return values
 end
 
 function M:Restore(state)
@@ -1054,6 +1086,7 @@ ns:RegisterFeature({
     revision = 1,
     -- The modifiers the player chose are part of what the keys are, so they are in the signature.
     targets = function() return data.sections, data.fixed, data.extraTail, data.unbindCommands, ns.modifiedClicks, Signature(M:Modifiers()) end,
+    baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return M:Surroundings() end,
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
