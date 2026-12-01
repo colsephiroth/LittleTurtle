@@ -18,7 +18,7 @@ Once per character, on first login:
 | **Keybindings** | The same twelve keys on every action bar (1 2 3 4, Q E R F, Z X C V), with Ctrl, Shift and Alt for the other bars. Your keybindings are saved, then reset to the game's defaults before these are applied. |
 | **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, combined bags and more. |
 | **OneForAll settings** | Switches OneForAll to a tuned profile. |
-| **Map marks** | Each kind of map and minimap mark from one addon: town marks from Shortest Path Forever, quest marks from Questie, nothing twice. |
+| **Map marks** | Each kind of map and minimap mark from one addon: town marks from Shortest Path Forever, quest marks from Questie, nothing twice, on OpenMap's seamless map. |
 
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had. For keybindings that is every key, including keys bound in other addons.
 - **Help window:** `/lt help` shows what was applied and what each step does.
@@ -35,6 +35,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
 - **Baganator:** one bag window with search and an optional category view.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
+- **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
 
 Use the CurseForge app so these are installed automatically.
 
