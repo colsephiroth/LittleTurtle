@@ -18,7 +18,12 @@ addons' buttons.
 
 newVersion(ns), when a test sets it, changes LittleTurtle's data files at every login from then
 on: a later version of the addon, which the setup features have to follow by themselves.
-legacy() strips the saved data down to what the releases v1 and v2 left behind.
+legacy() strips the saved data down to what the releases v1 and v2 left behind, and asV2, as
+newVersion, sets the data files back to those of v2: the two together are a setup v2 made.
+
+The help window's pages are compared line by line with the text the owner agreed (reads), and
+README.md and the CurseForge description are read too: what the short pages leave out has to be
+in the README.
 
 It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK, UPDATE OK and
 PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client behaves the same.
@@ -699,6 +704,9 @@ function allApplied()
 end
 ''')
 lua.globals().tocFiles = lua.table_from([f"{root}/{f}" for f in files])
+# what players read outside the game: the help window sends them there for how things work
+lua.globals().readme = open(f"{root}/README.md", encoding="utf-8").read()
+lua.globals().curseforge = open(f"{root}/docs/curseforge-description.md", encoding="utf-8").read()
 
 # ---------------------------------------------------------------------------------------------
 # Options panel: the help button, sections under the game's own headers, the modifier dropdowns
@@ -2304,6 +2312,47 @@ do
   login("Aly"); assert(st("layout").status == "applied" and me.activeLayout == 3 and said("switched to the 'LittleTurtle' layout") and not intro(), "applied, without the window")
   -- each character gets it once
   newWorld(); login("Aly"); assert(intro()._shown); login("Bo"); assert(intro()._shown); login("Aly"); assert(not intro()); login("Bo"); assert(not intro())
+
+  -- The help window is short because how things work is in the README. What left the window has
+  -- to be there: every game setting by the words the data file has for it, and the rest by a
+  -- sentence each.
+  newWorld(); login("Aly")
+  for _, entry in ipairs(ns.gameSettings) do assert(readme:find("\n- "..entry[3].."\n", 1, true), "the README does not list the game setting: "..entry[3]) end
+  for _, words in ipairs({
+    "it saves every keybinding you have", "Every key the game itself binds by default is put back to its default action",                 -- how the keys are saved and reset
+    "Every key LittleTurtle changed goes back to what it had in step 1", "the next apply overwrites it",
+    "unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys", "turns self-cast on a modifier key off",
+    "those keys drive the pet bar on hunters and warlocks", "`/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt`",
+    "Only what had another value is changed",                                                                                              -- the game settings
+    "automatic quest accept and turn-in", "It takes effect after a reload", "`/lt oneforall` puts the profile back to the bundled version",  -- the profile
+    '"Town service icons" to All towns', "its flight master, innkeeper and mailbox pins off", "its boat, zeppelin and tram landmarks off",  -- each addon's settings behind Map marks
+    "its icons for flight masters, boats, zeppelins and guild members off", "flight masters on",
+    "its quest icons on nameplates off, while OneForAll draws its own quest marks there",                                                  -- the nameplates
+    "Nothing at all is changed unless Shortest Path Forever and QuestieDB are both loaded",
+    "A second character does not set the account's addons again",
+    "the game only lets an addon share a quest from a mouse click",                                                                        -- why sharing takes a click
+    "Right-click switches sharing on or off", "The button stays on the minimap, dimmed",                                                   -- the minimap button
+    "The LittleTurtle layout stays in Edit Mode's list", "`/lt layout` puts the layout back to the bundled version",                         -- the layout
+    "power bars (mana, rage, energy) on party and raid frames",
+  }) do assert(readme:find(words, 1, true), "the README no longer says: "..words) end
+  assert(curseforge:find("power bars on party frames", 1, true) and curseforge:find("quest progress on nameplates from OneForAll", 1, true)
+    and curseforge:find("Right-click it to switch sharing on or off", 1, true), "the CurseForge description names what players will notice")
+  -- no dash as an aside in what players read
+  for name, text in pairs({ ["the README"] = readme, ["the CurseForge description"] = curseforge }) do
+    assert(not text:find("\226\128\148", 1, true) and not text:find("\226\128\147", 1, true), name.." uses a long dash")
+  end
+  -- the short lists of the help window stand for real things: a setting that is set, a value of
+  -- the profile that is on, a command of the scheme
+  local set = {}
+  for _, entry in ipairs(ns.gameSettings) do set[entry[1]] = true end
+  for _, line in ipairs(ns.gameSettingsHelp) do for i = 2, #line do assert(set[line[i]], line[1].." names a setting that is not set: "..line[i]) end end
+  for i = 2, #ns.gameSettingsHelp.off do assert(set[ns.gameSettingsHelp.off[i]]) end
+  for _, line in ipairs(ns.oneForAllHelp) do for i = 2, #line do assert(ns.oneForAllProfile.qol[line[i]] == true, line[1].." names a value that is not on in the profile: "..line[i]) end end
+  local help = ns.keybindData.help
+  for _, entry in ipairs(ns.keybindData.fixed) do assert(not entry[2] or help.commands[entry[2]], "no word for "..tostring(entry[2])) end
+  for _, entry in ipairs(ns.keybindData.extraTail) do assert(help.commands[entry[2]], "no word for "..entry[2]) end
+  for _, section in ipairs(ns.keybindData.sections) do assert(help.sections[section.key], "no name for "..section.key) end
+  assert(help.sections.extra == "Pet/Stance/Totem")
   say("INTRO OK")
 end
 ''')
@@ -2621,6 +2670,8 @@ do
   marksWorld(); login("Aly"); world.questie.nameplateEnabled = true
   world.addons.OpenMap = true; logout(); login("Aly")   -- (OpenMap arrives, so the feature is looked at again)
   assert(world.questie.nameplateEnabled == true and nameplateHides == 0 and LittleTurtleDB.account.theirs.mapmarks["qn.nameplateEnabled"] == true and qn() == nil, "the player's choice stays")
+  assert(helpPage("Map marks"):find("\n- Quest progress on nameplates: OneForAll and Questie\n", 1, true) and helpPage("Map marks"):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true),
+    "and the help page says who draws them now, and that it was left: "..helpPage("Map marks"))
   lt("mapmarks"); assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.theirs == nil and qn() == false, "/lt mapmarks sets it again")
   identical(store().nameplates, { nameplateEnabled = true }, "the backup is still the value from before LittleTurtle")
   -- LittleTurtle's OneForAll feature switches profiles, and with them who draws the quest marks:
@@ -4738,6 +4789,7 @@ SlashCmdList.LITTLETURTLE("enable partyquests"); assert(bright())
 -- "Share button when you accept a quest" unticked: sharing is still on, by the minimap button and /lt share only
 tick("LittleTurtle_PartyQuests_active", false)
 assert(P.enabled and bright() and mm._shown, "sharing is on, and the button is not dimmed for it")
+tick("LittleTurtle_PartyQuests_minimap", false); tick("LittleTurtle_PartyQuests_minimap", true); assert(bright(), "nor when it is shown afresh")
 fire("QUEST_ACCEPTED", 15); assert(not p._shown, "no Share button on accepting a quest")
 click("LeftButton"); assert(p._shown and p.button._text == "Share: Quest1 (+1 more)", "the left-click still offers the quests"); p.close:Click()
 tick("LittleTurtle_PartyQuests_active", true)

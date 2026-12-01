@@ -12,16 +12,16 @@ Once per character, on first login:
 | --- | --- |
 | **Interface layout** | Adds a "LittleTurtle" layout to Edit Mode and switches to it. |
 | **Keybindings** | The same twelve keys on every action bar (1 2 3 4, Q E R F, Z X C V), with Ctrl, Shift and Alt for the other bars. Your keybindings are saved first. Keys the game binds by default go back to their defaults; keys you or other addons have bound elsewhere are left alone. |
-| **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, combined bags and more. |
+| **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, power bars on party frames, combined bags and more. |
 | **OneForAll settings** | Switches OneForAll to a tuned profile. |
-| **Map marks** | Each kind of map and minimap mark from one addon: town marks from Shortest Path Forever, quest marks from Questie, nothing twice, on OpenMap's seamless map. |
+| **Map marks** | Each kind of mark from one addon: town marks from Shortest Path Forever, quest marks on the map from Questie, quest progress on nameplates from OneForAll, nothing twice, on OpenMap's seamless map. |
 
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had. For keybindings that is every key LittleTurtle changed.
 - **Help window:** `/lt help` shows what was applied and what each step does.
 
 ## Leveling with friends
 
-Accept a quest in a party and a Share button offers it to your group with one click. The minimap button offers all your quests at once.
+Accept a quest in a party and a Share button offers it to your group with one click. The minimap button offers all your quests at once. Right-click it to switch sharing on or off.
 
 ## Installed with it
 
