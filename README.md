@@ -7,6 +7,9 @@ The first time you log in on a character, LittleTurtle sets up a sensible interf
 keybindings, game settings and OneForAll profile, and makes each kind of mark on the map come from
 one addon. Everything is on by default and always reversible: what was there before is saved first,
 and each step has a switch that puts it back. A help window then explains what was set up.
+Updates need no action: when a new version of LittleTurtle sets something else, or one of the
+addons it works with is installed or removed, it brings its setup up to date by itself at your next
+login, and leaves what you have changed by hand as you have it.
 LittleTurtle also pulls in a small set of recommended addons as dependencies, and builds on them
 rather than repeating what they do.
 
@@ -44,16 +47,59 @@ A few seconds after a character's first login, once the world has loaded and you
 | Map marks | Switches Shortest Path Forever's town marks on and the same marks off in the game's minimap tracking, Questie and OneForAll. In OpenMap: its duplicate icons off, its dungeon and raid entrances on, unexplored areas hidden (see Map marks below) | The old value of every setting it changes |
 
 Then the help window opens, once per character, and says what was applied. If a step could not be
-applied it says why; that step is not tried again by itself.
+applied it says why. That step is not tried again at every login: it is tried again when
+LittleTurtle is updated or when what it was missing has arrived, and with `/lt <step>`.
 
-Each step is applied once. LittleTurtle does not set anything again at later logins, so a key or an
-option you change by hand afterwards stays as you set it. The one exception is described under
-Keybindings below.
+Each step is applied once and then kept up to date (see Updates below). A key or an option you
+change by hand afterwards stays as you set it.
 
 What the game keeps for the whole account (the account's key bindings, account-wide options, the
 installed layout, the stored OneForAll profile, and the settings of Shortest Path Forever, Questie
 and OpenMap) is set up and backed up once, not again for each character. What it keeps per character
 (the minimap tracking among them) is done on each character's first login.
+
+## Updates
+
+Updating LittleTurtle needs no action, and neither does installing or removing one of the addons
+it works with. A few seconds after every login, out of combat, each step that is switched on and
+applied checks two things: whether LittleTurtle's own setup for it has changed (a new version sets
+something else), and whether what it works with has (Questie or OpenMap installed or removed, a
+game option that did not exist before). If so, the step brings itself up to date, thing by thing:
+
+| What LittleTurtle finds | What it does |
+| --- | --- |
+| Still as LittleTurtle set it | It gets the new value |
+| Changed by you since | Left as you have it, and listed on the step's page in the help window |
+| New to LittleTurtle's setup | What it was is saved first, then it is set |
+| No longer set by LittleTurtle | It gets its saved value back, unless you have changed it since |
+
+One line in chat says which steps were brought up to date. The help window does not open for it.
+A step that is switched off is never touched. A step that could not be brought up to date says so
+once and is tried again at the next change, or with `/lt <step>`, not at every login.
+
+For each step that means:
+
+- **Interface layout:** a newer bundled layout replaces the installed "LittleTurtle" layout only
+  while that is still exactly what LittleTurtle installed. One you have changed in Edit Mode is
+  kept, and the help window says that a newer one is to be had with `/lt layout`. A character you
+  have put on another layout stays on it.
+- **Keybindings:** each key on its own. A key that still holds what LittleTurtle bound gets the new
+  action; a key you have bound to something else since stays. The game's default keys are not
+  looked up again for this.
+- **Game settings:** each option and each of the two action bars on its own.
+- **OneForAll settings:** each value LittleTurtle wrote into its profile on its own. What OneForAll
+  added to the profile and what you changed in it stay.
+- **Map marks:** each setting on its own, and the parts follow the addons: when Questie or OpenMap
+  arrives after the setup, its part is set; when OpenMap goes away, or you switch its dungeon
+  entrances off, OneForAll draws the entrances again.
+
+`/lt <step>` (see Commands) still means "all of it, now": it also sets what you had changed by hand
+in that step.
+
+If you were set up by an earlier version (v1 or v2), nothing is applied again at the first login
+with this one. What has LittleTurtle's value counts as LittleTurtle's from then on, what differs
+counts as your own change and is left, and only what was never set is added (OpenMap's part, for a
+character that was set up before OpenMap was installed).
 
 ## Undoing it
 
@@ -93,7 +139,7 @@ the help window. Below it the panel is split into sections, each under a header:
 
 | Section | What is in it |
 | --- | --- |
-| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. On means applied; switching one off puts back what was there before. |
+| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. On means applied and kept up to date; switching one off puts back what was there before. |
 | Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
 | Party quest sharing | Enable (the whole feature), Share quests while in a party, Minimap button |
 | Advanced | Debug messages |
@@ -131,7 +177,8 @@ you or an addon have bound since the setup.
 
 A key you bind by hand after the setup stays, unless you put it on a key the game binds by
 default or on one of LittleTurtle's keys: those are overwritten the next time the keys are applied
-(a modifier change, or `/lt keybinds`), and switching off gives them what they had in part 1.
+(a modifier change, or `/lt keybinds`), and switching off gives them what they had in part 1. An
+update of LittleTurtle is not such a time: it leaves every key you have bound by hand as it is.
 
 Every action bar uses the same twelve keys, and each bar has its own modifier. With the LittleTurtle
 layout an action bar is four buttons wide and three rows tall, and the keys sit on it the way they
@@ -164,9 +211,9 @@ before LittleTurtle.
 The last row follows your class. Those bars are a single row, so their first eight buttons take
 `1 2 3 4 Q E R F` from left to right. A key can only hold one binding, so on hunters and warlocks
 those keys drive the pet bar, on shamans the totem bar (where the game has one), and on every other
-class the stance bar. This is the one thing LittleTurtle does at every login: while Keybindings is
-switched on, it points those keys at the right bar for the character. These are temporary bindings
-that are never saved, and they stop when you switch Keybindings off.
+class the stance bar. LittleTurtle does this at every login: while Keybindings is switched on, it
+points those keys at the right bar for the character. These are temporary bindings that are never
+saved, and they stop when you switch Keybindings off.
 
 The rest of that row's layer (`Z X C V`, and `G` and `T`) holds what the bar keys used to do. With
 the default Alt:
@@ -223,8 +270,8 @@ icons are off unless you switch them on in its menu.
 Dungeon and raid entrances are the one mark OpenMap takes over: its entrances show a level range
 and open its own map of the dungeon when clicked. So with OpenMap installed its entrances are
 switched on and OneForAll's are switched off. Without OpenMap, OneForAll draws them as before and
-its setting is not touched. If you disable OpenMap later, `/lt mapmarks` gives the entrances back
-to OneForAll; until then the help window says that nobody draws them.
+its setting is not touched. If you disable OpenMap later, OneForAll gets the entrances back at
+your next login.
 
 OpenMap shows the whole map by default, explored or not. The step sets it to hide unexplored
 areas, as the bundled OneForAll profile does on the game's own map. That is OpenMap's setting for
@@ -233,14 +280,16 @@ OpenMap's menu) keeps it, and the help window says so.
 
 The first time you open the map, OpenMap asks you to choose between "Classic" and "OpenMap".
 Choose "OpenMap": it changes nothing. "Classic" switches OpenMap's dungeon entrances off again, and
-with OneForAll's off as well none are drawn until you run `/lt mapmarks`; it also hides the zone
-levels and the level ranges under the entrances.
+with OneForAll's off as well none are drawn for the rest of that session. At your next login
+LittleTurtle takes OpenMap's switch as your choice and lets OneForAll draw the entrances again;
+`/lt mapmarks` switches OpenMap's back on instead. "Classic" also hides the zone levels and the
+level ranges under the entrances.
 
 Nothing at all is changed unless Shortest Path Forever and QuestieDB (which Shortest Path reads its
 town marks from) are both loaded: the help window then says "Needs Shortest Path Forever", and the
 step is applied at the first login that has both. Without Questie or OpenMap the rest is still
-applied. If OpenMap arrives after a character was set up, `/lt mapmarks` sets its part (so does
-the first login of a character that is new to LittleTurtle).
+applied. If Questie or OpenMap arrives after a character was set up, its part is set at that
+character's next login.
 
 What nobody draws under this split, because only Questie can and its pins for them are off unless
 you switch them on in Questie's own menu: riding trainers, hunter pet and warlock demon trainers,
