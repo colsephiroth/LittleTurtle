@@ -249,10 +249,13 @@ end
 -- settings the game keeps for the whole account, and the ones it keeps per character. One already
 -- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
-  statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0", raidFramesDisplayClassColor="0",
+  statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0",
   enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
   chatBubbles="1" }   -- the last one is not among the settings LittleTurtle sets: a later version of it may (see the last block but one)
+-- (the raid frames' settings are the character's on the real client; of the two for the power
+-- bars, the second already has the value LittleTurtle sets)
 charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0",   -- bar 2 shown, bar 3 hidden
+  raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0", raidFramesDisplayOnlyHealerPowerBars="0",
   lootUnderMouse="0" }   -- not set by LittleTurtle either
 -- OneForAll's saved data: a stored profile and the live settings that match it
 local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
@@ -1680,9 +1683,11 @@ do
     assert(value == nil or value == entry[2], entry[1].." is "..tostring(value))
   end
   identical(LittleTurtleDB.account.cvars, { nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0", statusTextDisplay="NONE", xpBarText="0",
-    countdownForCooldowns="0", displayFreeBagSlots="0", raidFramesDisplayClassColor="0", enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" },
+    countdownForCooldowns="0", displayFreeBagSlots="0", enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" },
     "the account's settings that changed (not the one that already had the value)")
-  identical(st("settings").backup, { cvars = { autoLootDefault="0", showTargetOfTarget="0", combinedBags="0" }, bars = { [3] = false } }, "this character's settings and the hidden bar")
+  identical(st("settings").backup, { cvars = { autoLootDefault="0", showTargetOfTarget="0", combinedBags="0", raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0" }, bars = { [3] = false } },
+    "this character's settings and the hidden bar; the raid frames' are the character's, and the one that already had the value is not saved")
+  assert(me.cvars.raidFramesDisplayPowerBars == "1" and me.cvars.raidFramesDisplayOnlyHealerPowerBars == "0", "power bars on the party and raid frames, for every role")
   assert(me.cvars.enableMultiActionBars == "3" and proxyCalls == 0, "bars 2 and 3 shown, through the setting's bits")
   assert(st("settings").note:find("swing timer") and select(2, status("settings")):find("not on this client: swing timer, quest levels in the quest log", 1, true))
   -- OneForAll: on the bundled profile; the profile it was on, and the live settings
@@ -1801,7 +1806,7 @@ do
   identical(LittleTurtleDB.account.keybinds, account.keybinds, "no second backup of the account's keys")
   -- settings: Bo's own values for what the game keeps per character; the account's are neither
   -- backed up nor set again, so the one changed by hand stays
-  identical(st("settings").backup, { cvars = { autoLootDefault="0", combinedBags="0" }, bars = { [2] = false, [3] = false } })
+  identical(st("settings").backup, { cvars = { autoLootDefault="0", combinedBags="0", raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0" }, bars = { [2] = false, [3] = false } })
   identical(LittleTurtleDB.account.cvars, account.cvars, "no second backup of the account's settings")
   assert(world.cvars.statusTextDisplay == "PERCENT" and me.cvars.enableMultiActionBars == "3" and me.cvars.autoLootDefault == "1")
   -- OneForAll: Bo's own profile; the stored LittleTurtle profile is used as the player left it
@@ -3162,7 +3167,7 @@ do
   -- again, its own are set as the new version has them
   login("Bo", { cvars = { showTargetOfTarget = "1" } })
   assert(st("settings").status == "applied" and me.cvars.lootUnderMouse == "1" and me.cvars.showTargetOfTarget == "1" and me.cvars.enableMultiActionBars == "1", "its own settings; nothing for what LittleTurtle no longer sets")
-  identical(st("settings").backup, { cvars = { autoLootDefault = "0", combinedBags = "0", lootUnderMouse = "0" }, bars = {} })
+  identical(st("settings").backup, { cvars = { autoLootDefault = "0", combinedBags = "0", lootUnderMouse = "0", raidFramesDisplayClassColor = "0", raidFramesDisplayPowerBars = "0" }, bars = {} })
   -- a character that was set up by the first version and logs in after another one brought the
   -- account up to date: its own things follow, the account's are found current, and it says so once
   newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly"); login("Bo")
@@ -3764,7 +3769,7 @@ do
   identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, keybinds = { Z = true, SPACE = true }, layout = { layout = true },
     oneforall = { ["qol.sellJunk"] = true }, mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.unexplored"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "the account's things that are the player's own")
   identical(st("settings").theirs, { autoLootDefault = true, bar3 = true }); identical(st("mapmarks").theirs, { ["t.Banker"] = true })
-  assert(page(4):find("Changed by you since, and left as you have them: auto-loot, health and mana as number and percent, action bar 3.", 1, true), page(4))
+  assert(page(4):find("Changed by you since, and left as you have them: auto-loot, health and mana as number and percent and 1 more.", 1, true), page(4))
   assert(page(2):find("The LittleTurtle layout in Edit Mode is not the bundled one", 1, true) and page(3):find("Bound by you since, and left so: SPACE, Z.", 1, true))
   assert(page(6):find("What you have changed since in Shortest Path Forever, the game's minimap tracking, Questie, OneForAll and OpenMap is left as you have it.", 1, true), page(6))
   intro().close:Click()
@@ -3791,7 +3796,7 @@ do
   -- keys bound over the player's, no default key put back, and a backup of only the keys it
   -- touched). OpenMap has arrived with the update.
   local function v1Install()
-    newVersion = nil; newWorld(); world.addons = { ShortestPathForever = true, QuestieDB = true, Questie = true }
+    newWorld(); newVersion = asV2; world.addons = { ShortestPathForever = true, QuestieDB = true, Questie = true }   -- (v1 set what v2 set, but for OpenMap)
     local mine = copy(customise(world.bindings, world.clicks))
     LittleTurtleDB = { enabled = { Keybinds = false } }
     login("Aly", { layout = 2 }); logout(); legacy()
@@ -4055,7 +4060,7 @@ do
   assert(S(ns.baseline) == "24010f9b3759", "Modules/BaselineData.lua is the data of the release v2, frozen: it must never be edited (its signature is now "..S(ns.baseline)..")")
   for _, feature in ipairs(ns.featureOrder) do assert(type(feature.baseline) == "function", feature.key.." does not say what v2 set") end
   -- what each feature says v2 set is what an apply of v2's data writes into its ledger
-  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
   local absent = { showSwingTimer = true, showQuestLevel = true }   -- settings this client does not have
   for _, feature in ipairs(ns.featureOrder) do
     for _, shared in ipairs({ true, false }) do
@@ -4074,7 +4079,7 @@ do
   -- v2 left it. `hand` changes a few things between the setup and the update.
   local function everything() return plain({ game = world_(), ofa = world.ofa, mine = me.ofa, openmap = world.openmap, saved = LittleTurtleDB }) end
   local function meets(old, version, hand)
-    newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); intro().close:Click()
+    newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); intro().close:Click()
     if hand then hand() end
     logout(); if old then legacy() end
     newVersion = version; login("Aly")
@@ -4145,7 +4150,7 @@ do
   login("Aly"); assert(line() == "", "said once")
 
   -- A character on its own bindings, and one that left LittleTurtle's layout and profile, as v2 left them
-  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2, set = 2 }); intro().close:Click()
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2, set = 2 }); intro().close:Click()
   me.activeLayout = 2; logout(); me.ofa.profile = "Default"; legacy()
   newVersion = later; login("Aly")
   assert(me.bindings.H == "INTERACTTARGET" and me.bindings["5"] == "ACTIONBUTTON5" and equal(world.bindings, defaultBindings) and st("keybinds").ours.H == "INTERACTTARGET" and LittleTurtleDB.account.ours.keybinds == nil,
@@ -4155,7 +4160,7 @@ do
 
   -- v2 on an account where a character new to LittleTurtle logs in first, with a later version:
   -- the account's things are judged against what v2 set from there too
-  newVersion = asV2; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
   world.cvars.statusTextDisplay = "PERCENT"; pins().Innkeeper = true
   logout(); legacy()
   newVersion = later; login("Bo", { layout = 1 })
@@ -4183,10 +4188,46 @@ do
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle, also on the key bound by hand since")
 
+  -- This version's own setup, met by what v2 left. v2 did not have the power bars on the party
+  -- and raid frames: they come by themselves at the first login, saved first, with one line in
+  -- chat, and what the player had changed by hand stays.
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(settingsOnly); login("Aly")
+  assert(me.cvars.raidFramesDisplayPowerBars == "0" and st("settings").backup.cvars.raidFramesDisplayPowerBars == nil and st("settings").ours.raidFramesDisplayPowerBars == nil, "v2 did not set them")
+  world.cvars.statusTextDisplay = "PERCENT"; me.cvars.autoLootDefault = "0"
+  logout(); legacy()
+  newVersion = nil; login("Aly", { wait = false })
+  assert(me.cvars.raidFramesDisplayPowerBars == "0" and #chat == 0, "not before the pass after login"); runTimers()
+  assert(me.cvars.raidFramesDisplayPowerBars == "1" and me.cvars.raidFramesDisplayOnlyHealerPowerBars == "0", "the power bars are on, for every role, without a command")
+  assert(st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and st("settings").backup.cvars.raidFramesDisplayOnlyHealerPowerBars == nil, "what it was is saved first; the one that had the value already is not")
+  assert(st("settings").ours.raidFramesDisplayPowerBars == "1" and st("settings").ours.raidFramesDisplayOnlyHealerPowerBars == "0" and st("settings").ours.raidFramesDisplayClassColor == "1", "and both are LittleTurtle's from now on")
+  assert(world.cvars.statusTextDisplay == "PERCENT" and me.cvars.autoLootDefault == "0" and LittleTurtleDB.account.theirs.settings.statusTextDisplay == true and st("settings").theirs.autoLootDefault == true, "what the player changed stays")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. /lt help shows the details." and not intro() and #errors == 0 and proxyCalls == 0, line())
+  login("Aly"); assert(line() == "" and me.cvars.raidFramesDisplayPowerBars == "1", "once")
+  lt("restore settings"); assert(me.cvars.raidFramesDisplayPowerBars == "0" and equal(me.cvars, charDefaults), "and the switch hides them again")
+  -- a player who had limited them to healers gets them for every role, and that back from the switch
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(settingsOnly); login("Aly"); me.cvars.raidFramesDisplayPowerBars = "1"; me.cvars.raidFramesDisplayOnlyHealerPowerBars = "1"; logout(); legacy()
+  newVersion = nil; login("Aly")
+  assert(me.cvars.raidFramesDisplayOnlyHealerPowerBars == "0" and me.cvars.raidFramesDisplayPowerBars == "1"); identical(st("settings").backup.cvars.raidFramesDisplayOnlyHealerPowerBars, "1")
+  assert(st("settings").backup.cvars.raidFramesDisplayPowerBars == nil and line():find("brought up to date: Game settings", 1, true))
+  lt("restore settings"); assert(me.cvars.raidFramesDisplayOnlyHealerPowerBars == "1" and me.cvars.raidFramesDisplayPowerBars == "1")
+  -- in combat it waits, like everything else (the frames it redraws are protected)
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(settingsOnly); login("Aly"); logout(); legacy()
+  newVersion = nil; login("Aly", { combat = true })
+  assert(me.cvars.raidFramesDisplayPowerBars == "0" and #chat == 0, "nothing in combat, and not a word about a wait for an update")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(me.cvars.raidFramesDisplayPowerBars == "1" and line():find("brought up to date: Game settings", 1, true))
+  -- a second character of that account gets them at its own first login with this version
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(settingsOnly); login("Aly"); login("Bo"); logout(); legacy()
+  newVersion = nil; login("Aly"); assert(me.cvars.raidFramesDisplayPowerBars == "1" and world.chars.Bo.cvars.raidFramesDisplayPowerBars == "0")
+  login("Bo"); assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and line():find("brought up to date: Game settings", 1, true))
+  -- and so does a setup of v1
+  v1Install(); newVersion = nil; login("Aly")
+  assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and #ops == 0, "the power bars; its keys are left alone")
+  assert(line():find("brought up to date: Game settings", 1, true) and not intro(), line())
+
   -- The modifiers changed from a character with its own bindings while the account's keys were
   -- as v2 left them: they follow at the first login of a character that uses them, judged against
   -- the modifiers they were last saved with. A key bound by hand since stays.
-  newVersion = asV2; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(keysOnly); login("Aly")
   SetBinding("CTRL-Q", "MACRO Mine"); SaveBindings(1)
   logout(); legacy()
   LittleTurtleDB.modules.Keybinds.modifiers = { bar1 = "NONE", bar2 = "ALT", bar3 = "SHIFT", extra = "CTRL" }
@@ -4210,7 +4251,7 @@ do
   assert(kept.qol.lootFeedQuality == 0 and kept.windowAlpha == 0.95 and kept.qol.brandNew == true and me.ofa.profile == "LittleTurtle", "nor are the values of the profile that stayed; only what it lacks is added")
 
   -- A feature that does not say what v2 set takes everything that differs as the player's, as before
-  newVersion = asV2; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly"); logout(); legacy()
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(settingsOnly); login("Aly"); logout(); legacy()
   newVersion = function(ns) settingsV2(ns) ns.features.settings.baseline = nil end
   login("Aly")
   assert(world.cvars.statusTextDisplay == "BOTH" and world.cvars.chatBubbles == "1" and line() == "" and LittleTurtleDB.account.theirs.settings.chatBubbles == true, "nothing is set without knowing what v2 set")
@@ -4240,7 +4281,7 @@ do
     seen[w.heading._text] = w.body._text
     if i < 7 then w.next:Click() end
   end
-  assert(seen["Game settings"]:find("Changed by you since, and left as you have them: auto-loot, enemy nameplates, class colours on enemy nameplates, class colours on friendly nameplates, health and mana text and 12 more. /lt settings sets them again.", 1, true), seen["Game settings"])
+  assert(seen["Game settings"]:find("Changed by you since, and left as you have them: auto-loot, enemy nameplates and 17 more. /lt settings sets them again.", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\nBound by you since, and left so: 1, 2, 3, 4, C, CTRL-Z and 8 more.", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("A newer LittleTurtle layout is available.", 1, true) and seen["Interface layout"]:find("This character is on another layout now, and stays on it.", 1, true))
   assert(seen["OneForAll settings"]:find("This character is on another OneForAll profile now, and stays on it. 1 of the profile's settings was changed in OneForAll since, and is left as it is when LittleTurtle's profile changes.", 1, true), seen["OneForAll settings"])

@@ -234,7 +234,7 @@ function M:Describe()
         -- the page has to fit its window: a long list is cut short
         lines[#lines + 1] = ""
         lines[#lines + 1] = ("Changed by you since, and left as you have %s: %s. /lt settings sets %s again."):format(
-            #mine == 1 and "it" or "them", ns.Some(mine, 130), #mine == 1 and "it" or "them")
+            #mine == 1 and "it" or "them", ns.Some(mine, 60), #mine == 1 and "it" or "them")
     end
     return table.concat(lines, "\n")
 end
