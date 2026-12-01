@@ -73,8 +73,9 @@ ns.keybindData = {
     -- action bar. Sheathe weapon (was Z) is left unbound.
     -- Two cases are skipped when applying: a key the extra bar itself uses (if it is given more
     -- keys), and a key that `fixed` already sets (bare G, when the modifier is None).
-    -- Every key bound to one of these commands is unbound first, so nothing lingers from the
-    -- game's defaults, which every apply starts from.
+    -- Every key bound to one of these commands is unbound first, so nothing lingers: not the
+    -- default key, which is put back just before the scheme goes on, and not a key the player
+    -- gave the command.
     extraTail = {
         { "Z", "TOGGLEUI", "hide the interface; Alt-Z is also the game's default" },
         { "X", "SITORSTAND", "sit or move down; was X" },
@@ -101,13 +102,15 @@ ns.modifiedClicks = {
     { "SELFCAST", "NONE" },
 }
 
--- The keys asked about when the player's own keybindings are saved, before they are reset to the
--- game's defaults. The game lists every binding command with its keys, so those are found
--- whatever the key. A key bound to something that is not a command (a spell, a macro, an item, a
--- click on another addon's button) is in no list: it is only found by asking for that key. So
--- each key below is asked for, bare and with every combination in `snapshotModifiers`. A key
--- that is missing here (a gamepad button, a key with the Mac's Command key) and holds such a
--- binding is not saved, and so not put back.
+-- The keys asked about when the player's own keybindings are saved, before any of them is
+-- changed. The game lists every binding command with its keys, so those are found whatever the
+-- key. A key bound to something that is not a command (a spell, a macro, an item, a click on
+-- another addon's button) is in no list: it is only found by asking for that key. So each key
+-- below is asked for, bare and with every combination in `snapshotModifiers`, and so is every
+-- key the game binds by default (Keybinds.lua). A key that is in neither (a gamepad button the
+-- game leaves unbound, a key with the Mac's Command key) and holds such a binding is not in the
+-- snapshot. That does it no harm: only the keys the game binds by default and LittleTurtle's own
+-- keys are ever changed, and those are all asked for.
 local snapshotKeys = {
     "-", "=", "[", "]", "\\", ";", "'", ",", ".", "/", "`",
     "SPACE", "TAB", "ENTER", "ESCAPE", "BACKSPACE", "CAPSLOCK", "PRINTSCREEN", "SCROLLLOCK", "PAUSE",
