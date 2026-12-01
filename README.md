@@ -41,7 +41,7 @@ A few seconds after a character's first login, once the world has loaded and you
 | Keybindings | Puts the keys the game binds by default back to their defaults, then applies the key scheme described under Keybindings below. Keys you or other addons have bound elsewhere are left alone | Every keybinding you have, including keys bound in other addons, and the self-cast modifier |
 | Game settings | Shows action bars 2 and 3 and sets the bundled game options | The old value of every option it changes, and whether the bars were shown |
 | OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
-| Map marks | Switches Shortest Path Forever's town marks on, the same marks off in the game's minimap tracking, Questie and OneForAll, and OpenMap's own icons off (see Map marks below) | The old value of every setting it changes |
+| Map marks | Switches Shortest Path Forever's town marks on and the same marks off in the game's minimap tracking, Questie and OneForAll. In OpenMap: its duplicate icons off, its dungeon and raid entrances on, unexplored areas hidden (see Map marks below) | The old value of every setting it changes |
 
 Then the help window opens, once per character, and says what was applied. If a step could not be
 applied it says why; that step is not tried again by itself.
@@ -79,7 +79,7 @@ changed back. Nothing is changed in combat: it waits until combat ends and says 
 | `/lt keybinds` | The same for the keybindings: the keys the game binds by default back to their defaults, then LittleTurtle's keys. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
 | `/lt settings` | The same for the game settings and the extra action bars |
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
-| `/lt mapmarks` | The same for the map marks: Shortest Path Forever's town marks on, the same marks off elsewhere, OpenMap's own icons off |
+| `/lt mapmarks` | The same for the map marks: Shortest Path Forever's town marks on, the same marks off elsewhere, OpenMap set as under Map marks below |
 | `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
@@ -197,8 +197,9 @@ minimap. The Map marks step gives each kind of mark one source:
 | Town marks: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
 | Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
 | Quest givers, turn-ins and objectives | Questie |
-| Dungeon entrances, zone transitions, library books, guild members | OneForAll |
-| The map itself: every zone joined into one map that zooms from the whole world down to street level | OpenMap, without its own icons |
+| Dungeon and raid entrances | OpenMap when it is installed, otherwise OneForAll |
+| Zone transitions, library books, guild members | OneForAll |
+| The map itself: every zone joined into one map that zooms from the whole world down to street level | OpenMap, with unexplored areas hidden |
 
 Shortest Path Forever draws the town marks because one of its settings covers both the map and the
 minimap. For that, the step sets:
@@ -208,8 +209,8 @@ minimap. For that, the step sets:
 | Shortest Path Forever | "Town service icons" to All towns, with repair on and stable masters, transmogrifiers, battlemasters and the vendor kinds off |
 | The game's minimap tracking (per character) | Flight masters on; innkeepers, repair, bankers, mailboxes, auctioneers, class trainers and profession trainers off. Stable masters, battlemasters, low-level quests and tracking spells are not touched |
 | Questie | Its flight master, innkeeper and mailbox pins off. Nothing else of Questie's is touched |
-| OneForAll | Its flight master landmarks and its boat, zeppelin and tram landmarks off |
-| OpenMap | Its icons for flight masters, boats, zeppelins, dungeon and raid entrances and guild members off |
+| OneForAll | Its flight master landmarks and its boat, zeppelin and tram landmarks off. Its dungeon and raid entrances too, but only while OpenMap draws them |
+| OpenMap | Its icons for flight masters, boats, zeppelins and guild members off, its dungeon and raid entrances on, unexplored areas hidden |
 
 OpenMap is there for the map, not for a second set of icons. Its flight masters, boats and
 zeppelins have to go for another reason too: wherever OpenMap shows one of those, Shortest Path
@@ -219,9 +220,21 @@ OpenMap's, because nothing else draws it: friends on the map, your party across 
 own arrow, the coordinates, the zone levels in its hover text and its map pins. Its own townsfolk
 icons are off unless you switch them on in its menu.
 
+Dungeon and raid entrances are the one mark OpenMap takes over: its entrances show a level range
+and open its own map of the dungeon when clicked. So with OpenMap installed its entrances are
+switched on and OneForAll's are switched off. Without OpenMap, OneForAll draws them as before and
+its setting is not touched. If you disable OpenMap later, `/lt mapmarks` gives the entrances back
+to OneForAll; until then the help window says that nobody draws them.
+
+OpenMap shows the whole map by default, explored or not. The step sets it to hide unexplored
+areas, as the bundled OneForAll profile does on the game's own map. That is OpenMap's setting for
+the whole account. A character that has its own choice there ("Only for this character" in
+OpenMap's menu) keeps it, and the help window says so.
+
 The first time you open the map, OpenMap asks you to choose between "Classic" and "OpenMap".
-Either works. "OpenMap" promises dungeon entrances and flight masters; those stay with OneForAll
-and Shortest Path Forever. "Classic" also hides unexplored areas and the zone levels.
+Choose "OpenMap": it changes nothing. "Classic" switches OpenMap's dungeon entrances off again, and
+with OneForAll's off as well none are drawn until you run `/lt mapmarks`; it also hides the zone
+levels and the level ranges under the entrances.
 
 Nothing at all is changed unless Shortest Path Forever and QuestieDB (which Shortest Path reads its
 town marks from) are both loaded: the help window then says "Needs Shortest Path Forever", and the
