@@ -261,8 +261,8 @@ spfDefaults = { townServices = "off", minimapPins = true, mapFlightMasters = tru
 questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false, Banker = false, ["Spirit Healer"] = false, ["Flight Master"] = true,
   Battlemaster = false, ["Weapon Master"] = false, Mailbox = true, Auctioneer = false, ["Meeting Stones"] = true }
 -- OpenMap 0.8.15: the settings of its one module, "worldmap", as it fills them in when it loads.
--- Only some of its many settings are here: the icons Map marks switches off, and a few it must
--- leave alone.
+-- Only some of its many settings are here: the ones Map marks sets (its icons, and unexplored
+-- areas, which is a text: "show", "dim" or "hide"), and a few it must leave alone.
 openMapDefaults = { enabled = true, icons = true, boats = true, zeppelins = true, flight = true, routes = false, foundOnly = false,
   guild = true, friends = true, friendsShare = false, group = true, playerArrow = true, coords = true, zoneLevels = true,
   dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false } }
@@ -339,15 +339,19 @@ function login(name, o)
     QuestieLoader = { ImportModule = function(self, name) assert(self == QuestieLoader and name == "QuestieMenu") return questieMenu end }
   end
   -- OpenMap, where installed: one table of settings for the account, in which it fills in what
-  -- is missing when it loads. Its namespace is the global OpenMap; its one module's `db` is that
-  -- table. With openMapBuilt = false it has not built its map yet in this session.
-  OpenMapDB, OpenMap, openMapModule = nil, nil, nil
+  -- is missing when it loads, and one per character (OpenMapCharDB), which holds what it remembers
+  -- and a character's own choice for unexplored areas (unexploredOwn with unexplored). Its
+  -- namespace is the global OpenMap; its one module's `db` and `char` are those tables. With
+  -- openMapBuilt = false it has not built its map yet in this session.
+  OpenMapDB, OpenMapCharDB, OpenMap, openMapModule = nil, nil, nil, nil
   if world.addons.OpenMap then
     world.openmap = plain(world.openmap or {})
     world.openmap.worldmap = world.openmap.worldmap or {}
     for k, v in pairs(openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
-    OpenMapDB = world.openmap
-    openMapModule = { db = OpenMapDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
+    c.openmap = plain(c.openmap or {})
+    c.openmap.worldmap = c.openmap.worldmap or {}
+    OpenMapDB, OpenMapCharDB = world.openmap, c.openmap
+    openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
     OpenMap = { GetModule = function(self, key) assert(self == OpenMap and key == "worldmap", 'OpenMap:GetModule("worldmap")') return openMapModule end,
       MapStitch = { IsBuilt = function() return openMapBuilt end } }
   end
@@ -478,19 +482,27 @@ questieMenu = { OnLogin = function(self, forceRemove)
 end }
 -- OpenMap's own way of showing its settings again, which its menu runs after a change
 -- (OpenMap:GetModule("worldmap"):Refresh()); not a public function. `openMapDrawn` is what its
--- map shows: a copy of the settings as they were when it last drew.
+-- map shows: a copy of the settings as they were when it last drew, with unexplored areas as it
+-- reads them (its mod.Unexplored(), 0.8.15): the character's own choice where it has one, else
+-- the account's.
+local function openMapDraws(module)
+  local drawn, char = copy(module.db), module.char
+  if char and char.unexploredOwn and char.unexplored then drawn.unexplored = char.unexplored end
+  return drawn
+end
 function openMapRefresh(self)
   assert(self == openMapModule and openMapBuilt, "mod:Refresh(), on a map that is built")
   if openMapError then error(openMapError) end
   if combat then openMapInCombat = true end
-  openMapRefreshes = openMapRefreshes + 1; openMapDrawn = copy(self.db)
+  openMapRefreshes = openMapRefreshes + 1; openMapDrawn = openMapDraws(self)
 end
 -- what OpenMap does by itself a little after login: it builds its map and draws it with its settings
-function openMapBuilds() openMapBuilt = true; openMapDrawn = copy(openMapModule.db) end
+function openMapBuilds() openMapBuilt = true; openMapDrawn = openMapDraws(openMapModule) end
 -- OneForAll's getter and setter for its quality-of-life settings (its QoL.lua, 6.5.0): a setting
--- that is not saved has its default, which for the map landmarks is on; the setter applies at once
+-- that is not saved has its default, which for the map landmarks is on (lmDungeons is its one
+-- switch for dungeon and raid entrances); the setter applies at once
 realOneForAll = { QoL = {
-  Get = function(key) local v = OneForAllDB.qol[key] if v == nil and (key == "lmFlight" or key == "lmTransport") then v = true end return v end,
+  Get = function(key) local v = OneForAllDB.qol[key] if v == nil and (key == "lmFlight" or key == "lmTransport" or key == "lmDungeons") then v = true end return v end,
   Set = function(key, value) OneForAllDB.qol[key] = value; ofaRefreshes = ofaRefreshes + 1 end,
 } }
 -- what OneForAll does at logout and /reload (its P.Save): the live settings go into the character's profile
@@ -2074,7 +2086,7 @@ do
   local function untouchedMarks()
     return (world.spf == nil or equal(world.spf, spfDefaults)) and (world.questie == nil or equal(pins(), questieDefaults))
       and equal(me.tracking, trackingDefaults) and world.ofa.qol.lmFlight == nil and world.ofa.qol.lmTransport == nil
-      and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0
+      and world.ofa.qol.lmDungeons == nil and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and ofaRefreshes == 0
       and st("mapmarks") == nil and store() == nil
   end
   -- every target in the data file is in force
@@ -2085,6 +2097,8 @@ do
     if what.tracking ~= false then for _, kind in ipairs(data().tracking) do assert(me.tracking[kind[1]] == kind[2], "tracking "..kind[1].." is "..tostring(me.tracking[kind[1]])) end end
     if what.questie ~= false then for _, pin in ipairs(data().questie) do assert(pins()[pin[1]] == pin[2], "Questie's "..pin[1].." is "..tostring(pins()[pin[1]])) end end
     for _, mark in ipairs(data().oneForAll) do assert(world.ofa.qol[mark[1]] == mark[2], "OneForAll's "..mark[1].." is "..tostring(world.ofa.qol[mark[1]])) end
+    -- its dungeon and raid entrances are OpenMap's to switch off: without OpenMap they stay on
+    if not world.addons.OpenMap then assert(landmark("lmDungeons") == true, "OneForAll's entrances are off without OpenMap") end
     return true
   end
   local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" } }
@@ -2108,6 +2122,8 @@ do
   identical(want, { ["Flight Master"] = false, Innkeeper = false, Mailbox = false }, "Questie's pins")
   want = {}; for _, mark in ipairs(data().oneForAll) do want[mark[1]] = mark[2] end
   identical(want, { lmFlight = false, lmTransport = false }, "OneForAll's landmarks")
+  -- and the one that only goes off while OpenMap draws the same thing (the owner, 2026-11-30)
+  identical(data().oneForAllWithOpenMap, { { "lmDungeons", false, "dungeon and raid entrances", openMap = "icons" } }, "OneForAll's entrances, with OpenMap")
 
   -- everything there: nothing before the first pass, then all four parts, each with its backup.
   -- The player had made choices on Shortest Path's map filter, which override its switches: two
@@ -2141,8 +2157,10 @@ do
   identical(pins(), expectedPins, "Questie's townsfolk settings")
   assert(questieRefreshes == 1 and questieDrawn.Innkeeper == false and questieDrawn["Flight Master"] == false, "Questie redrew, after the change")
   identical(store().questie, questieBackup, "Questie's backup")
-  -- OneForAll: its two landmarks off, through its setter, on top of the bundled profile
+  -- OneForAll: its two landmarks off, through its setter, on top of the bundled profile. Its
+  -- dungeon and raid entrances are not touched: there is no OpenMap to draw them instead
   assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2)
+  assert(world.ofa.qol.lmDungeons == nil and landmark("lmDungeons") == true, "OneForAll's entrances are left alone without OpenMap")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "OneForAll's backup, under the profile in use")
   assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
   identical(LittleTurtleDB.account.mapmarks, plain(LittleTurtleDB.account.mapmarks), "the backup is plain data")
@@ -2154,6 +2172,7 @@ do
   painted, trackingSets = {}, 0
   lt("mapmarks")
   assert(marksSet() and world.spf.townServiceKinds.battlemaster == nil and #painted == 1 and trackingSets == 2 and st("mapmarks").status == "applied")
+  assert(world.ofa.qol.lmDungeons == nil, "nor does a second apply touch OneForAll's entrances")
   identical(plain({ account = store(), char = st("mapmarks").backup }), backups, "a second apply does not touch the backups")
 
   -- a later login sets nothing again: what the player changed by hand stays
@@ -2173,7 +2192,7 @@ do
   assert(landmark("lmFlight") == true and landmark("lmTransport") == true and world.ofa.qol.autoAccept == true, "OneForAll's landmarks are on again")
   assert(#painted == 1 and painted[1].townServices == "off", "Shortest Path repainted")
   assert(st("mapmarks") == nil and store() == nil and status("mapmarks") == "off" and not ns.modules.MapMarks.enabled and ns.db.enabled.MapMarks == false)
-  assert(said("drawn as they were before") and #errors == 0)
+  assert(said("drawn as they were before") and #errors == 0 and world.ofa.qol.lmDungeons == nil)
   -- on again: a fresh backup of what is there now
   world.spf.townServices = "capitals"; me.tracking.Repair = false
   tick("LittleTurtle_MapMarks_enabled", true)
@@ -2291,6 +2310,7 @@ do
   assert(world.ofa.profiles.Default.qol.lmFlight == false and world.ofa.profiles.Default.qol.lmTransport == nil, "the profile from before LittleTurtle is as it was")
   ofaRefreshes = 0; lt("oneforall")
   assert(world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 2, "/lt oneforall leaves the two landmarks off")
+  assert(world.ofa.qol.lmDungeons == nil, "and OneForAll's entrances alone: without OpenMap they are the profile's")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "and their backup alone")
   assert(st("mapmarks").parts.oneforall[1] == "applied" and st("oneforall").status == "applied" and #errors == 0)
   -- OneForAll settings switched off: back on the earlier profile, where the landmarks go off as
@@ -2300,7 +2320,7 @@ do
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true }, Default = { lmTransport = true } })
   -- Map marks off: both profiles get back what they had. The earlier profile: flight masters off, as the player had them
   lt("restore mapmarks")
-  assert(world.ofa.qol.lmFlight == false and landmark("lmTransport") == true and store() == nil)
+  assert(world.ofa.qol.lmFlight == false and landmark("lmTransport") == true and store() == nil and world.ofa.qol.lmDungeons == nil)
   assert(world.ofa.profiles.LittleTurtle.qol.lmFlight == true and world.ofa.profiles.LittleTurtle.qol.lmTransport == true, "the stored LittleTurtle profile too")
   -- with Map marks off, /lt oneforall is not followed by anything
   ofaRefreshes = 0; lt("oneforall"); assert(world.ofa.qol.lmFlight == nil and world.ofa.qol.lmTransport == nil and ofaRefreshes == 0 and store() == nil)
@@ -2438,18 +2458,34 @@ do
   -- OpenMap ---------------------------------------------------------------------------------------
   -- It is there for the seamless map. Its own icons for what the other addons draw go off, which
   -- for flight masters, boats and zeppelins is also what keeps Shortest Path's pins on the map.
-  -- Everything above ran without OpenMap: the feature is as it was then, with no part for it.
+  -- Two things are the other way round (the owner, 2026-11-30): its dungeon and raid entrances
+  -- are enforced on, and OneForAll's go off for them; and unexplored areas are hidden, as the
+  -- bundled OneForAll profile has them.
+  -- Everything above ran without OpenMap: the feature is as it was then, with no part for it,
+  -- and OneForAll's entrances never touched.
   local withOpenMap = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true }
+  local onlyMarks = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
   local function icons() return world.openmap.worldmap end
-  local function iconsSet() for _, icon in ipairs(data().openMap) do assert(icons()[icon[1]] == icon[2], "OpenMap's "..icon[1].." is "..tostring(icons()[icon[1]])) end return true end
+  -- every target of OpenMap's part is in force, and OneForAll's entrances are off for OpenMap's
+  -- (`mapOff`: OpenMap's map is switched off in its own options, so OneForAll's are not touched)
+  local function iconsSet(mapOff)
+    for _, icon in ipairs(data().openMap) do assert(icons()[icon[1]] == icon[2], "OpenMap's "..icon[1].." is "..tostring(icons()[icon[1]])) end
+    for _, mark in ipairs(data().oneForAllWithOpenMap) do
+      local expected = mark[2]; if mapOff then expected = nil end
+      assert(world.ofa.qol[mark[1]] == expected, "OneForAll's "..mark[1].." is "..tostring(world.ofa.qol[mark[1]]))
+    end
+    return true
+  end
   local fiveParts = copy(allParts); fiveParts.openmap = { "applied" }
-  local openMapBackup = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
+  -- its entrances are on already when it is first installed, so they are not in the backup
+  local openMapBackup = { flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }
+  local landmarksBackup = { lmFlight = true, lmTransport = true, lmDungeons = true }
   want = {}; for _, icon in ipairs(data().openMap) do want[icon[1]] = icon[2] end
-  identical(want, { flight = false, boats = false, zeppelins = false, icons = false, guild = false }, "OpenMap's icons")
+  identical(want, { flight = false, boats = false, zeppelins = false, guild = false, icons = true, unexplored = "hide" }, "OpenMap's settings")
 
   -- the first login: its targets are set, each saved first; OpenMap is told through its own
   -- refresh, so no reload is wanted. The player had already switched its zeppelins off.
-  marksWorld(withOpenMap); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks)
   login("Aly", { wait = false })
   assert(untouchedMarks() and equal(icons(), openMapDefaults) and openMapRefreshes == 0, "nothing before the first pass")
   icons().zeppelins = false
@@ -2458,102 +2494,160 @@ do
   assert(st("mapmarks").status == "applied" and select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil and #errors == 0)
   assert(marksSet() and iconsSet(), "every target, OpenMap's among them")
   identical(st("mapmarks").parts, fiveParts, "what each part did")
-  identical(store().openmap, { flight = true, boats = true, icons = true, guild = true }, "OpenMap's backup: only what had another value")
-  local expectedIcons = copy(openMapDefaults); expectedIcons.flight, expectedIcons.boats, expectedIcons.zeppelins, expectedIcons.icons, expectedIcons.guild = false, false, false, false, false
-  identical(icons(), expectedIcons, "nothing else of OpenMap's: friends, the group, the coordinates, zone levels, its townsfolk")
+  -- its entrances end on, unexplored areas hidden; the backup holds only what had another value,
+  -- and the text "show" as it was, not a boolean
+  assert(icons().icons == true and icons().unexplored == "hide")
+  identical(store().openmap, { flight = true, boats = true, guild = true, unexplored = "show" }, "OpenMap's backup: only what had another value")
+  local expectedIcons = copy(openMapDefaults); expectedIcons.flight, expectedIcons.boats, expectedIcons.zeppelins, expectedIcons.guild = false, false, false, false
+  expectedIcons.unexplored = "hide"
+  identical(icons(), expectedIcons, "nothing else of OpenMap's: its level ranges, routes, friends, the group, the coordinates, zone levels, its townsfolk")
   assert(openMapRefreshes == 1 and equal(openMapDrawn, expectedIcons), "OpenMap drew again, once, after every value was written")
+  identical(OpenMapCharDB, { worldmap = {} }, "nothing is written into OpenMap's per-character settings")
+  -- OneForAll's dungeon and raid entrances go off, because OpenMap draws them now: through its
+  -- setter, saved under the profile in use like its other two landmarks
+  assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and ofaRefreshes == 3)
+  identical(store().oneforall, { Default = landmarksBackup }, "OneForAll's backup, the entrances among it")
   assert(ns.reloadNeeded == false and frames.LittleTurtleIntroReload == nil, "it was told: no reload")
   assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
   identical(store(), plain(store()), "the backup is plain data")
   identical(store().shortestpath, spfBackup); identical(store().questie, questieBackup); identical(st("mapmarks").backup, { tracking = trackingBackup })
 
-  -- asked for again after the player switched two icons back on: off again, and the backup is as it was
+  -- asked for again after the player changed things by hand: set again, and the backup is as it was
   backups = plain({ account = store(), char = st("mapmarks").backup })
-  icons().flight = true; icons().guild = true; openMapRefreshes = 0
+  icons().flight = true; icons().guild = true; icons().unexplored = "dim"; world.ofa.qol.lmDungeons = true; openMapRefreshes = 0
   lt("mapmarks")
-  assert(iconsSet() and openMapRefreshes == 1 and openMapDrawn.flight == false and st("mapmarks").status == "applied")
+  assert(iconsSet() and openMapRefreshes == 1 and openMapDrawn.flight == false and openMapDrawn.unexplored == "hide" and st("mapmarks").status == "applied")
   identical(plain({ account = store(), char = st("mapmarks").backup }), backups, "a second apply does not touch the backups")
   -- nothing to change: nothing to tell
-  openMapRefreshes = 0; lt("mapmarks"); assert(openMapRefreshes == 0 and equal(plain(store()), backups.account))
+  openMapRefreshes, ofaRefreshes = 0, 0; lt("mapmarks"); assert(openMapRefreshes == 0 and ofaRefreshes == 0 and equal(plain(store()), backups.account))
 
-  -- a later login sets nothing again: an icon the player switched back on stays on
-  icons().boats = true
+  -- a later login sets nothing again: what the player changed by hand stays
+  icons().boats = true; icons().icons = false; icons().unexplored = "show"; world.ofa.qol.lmDungeons = true
   logout(); kept = plain(LittleTurtleDB)
   login("Aly")
-  assert(icons().boats == true and icons().flight == false and openMapRefreshes == 0 and #chat == 0 and #errors == 0, "nothing is set again at a later login")
+  assert(icons().boats == true and icons().icons == false and icons().unexplored == "show" and icons().flight == false and world.ofa.qol.lmDungeons == true
+    and openMapRefreshes == 0 and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "nothing is set again at a later login")
   identical(LittleTurtleDB, kept, "the record is as it was")
-  icons().boats = false
+  icons().boats = false; icons().icons = true; icons().unexplored = "hide"; world.ofa.qol.lmDungeons = false
 
   -- switched off: OpenMap's values are back exactly, OpenMap is told, and the backup is gone
   tick("LittleTurtle_MapMarks_enabled", false)
   identical(icons(), openMapBefore, "OpenMap as it was: its zeppelins still off, as the player had them")
-  assert(openMapRefreshes == 1 and openMapDrawn.flight == true and openMapDrawn.zeppelins == false and openMapDrawn.guild == true, "and OpenMap drew again")
+  assert(icons().icons == true and icons().unexplored == "show", "its entrances as they were, and unexplored areas shown again: the text came back as a text")
+  assert(openMapRefreshes == 1 and openMapDrawn.flight == true and openMapDrawn.zeppelins == false and openMapDrawn.guild == true and openMapDrawn.unexplored == "show", "and OpenMap drew again")
+  assert(landmark("lmDungeons") == true and landmark("lmFlight") == true and landmark("lmTransport") == true, "OneForAll's entrances are on again, with its other landmarks")
   assert(st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and #errors == 0 and ns.reloadNeeded == false)
-  -- on again: a fresh backup of what is there now
-  icons().icons = false
+  -- on again: a fresh backup of what is there now. The player has OpenMap's entrances off and
+  -- unexplored areas darkened by now: both are saved as they are, and come back as they were
+  icons().icons = false; icons().unexplored = "dim"
   tick("LittleTurtle_MapMarks_enabled", true)
-  assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, guild = true }, "a fresh backup")
-  lt("restore mapmarks"); assert(icons().icons == false and icons().zeppelins == false and icons().flight == true and icons().boats == true and icons().guild == true and store() == nil)
+  assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a fresh backup")
+  -- the backup goes through the saved variables file and back
+  logout(); login("Aly"); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a text survives the file")
+  lt("restore mapmarks")
+  assert(icons().icons == false and icons().unexplored == "dim" and icons().zeppelins == false and icons().flight == true and icons().boats == true and icons().guild == true and store() == nil)
+  assert(landmark("lmDungeons") == true, "and OneForAll draws the entrances again")
 
-  -- with every feature on, as on a real first login
+  -- put back when the player has set everything back by hand already: nothing to write, nothing to tell
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly")
+  for key, old in pairs(openMapBackup) do icons()[key] = old end
+  openMapRefreshes = 0; lt("restore mapmarks"); assert(openMapRefreshes == 0 and equal(icons(), openMapDefaults) and store() == nil and ns.reloadNeeded == false)
+  -- a switch of OpenMap's counts as on or off whatever is stored for it, as it always did here: one
+  -- that reads as on already is left alone, and one that is switched off is saved as on
+  marksWorld(withOpenMap); login("Aly", { wait = false }); icons().icons = 1; icons().boats = 1; runTimers()
+  assert(icons().icons == 1 and icons().boats == false and world.ofa.qol.lmDungeons == false, "left as stored, and it counts as OpenMap drawing the entrances")
+  identical(store().openmap, openMapBackup)
+  lt("restore mapmarks"); assert(icons().icons == 1 and icons().boats == true and icons().unexplored == "show" and landmark("lmDungeons") == true)
+
+  -- with every feature on, as on a real first login: the entrances' backup is under the bundled profile
   marksWorld(withOpenMap); login("Aly")
   assert(allApplied() and marksSet() and iconsSet() and #errors == 0); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
-  lt("restore all"); assert(equal(icons(), openMapDefaults)); identical(LittleTurtleDB.account, {})
+  identical(store().oneforall, { LittleTurtle = landmarksBackup })
+  lt("restore all"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true); identical(LittleTurtleDB.account, {})
+  assert(world.ofa.profiles.LittleTurtle.qol.lmDungeons == true and world.ofa.profiles.LittleTurtle.qol.lmFlight == true, "the stored LittleTurtle profile got its entrances back too")
 
   -- a second character: OpenMap's settings are the account's, so they are neither backed up
   -- nor set a second time, and what the player made of them since stays
   marksWorld(withOpenMap); login("Aly")
-  icons().flight = true                                           -- switched back on by hand after the setup
+  icons().flight = true; icons().unexplored = "dim"               -- changed by hand after the setup
   logout(); account = plain(store()); aly = plain(LittleTurtleDB.chars["Aly-Realm"])
   login("Bo", { class = "HUNTER" })
-  assert(st("mapmarks").status == "applied" and icons().flight == true and icons().boats == false and openMapRefreshes == 0, "not set again from the second character")
+  assert(st("mapmarks").status == "applied" and icons().flight == true and icons().unexplored == "dim" and icons().boats == false and icons().icons == true
+    and openMapRefreshes == 0, "not set again from the second character")
+  assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0, "the shared OneForAll profile has the entrances off already")
   identical(store(), account, "no second backup of what the account shares")
   identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
   identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
   -- switched off from the second character: back at once, for the account
-  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and store() == nil)
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and store() == nil and landmark("lmDungeons") == true)
   logout(); login("Aly"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks") == nil and #errors == 0, "nothing of OpenMap's is touched when the first character puts its own things back")
+  -- a second character on another OneForAll profile: that profile's entrances go off as its other
+  -- two landmarks do, because OpenMap draws them
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly"); logout()
+  login("Bo", { wait = false }); OneForAllCharDB.profile = "Other"; OneForAllDB.qol = { autoAccept = true }; runTimers()
+  assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and ofaRefreshes == 3 and openMapRefreshes == 0)
+  identical(store().oneforall, { Default = landmarksBackup, Other = landmarksBackup })
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "applied" }, openmap = { "kept" } })
+  -- but not where the player has switched OpenMap's entrances off since: there OneForAll keeps drawing them
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly"); icons().icons = false; logout()
+  login("Bo", { wait = false }); OneForAllCharDB.profile = "Other"; OneForAllDB.qol = { autoAccept = true }; runTimers()
+  assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and ofaRefreshes == 2 and icons().icons == false)
+  identical(store().oneforall, { Default = landmarksBackup, Other = { lmFlight = true, lmTransport = true } })
 
   -- OpenMap absent: no part for it, nothing said, nothing recorded, no error; the rest is as it always was
   marksWorld(); login("Aly")
   assert(OpenMapDB == nil and st("mapmarks").status == "applied" and marksSet() and #errors == 0 and st("mapmarks").note == nil and select(2, status("mapmarks")) == "Applied")
   identical(st("mapmarks").parts, allParts, "the four parts, as before OpenMap")
   assert(store().openmap == nil and not said("OpenMap") and not said("Except") and world.openmap == nil)
+  assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "and OneForAll keeps drawing the entrances")
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } })
   w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("- OpenMap: not loaded, so it is left alone. /lt mapmarks sets it once it is.", 1, true), "its line on the help page")
+  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.", 1, true) and not w.body._text:find("OpenMap draws those", 1, true), "and the entrances are OneForAll's there")
   -- its saved table is not there although it counts as loaded: the same
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB = nil; runTimers()
-  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0)
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0 and world.ofa.qol.lmDungeons == nil)
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap = nil; runTimers()
-  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0)
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0 and world.ofa.qol.lmDungeons == nil)
   -- a table of that name without the addon being loaded is not OpenMap's
   marksWorld(withOpenMap); login("Aly", { wait = false }); world.addons.OpenMap = nil; runTimers()
   assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and equal(icons(), openMapDefaults) and openMapRefreshes == 0 and #errors == 0)
+  assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "and OneForAll's entrances are not touched for it")
   -- installed after the setup: not by itself on a character that is set up (the help page says so);
-  -- /lt mapmarks sets it
+  -- /lt mapmarks sets it, and OneForAll's entrances with it
   marksWorld(); login("Aly"); world.addons.OpenMap = true
   logout(); login("Aly")
-  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0)
+  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0 and world.ofa.qol.lmDungeons == nil)
   lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("- OpenMap: not set yet, because it came after Map marks was applied here. /lt mapmarks sets it.", 1, true))
+  -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
+  lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false)
   lt("mapmarks"); assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
+  identical(store().oneforall, { LittleTurtle = landmarksBackup })
   assert(w.body._text:find("- OpenMap: its icons for flight masters", 1, true), "and the open page follows")
-  -- or the next character's first login does, for the account
+  -- or the next character's first login does, for the account: OpenMap's part is new then, and
+  -- OneForAll's entrances go off with it, also in a profile that is otherwise left as it is
   marksWorld(); login("Aly"); world.addons.OpenMap = true
+  world.ofa.qol.lmFlight = true                                   -- OneForAll's flight masters switched back on by hand
   logout(); login("Bo")
   assert(iconsSet() and openMapRefreshes == 1 and equal(store().openmap, openMapBackup) and equal(st("mapmarks").parts.openmap, { "applied" }) and st("mapmarks").parts.questie[1] == "kept")
+  assert(st("mapmarks").parts.oneforall[1] == "kept" and ofaRefreshes == 1 and equal(store().oneforall, { LittleTurtle = landmarksBackup }), "only the entrances, saved first")
+  assert(world.ofa.qol.lmFlight == true and world.ofa.qol.lmTransport == false, "the profile's other landmarks are left as the player has them by now")
   logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("guild members off. It still shows friends and coordinates.\n", 1, true)
+  assert(w.body._text:find("its dungeon and raid entrances on, unexplored areas hidden.\n", 1, true)
     and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true), "set from the other character: said once, below the list")
+  -- that first character then asks for the OneForAll profile again: the entrances stay off,
+  -- because OpenMap's part is set for the account, although this character's record has none
+  assert(st("mapmarks").parts.openmap == nil); lt("oneforall"); assert(world.ofa.qol.lmDungeons == false and iconsSet())
 
   -- telling OpenMap. Only Map marks is on in these, so nothing else asks for a reload.
   local function onlyOpenMap(prepare, after)
-    marksWorld(withOpenMap); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+    marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks)
     if prepare then prepare() end
     login("Aly", { wait = false })
     if after then after() end
     runTimers()
-    assert(st("mapmarks").status == "applied" and marksSet() and iconsSet() and #errors == 0, "applied all the same")
+    assert(st("mapmarks").status == "applied" and marksSet() and iconsSet(icons().enabled == false) and #errors == 0, "applied all the same")
     identical(store().openmap, openMapBackup); identical(st("mapmarks").parts, fiveParts)
     return ns.reloadNeeded
   end
@@ -2561,9 +2655,19 @@ do
   -- its map is not built yet (it builds it a few seconds after login): nothing to tell, because
   -- it reads its settings when it does
   assert(onlyOpenMap(function() openMapBuilt = false end) == false and openMapRefreshes == 0 and openMapDrawn == nil, "not called before its map is built")
-  openMapBuilds(); assert(openMapDrawn.flight == false and openMapDrawn.icons == false and openMapDrawn.guild == false, "and it builds its map with the icons off")
-  -- its own map switched off in its options: nothing is drawn, nothing to tell
+  openMapBuilds(); assert(openMapDrawn.flight == false and openMapDrawn.icons == true and openMapDrawn.guild == false and openMapDrawn.unexplored == "hide", "and it builds its map with the new settings")
+  -- its own map switched off in its options: nothing is drawn, nothing to tell. Its settings are
+  -- set for the day it is switched on again, but OneForAll keeps the entrances meanwhile
   assert(onlyOpenMap(function() world.openmap = { worldmap = { enabled = false } } end) == false and openMapRefreshes == 0 and openMapModule.enabled == nil)
+  assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { Default = { lmFlight = true, lmTransport = true } }))
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.", 1, true) and not w.body._text:find("OpenMap draws those", 1, true), "and the page gives them to OneForAll")
+  -- switched on again in OpenMap's options: /lt mapmarks then hands the entrances over
+  icons().enabled = true; lt("mapmarks"); assert(iconsSet() and equal(store().oneforall, { Default = landmarksBackup }))
+  assert(w.body._text:find("- Dungeon and raid entrances: OpenMap.", 1, true) and w.body._text:find("OpenMap draws those", 1, true))
+  -- and switched off after that: the page says nobody draws them, and /lt mapmarks gives them back to OneForAll
+  icons().enabled = false; lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.body._text:find("Nobody draws", 1, true))
+  lt("mapmarks"); assert(landmark("lmDungeons") == true and icons().icons == true and not w.body._text:find("Nobody draws", 1, true))
   -- running in another way (it stands back for the Gamepad UI): no knowing what it shows
   assert(onlyOpenMap(nil, function() openMapModule.enabled = false end) == true and openMapRefreshes == 0 and frames.LittleTurtleIntroReload._shown, "a reload is offered")
   -- its refresh raises an error: trapped, and not LittleTurtle's error
@@ -2578,13 +2682,25 @@ do
   assert(onlyOpenMap(nil, function() OpenMap.MapStitch.IsBuilt = function() error("stitch exploded") end end) == true and openMapRefreshes == 0)
   -- and the same when it is put back
   assert(onlyOpenMap() == false); OpenMap = nil; lt("restore mapmarks"); assert(ns.reloadNeeded == true and equal(icons(), openMapDefaults) and store() == nil)
+  -- a OneForAll without its setter: the entrances are written into its saved settings like the other two
+  assert(onlyOpenMap() == false); lt("restore mapmarks"); ns.reloadNeeded, ofaRefreshes = false, 0; OneForAll = {}
+  lt("mapmarks"); assert(iconsSet() and ofaRefreshes == 0 and ns.reloadNeeded == true and equal(store().oneforall, { Default = landmarksBackup }))
 
   -- a setting this version of OpenMap does not have: the others are set, and the remark names it
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.guild = nil; runTimers()
-  assert(icons().guild == nil and icons().flight == false and icons().icons == false and #errors == 0)
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = true })
+  assert(icons().guild == nil and icons().flight == false and icons().icons == true and icons().unexplored == "hide" and #errors == 0)
+  identical(store().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show" })
   assert(select(2, status("mapmarks")) == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
-  lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and store() == nil)
+  lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and icons().unexplored == "show" and store() == nil)
+  -- a version without the two that are not switched off. Without its switch for the entrances
+  -- there is no knowing that it draws them, so OneForAll's stay
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.icons = nil; OpenMapDB.worldmap.unexplored = nil; runTimers()
+  assert(icons().icons == nil and icons().unexplored == nil and icons().flight == false and #errors == 0)
+  identical(store().openmap, { flight = true, boats = true, zeppelins = true, guild = true })
+  assert(select(2, status("mapmarks")) == "Applied (OpenMap, not in this version of it: dungeon and raid entrances, unexplored areas)")
+  assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }), "OneForAll's entrances are left alone")
+  lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false, "also after /lt oneforall")
+  lt("restore mapmarks"); assert(icons().icons == nil and icons().unexplored == nil and icons().flight == true and store() == nil)
 
   -- an error in OpenMap's part is reported and recorded, and the other parts still apply
   -- (here its settings can't even be read)
@@ -2596,6 +2712,8 @@ do
   identical(st("mapmarks").parts.openmap, { "failed", "openmap is unreadable" })
   assert(store().openmap == nil, "it failed before it changed anything: not set for the account")
   assert(select(2, status("mapmarks")) == "Applied (OpenMap couldn't be set: openmap is unreadable)" and said("Except: OpenMap couldn't be set") and allApplied())
+  -- OneForAll's part is none the worse: its two landmarks are off, and its entrances stay, because OpenMap's were not set
+  identical(st("mapmarks").parts.oneforall, { "applied" }); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and ofaRefreshes == 2)
   OpenMapDB.worldmap = realIcons; lt("mapmarks")
   assert(iconsSet() and st("mapmarks").note == nil and equal(store().openmap, openMapBackup), "/lt mapmarks tries again")
   -- (and here they can be read but not written: what was saved before the write that failed stays saved)
@@ -2605,8 +2723,14 @@ do
   runTimers()
   assert(#errors == 1 and st("mapmarks").status == "applied" and marksSet() and equal(realIcons, openMapDefaults) and openMapRefreshes == 0)
   identical(st("mapmarks").parts.openmap, { "failed", "openmap is read only" }); identical(store().openmap, { flight = true })
+  assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "a part that failed switches nothing off in OneForAll")
   OpenMapDB.worldmap = realIcons; lt("mapmarks"); assert(iconsSet() and equal(store().openmap, openMapBackup))
-  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil)
+  -- the same failure once the entrances are off: OneForAll gets them back, since OpenMap's part is not in order
+  OpenMapDB.worldmap = setmetatable({}, { __index = realIcons, __newindex = function() error("openmap is read only") end })
+  realIcons.flight = true; lt("mapmarks")
+  assert(st("mapmarks").parts.openmap[1] == "failed" and landmark("lmDungeons") == true and store().oneforall.LittleTurtle.lmDungeons == nil and world.ofa.qol.lmFlight == false)
+  OpenMapDB.worldmap = realIcons; lt("mapmarks"); assert(iconsSet() and equal(store().openmap, openMapBackup) and equal(store().oneforall, { LittleTurtle = landmarksBackup }))
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil and landmark("lmDungeons") == true)
   -- when Shortest Path's own part fails, OpenMap is left alone like the other sources
   marksWorld(withOpenMap); login("Aly", { wait = false })
   exploded = false
@@ -2616,32 +2740,181 @@ do
   end })
   runTimers()
   assert(exploded and st("mapmarks").status == "failed" and equal(icons(), openMapDefaults) and openMapRefreshes == 0 and store() == nil, "its icons stay: there would be none in their place")
+  assert(world.ofa.qol.lmDungeons == nil)
 
-  -- combat: OpenMap is neither written nor told until it ends
+  -- combat: OpenMap is neither written nor told until it ends, and OneForAll's entrances stay
   marksWorld(withOpenMap); login("Aly", { combat = true })
-  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and status("mapmarks") == "waiting")
+  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and status("mapmarks") == "waiting" and world.ofa.qol.lmDungeons == nil)
   combat = false; fire("PLAYER_REGEN_ENABLED"); assert(iconsSet() and openMapRefreshes == 1 and not openMapInCombat)
   combat = true; openMapRefreshes = 0; lt("disable mapmarks"); assert(iconsSet() and openMapRefreshes == 0 and store().openmap ~= nil)
-  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and not openMapInCombat and store() == nil)
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and not openMapInCombat and store() == nil and landmark("lmDungeons") == true)
 
-  -- putting back when OpenMap is gone: reported, its backup kept, the rest put back
+  -- putting back when OpenMap is gone: reported, its backup kept, the rest put back, OneForAll's
+  -- entrances among it
   marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
   logout(); login("Aly"); chat = {}
   lt("restore mapmarks")
   assert(st("mapmarks").restoreError == "these could not be set back: OpenMap (it is not loaded)" and said("couldn't put back what was there before"))
   assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and equal(pins(), questieDefaults) and landmark("lmFlight") == true and icons().flight == false, "the other four are back")
+  assert(landmark("lmDungeons") == true, "OneForAll draws the entrances again")
   identical(store(), { openmap = openMapBackup }, "only OpenMap's backup is kept")
-  world.addons.OpenMap = true; logout(); login("Aly"); assert(icons().flight == false and st("mapmarks").restoreError, "not tried again by itself")
+  world.addons.OpenMap = true; logout(); login("Aly"); assert(icons().flight == false and icons().unexplored == "hide" and st("mapmarks").restoreError, "not tried again by itself")
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
 
-  -- the help window and the options: OpenMap for the map itself, its icons off in favour of the others
+  -- OpenMap disabled or removed after the setup, with Map marks left on. Nothing is set at a
+  -- later login, so OneForAll's entrances stay off and nobody draws them; the help page says so.
+  -- /lt mapmarks then gives them back to OneForAll from the backup, and leaves the rest as it is.
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
+  logout(); login("Aly")
+  assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "nothing happens by itself")
+  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Nobody draws the dungeon and raid entrances right now: /lt mapmarks brings them back.\n", 1, true))
+  assert(w.body._text:find("- Dungeon entrances: nobody right now. The other landmarks: OneForAll.\n", 1, true) and not w.body._text:find("Dungeon entrances and the rest", 1, true))
+  -- (not while the player has switched OneForAll's entrances back on by hand)
+  world.ofa.qol.lmDungeons = true; lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(not w.body._text:find("Nobody draws", 1, true)); world.ofa.qol.lmDungeons = false
+  account = plain(store()); ofaRefreshes = 0
+  lt("mapmarks")
+  assert(landmark("lmDungeons") == true and ofaRefreshes == 1 and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "OneForAll draws the entrances again")
+  identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "their backup has done its job")
+  identical(store().openmap, account.openmap, "OpenMap's backup waits for OpenMap"); assert(icons().flight == false and icons().unexplored == "hide")
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and marksSet() and not said("OpenMap") and not w.body._text:find("Nobody draws", 1, true))
+  assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.\n", 1, true) and w.body._text:find("- OpenMap: not loaded, so it is left alone.", 1, true), "and the page follows")
+  ofaRefreshes = 0; lt("mapmarks"); assert(ofaRefreshes == 0 and landmark("lmDungeons") == true, "and once is enough")
+  -- /lt oneforall without OpenMap leaves the entrances alone
+  lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
+  -- OpenMap comes back: again nothing by itself; /lt mapmarks hands the entrances to OpenMap once more
+  world.addons.OpenMap = true; logout(); login("Aly"); assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 0 and #chat == 0)
+  lt("mapmarks"); assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts)
+  identical(store().oneforall, { LittleTurtle = landmarksBackup }); identical(store().openmap, account.openmap)
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true and store() == nil)
+  -- /lt oneforall while OpenMap is gone and the entrances are still off: the bundled profile
+  -- comes in with them on, and their backup is dropped with that
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
+  logout(); login("Aly"); lt("oneforall")
+  assert(landmark("lmDungeons") == true and world.ofa.qol.lmFlight == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
+  -- the player has switched OpenMap's own entrances off since, in its menu: nobody draws them, the
+  -- page says so, and /lt mapmarks switches OpenMap's on again
+  marksWorld(withOpenMap); login("Aly"); icons().icons = false
+  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("Nobody draws the dungeon and raid entrances right now: /lt mapmarks brings them back.", 1, true))
+  lt("mapmarks"); assert(iconsSet() and not w.body._text:find("Nobody draws", 1, true) and w.body._text:find("Its dungeon and raid entrances too: OpenMap draws those.", 1, true))
+  -- and /lt oneforall in that state gives them to OneForAll: one of the two draws them
+  icons().icons = false; lt("oneforall")
+  assert(landmark("lmDungeons") == true and world.ofa.qol.lmFlight == false and icons().icons == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
+
+  -- /lt oneforall with Map marks on and OpenMap there: the bundled profile would switch OneForAll's
+  -- entrances back on; they are set off again with the other two, and no backup is touched
+  marksWorld(withOpenMap); login("Aly")
+  backups = plain(store()); ofaRefreshes = 0
+  lt("oneforall")
+  assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 3, "/lt oneforall leaves the entrances off")
+  identical(plain(store()), backups, "and the backups alone"); assert(iconsSet() and st("mapmarks").parts.oneforall[1] == "applied" and #errors == 0)
+  -- OneForAll settings switched off: back on the earlier profile, where the three go off as well
+  lt("restore oneforall")
+  assert(me.ofa.profile == "Default" and world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.autoAccept == false)
+  identical(store().oneforall, { LittleTurtle = landmarksBackup, Default = landmarksBackup })
+  -- Map marks off: both profiles get back what they had
+  lt("restore mapmarks")
+  assert(landmark("lmDungeons") == true and landmark("lmFlight") == true and store() == nil)
+  assert(world.ofa.profiles.LittleTurtle.qol.lmDungeons == true and world.ofa.profiles.LittleTurtle.qol.lmFlight == true, "the stored LittleTurtle profile too")
+  -- a player who had OneForAll's entrances off before LittleTurtle keeps that through all of it
+  marksWorld(withOpenMap); world.ofa.profiles.Default.qol.lmDungeons = false; LittleTurtleDB = copy(onlyMarks); login("Aly")
+  assert(iconsSet()); identical(store().oneforall, { Default = { lmFlight = true, lmTransport = true } }, "already off: nothing to save")
+  lt("restore mapmarks"); assert(world.ofa.qol.lmDungeons == false and landmark("lmFlight") == true)
+
+  -- an account on which the version before this one was applied: OpenMap's entrances switched
+  -- off with the other four icons (their backup says they were on), unexplored areas and
+  -- OneForAll's entrances never touched
+  local function before()
+    marksWorld(withOpenMap); login("Aly")
+    icons().icons, icons().unexplored = false, "show"; store().openmap = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
+    realOneForAll.QoL.Set("lmDungeons", nil); store().oneforall.LittleTurtle.lmDungeons = nil
+    logout(); login("Aly")
+  end
+  before()
+  -- nothing by itself, and until it is applied again OneForAll keeps the entrances (also after /lt oneforall)
+  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 0 and ofaRefreshes == 0 and #chat == 0)
+  lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and icons().icons == false)
+  -- /lt mapmarks moves to the new targets; the backup keeps what was there before LittleTurtle
+  lt("mapmarks")
+  assert(iconsSet() and marksSet() and openMapRefreshes == 1 and openMapDrawn.icons == true and openMapDrawn.unexplored == "hide")
+  identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = true, guild = true, unexplored = "show" }, "the first backup of the entrances stays; unexplored areas join it")
+  identical(store().oneforall, { LittleTurtle = landmarksBackup })
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true and store() == nil, "everything as it was before LittleTurtle")
+  -- the same account when the player had OpenMap's entrances off before LittleTurtle: that
+  -- version saved nothing for them, so this one saves the "off" it finds, and puts that back
+  before(); store().openmap.icons = nil
+  lt("mapmarks"); assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = false, guild = true, unexplored = "show" })
+  lt("restore mapmarks"); assert(icons().icons == false and icons().flight == true and icons().unexplored == "show" and landmark("lmDungeons") == true)
+  -- and a second character on that account leaves it all as it is, like any part that is set already
+  before(); logout(); login("Bo")
+  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 0 and st("mapmarks").parts.openmap[1] == "kept")
+
+  -- a character with its own choice for unexplored areas ("Only for this character" in OpenMap's
+  -- menu): the account's value is set, the character's is left alone and stays in force, and the
+  -- status, the chat line and the help page say so
+  marksWorld(withOpenMap); login("Aly", { wait = false })
+  OpenMapCharDB.worldmap = { unexploredOwn = true, unexplored = "dim", flights = { 12 } }
+  openMapModule.char = OpenMapCharDB.worldmap; local own = copy(OpenMapCharDB)
+  runTimers()
+  assert(iconsSet() and icons().unexplored == "hide" and openMapDrawn.unexplored == "dim" and #errors == 0, "the account's value is set; the map still shows this character's own")
+  identical(OpenMapCharDB, own, "the character's own choice is not written"); identical(store().openmap, openMapBackup)
+  identical(st("mapmarks").parts.openmap, { "applied", "this character's own choice keeps unexplored areas darkened" })
+  assert(select(2, status("mapmarks")) == "Applied (OpenMap, this character's own choice keeps unexplored areas darkened)")
+  assert(said("Except: OpenMap, this character's own choice keeps unexplored areas darkened."))
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true))
+  -- another character has none: nothing is said there, and the account's value shows
+  logout(); login("Bo"); assert(select(2, status("mapmarks")) == "Applied" and st("mapmarks").parts.openmap[2] == nil and icons().unexplored == "hide")
+  -- switched off: the account's value goes back, the character's own stays as it is
+  logout(); login("Aly"); lt("restore mapmarks")
+  assert(icons().unexplored == "show" and openMapDrawn.unexplored == "dim"); identical(OpenMapCharDB, own, "nor is it written when things are put back")
+  -- a second character with a choice of its own: said there too, although OpenMap's part is left as it is
+  marksWorld(withOpenMap); login("Aly"); logout()
+  login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; own = copy(OpenMapCharDB); runTimers()
+  identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas shown" }); identical(OpenMapCharDB, own)
+  assert(select(2, status("mapmarks")) == "Applied (OpenMap, this character's own choice keeps unexplored areas shown)" and openMapRefreshes == 0)
+  local function fits(what) assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, what..": the page is too long for its window, "..tostring(w.body:GetStringHeight())) end
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas shown.)\n", 1, true)
+    and w.body._text:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character", 1, true))
+  fits("a second character with its own choice for unexplored areas")
+  -- a character that was set up before OpenMap came, with a choice of its own by now: its record has
+  -- no part for OpenMap, and its page says it all the same once another character has set the part
+  marksWorld(); login("Aly"); world.addons.OpenMap = true; logout(); login("Bo"); logout()
+  login("Aly", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; runTimers()
+  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(st("mapmarks").parts.openmap == nil and w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true)
+    and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true))
+  -- a choice of its own that hides them as well, or one that is not in force, is nothing to mention
+  for _, char in ipairs({ { unexploredOwn = true, unexplored = "hide" }, { unexplored = "show" }, { unexploredOwn = true } }) do
+    marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB.worldmap = copy(char); runTimers()
+    assert(iconsSet() and select(2, status("mapmarks")) == "Applied" and not said("Except") and equal(OpenMapCharDB.worldmap, char))
+    identical(st("mapmarks").parts, fiveParts)
+  end
+  -- OpenMap's per-character table missing or not a table: no error
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = nil; runTimers(); assert(iconsSet() and #errors == 0 and select(2, status("mapmarks")) == "Applied")
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapCharDB = { worldmap = "broken" }; runTimers(); assert(iconsSet() and #errors == 0 and select(2, status("mapmarks")) == "Applied")
+
+  -- a OneForAll that is not there: OpenMap's part is set all the same, and nothing raises an error
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly", { noOneForAll = true })
+  assert(st("mapmarks").status == "applied" and #errors == 0 and icons().icons == true and icons().unexplored == "hide" and store().oneforall == nil)
+  identical(st("mapmarks").parts.oneforall, { "absent" }); identical(st("mapmarks").parts.openmap, { "applied" })
+  w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.body._text:find("- OneForAll: not loaded, so it is left alone.", 1, true) and #errors == 0)
+  -- and one that went away after the setup, with its entrances switched off: the page still opens
+  marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); login("Aly"); logout(); login("Aly", { noOneForAll = true })
+  assert(store().oneforall.Default.lmDungeons == true); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end; assert(w.heading._text == "Map marks" and not w.body._text:find("Nobody draws", 1, true) and #errors == 0)
+
+  -- the help window and the options: OpenMap for the map itself and for the entrances, unexplored areas hidden
   marksWorld(withOpenMap); login("Aly")
   w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
   assert(w.heading._text == "Map marks" and t:find("^|cff40ff40Applied|r"))
-  assert(t:find("- The seamless map: OpenMap, with its own icons off in favour of these.", 1, true))
-  assert(t:find("- OpenMap: its icons for flight masters, boats, zeppelins, dungeon entrances and guild members off. It still shows friends and coordinates.", 1, true))
-  assert(t:find("Dungeon entrances and the rest: OneForAll.", 1, true) and t:find("Switching Map marks off puts each of these back", 1, true))
-  local function fits(what) assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, what..": the page is too long for its window, "..tostring(w.body:GetStringHeight())) end
+  assert(t:find("- Dungeon and raid entrances: OpenMap. The other landmarks: OneForAll.", 1, true) and not t:find("Dungeon entrances and the rest", 1, true))
+  assert(t:find("- The seamless map: OpenMap, with unexplored areas hidden.", 1, true))
+  assert(t:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Its dungeon and raid entrances too: OpenMap draws those.\n", 1, true))
+  assert(t:find("- OpenMap: its icons for flight masters, boats, zeppelins and guild members off, its dungeon and raid entrances on, unexplored areas hidden.\n", 1, true))
+  assert(t:find("Switching Map marks off puts each of these back", 1, true))
   fits("everything applied")
   -- a second character: the parts set from the first are named once, below the list
   logout(); login("Bo"); w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
@@ -2650,10 +2923,14 @@ do
   fits("a second character")
   marksWorld({ Questie = true, OpenMap = true }); login("Aly"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("^|cffffd100Needs Shortest Path Forever and QuestieDB|r") and w.body._text:find("- OpenMap: its icons for flight masters", 1, true) and equal(icons(), openMapDefaults))
+  assert(world.ofa.qol.lmDungeons == nil, "and OneForAll's entrances are not touched while the feature can't be applied")
   fits("what it needs is missing")
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false }); w = intro(); for _ = 1, 5 do w.next:Click() end; fits("parts skipped and waiting")
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil; logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("Nobody draws", 1, true)); fits("OpenMap gone, the entrances with it")
   marksWorld(withOpenMap); login("Aly")
-  assert(box("LittleTurtle_MapMarks_enabled").tooltip:find("OpenMap provides the seamless map, with its own icons switched off in favour of these.", 1, true), "the switch's tooltip")
+  local tooltip = box("LittleTurtle_MapMarks_enabled").tooltip
+  assert(tooltip:find("OpenMap provides the seamless map, with unexplored areas hidden; when it is installed it also draws the dungeon and raid entrances, otherwise OneForAll does.", 1, true), "the switch's tooltip")
   say("MARKS OK")
 end
 ''')

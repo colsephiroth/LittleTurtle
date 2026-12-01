@@ -4,16 +4,22 @@
 --   Town marks      Shortest Path Forever, on the map and the minimap
 --   Flight masters  Shortest Path Forever on the map, the game's own tracking on the minimap
 --   Quest marks     Questie
---   The rest        OneForAll (dungeon entrances, zone transitions, library books, guild dots)
---   The map itself  OpenMap (every zone stitched into one map that zooms), without its own icons
+--   Entrances       dungeon and raid entrances: OpenMap when it is loaded, otherwise OneForAll
+--                   (the owner, 2026-11-30: "openmap's sounds better", for its level ranges and
+--                   the click that opens its own map of the dungeon)
+--   The rest        OneForAll (zone transitions, library books, guild dots)
+--   The map itself  OpenMap (every zone stitched into one map that zooms), with unexplored areas
+--                   hidden (the owner, 2026-11-30, to match the bundled OneForAll profile)
 --
 -- The feature has five parts, one per source:
 --   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off. One profile for everyone.
---   oneforall     its flight-master and transport landmarks go off, in the profile in use.
---   openmap       its own icons for what the others draw go off. One table for the account.
+--   oneforall     its flight-master and transport landmarks go off, in the profile in use. Its
+--                 dungeon and raid entrances go off too, but only while OpenMap draws them.
+--   openmap       its own icons for what the others draw go off, its dungeon and raid entrances
+--                 on, unexplored areas hidden. One table for the account.
 --
 -- Nothing at all is done unless Shortest Path Forever and QuestieDB (the data its layer draws
 -- from) are both loaded: switching the other sources off with nothing in their place would only
@@ -22,15 +28,15 @@
 -- when its addon (or the game's tracking) is there, and skipped with a remark when not. An error
 -- in one part is recorded and the others still run; only Shortest Path's own part stops the rest.
 -- OpenMap is optional: without it the feature does what it did before there was such a part, and
--- says and records nothing about it.
+-- says and records nothing about it. OneForAll's entrances are then not touched.
 --
 -- What was there before, saved once and never overwritten:
 --   LittleTurtleDB.account.mapmarks = {
 --       shortestpath = { level = "off", switches = { townServiceRepair = false, ... },
 --                        kinds = { repair = false, ... } },      -- entries of townServiceKinds
 --       questie      = { ["Flight Master"] = true, ... },
---       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true } },
---       openmap      = { flight = true, boats = true, ... },
+--       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
+--       openmap      = { flight = true, boats = true, ..., unexplored = "show" },
 --   }
 --   ...chars["Name-Realm"].features.mapmarks.backup.tracking = { Repair = true, TaxiNode = false, ... }
 -- A part's table is there (empty when nothing had to change) once that part was set for the
@@ -66,7 +72,7 @@ local LEVELS = {
 
 local M = ns:NewModule("MapMarks", {
     title = "Map marks",
-    desc = "Each kind of mark on the map and the minimap from one addon: town marks from Shortest Path Forever, and the same marks off in the game's minimap tracking, Questie and OneForAll, so nothing shows twice. OpenMap provides the seamless map, with its own icons switched off in favour of these. Switching it off puts each of them back on what it was set to before.",
+    desc = "Each kind of mark on the map and the minimap from one addon: town marks from Shortest Path Forever, and the same marks off in the game's minimap tracking, Questie and OneForAll, so nothing shows twice. OpenMap provides the seamless map, with unexplored areas hidden; when it is installed it also draws the dungeon and raid entrances, otherwise OneForAll does. Switching it off puts each of them back on what it was set to before.",
     defaultEnabled = true,
     section = "Setup",
     order = 45,
@@ -105,6 +111,23 @@ end
 -- Shortest Path draws its town marks from QuestieDB, which it finds by this global.
 local function HasQuestieDB()
     return type(LibQuestieDB) == "table"
+end
+
+-- OpenMap's settings: one table for the account. Nil when it is not loaded.
+local function OpenMapSettings()
+    local saved = OpenMapDB
+    local db = type(saved) == "table" and saved[OPENMAP_MODULE]
+    if type(db) == "table" and AddOnLoaded("OpenMap") then return db end
+end
+
+-- True when OpenMap is loaded with its map switched on. With the map switched off in its own
+-- options it draws nothing. Asked where nothing may go wrong (the help page), so its table is
+-- read in an error trap.
+local function OpenMapOn(db)
+    db = db or OpenMapSettings()
+    if not db then return false end
+    local ok, enabled = pcall(function() return db.enabled end)
+    return ok and enabled ~= false
 end
 
 -- What is missing, in words, or nil.
@@ -326,6 +349,11 @@ end
 -- it loads that profile into them when it starts and saves them back into it at logout. So what
 -- was there before is kept per profile name. The profile in use is set through OneForAll's own
 -- setter, which applies at once; a profile that is only stored is written where it is stored.
+--
+-- One landmark is OpenMap's to decide: dungeon and raid entrances (the oneForAllWithOpenMap list in
+-- the data file). OneForAll's go off only while OpenMap draws them, and are saved and put back
+-- like the others. While OpenMap does not draw them, the landmark is not touched; one that was
+-- switched off earlier goes back to what the profile had when the feature is applied again.
 
 local function OneForAllQoL()
     local addon = OneForAll
@@ -367,27 +395,73 @@ local function SetLandmark(key, value)
     return false
 end
 
-local function ApplyOneForAll(store, again)
+-- True while OpenMap draws what its switch `key` stands for: it is loaded, its part of Map marks
+-- is set for the account and did not fail (`part` is that part's { kind, remark }, where there is
+-- one), and the switch is on. A version of OpenMap without the switch does not count, and neither
+-- does an OpenMap whose map is switched off in its own options: that one draws nothing.
+local function OpenMapDraws(store, part, key)
+    if part and part[1] == "failed" then return false end
+    local db = store.openmap and OpenMapSettings()
+    if not (db and OpenMapOn(db)) then return false end
+    local ok, on = pcall(function() return db[key] end)
+    return ok and on and true or false
+end
+
+-- `openmap` is OpenMap's part as it went in this pass, or as the record has it. `fresh` is true
+-- when that part was set for the account in this very pass: the landmarks that depend on it are
+-- then set as well, also in a profile that is otherwise left as the player has it by now.
+local function ApplyOneForAll(store, again, openmap, fresh)
     if type(OneForAllDB) ~= "table" then
         return "absent"
     end
     local profile = OneForAllProfile()
-    if store.oneforall and store.oneforall[profile] and not again then
+    local kept = store.oneforall and store.oneforall[profile] and not again
+    if kept and not fresh then
         return "kept"
     end
     store.oneforall = store.oneforall or {}
     local backup = store.oneforall[profile] or {}
     store.oneforall[profile] = backup
 
-    for _, mark in ipairs(ns.mapMarks.oneForAll) do
-        local key, on = mark[1], mark[2]
+    local function Switch(key, on)
         local current = Landmark(key)
         if current ~= on then
             if backup[key] == nil then backup[key] = current end
             if not SetLandmark(key, on) then WantReload() end
         end
     end
-    return "applied"
+    if not kept then
+        for _, mark in ipairs(ns.mapMarks.oneForAll) do
+            Switch(mark[1], mark[2])
+        end
+    end
+    for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
+        local key = mark[1]
+        if OpenMapDraws(store, openmap, mark.openMap) then
+            Switch(key, mark[2])
+        elseif again and backup[key] ~= nil then
+            -- OpenMap does not draw it (any more): OneForAll gets back what this profile had.
+            local old = backup[key]
+            if Landmark(key) ~= old and not SetLandmark(key, old) then WantReload() end
+            backup[key] = nil
+        end
+    end
+    return kept and "kept" or "applied"
+end
+
+-- True while a landmark that was switched off for OpenMap is still off in the profile in use
+-- although OpenMap does not draw that kind (any more): it was disabled or removed, or its own
+-- switch went off. Nobody draws the kind then, until the feature is applied again.
+local function NobodyDraws(store, openmap)
+    local backup = type(OneForAllDB) == "table" and store and store.oneforall and store.oneforall[OneForAllProfile()]
+    if not backup then return false end
+    for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
+        local key = mark[1]
+        if backup[key] ~= nil and Landmark(key) == mark[2] and not OpenMapDraws(store, openmap, mark.openMap) then
+            return true
+        end
+    end
+    return false
 end
 
 local function RestoreOneForAll(store)
@@ -420,19 +494,52 @@ local function RestoreOneForAll(store)
 end
 
 ------------------------------------------------------------------------------------------------
--- OpenMap: its own icons
+-- OpenMap: its own icons, and unexplored areas
 --
 -- OpenMap is there for the map itself. Its icons for what the other addons already draw go off;
 -- for flight masters, boats and zeppelins that is also what keeps Shortest Path's pins on the
--- map, because Shortest Path hides its own pin wherever OpenMap shows one. OpenMap keeps one
--- table of settings for the account (OpenMapDB.worldmap), without profiles, and fills in every
--- setting it has when it loads.
+-- map, because Shortest Path hides its own pin wherever OpenMap shows one. Its dungeon and raid
+-- entrances go on (OneForAll's then go off, see above), and unexplored areas are hidden. OpenMap
+-- keeps one table of settings for the account (OpenMapDB.worldmap), without profiles, and fills
+-- in every setting it has when it loads.
 
--- OpenMap's settings. Nil when it is not loaded.
-local function OpenMapSettings()
-    local saved = OpenMapDB
-    local db = type(saved) == "table" and saved[OPENMAP_MODULE]
-    if type(db) == "table" and AddOnLoaded("OpenMap") then return db end
+-- A setting of OpenMap's as it is compared with `like`, a value the feature sets or has saved. A
+-- switch counts as on or off whatever is stored for it; a choice (unexplored areas: "show", "dim"
+-- or "hide") is taken as it is.
+local function OpenMapValue(value, like)
+    if type(like) == "boolean" then return value and true or false end
+    return value
+end
+
+-- A character can have its own choice for unexplored areas ("Only for this character" in
+-- OpenMap's menu, kept in OpenMap's per-character settings), which OpenMap then uses in place of
+-- the account's. That choice is the player's: it is never written. Returns it while it is in
+-- force and is not `wanted`, else nil.
+local UNEXPLORED = { show = "shown", dim = "darkened", hide = "hidden" }
+local function OwnUnexplored(wanted)
+    local saved = OpenMapCharDB
+    local char = type(saved) == "table" and saved[OPENMAP_MODULE]
+    if type(char) == "table" and char.unexploredOwn and char.unexplored and char.unexplored ~= wanted then
+        return char.unexplored
+    end
+end
+
+-- What goes with OpenMap's part: the settings this version of it does not have, and a
+-- character's own choice for unexplored areas that stays in force.
+local function OpenMapRemark(unknown)
+    local remarks = {}
+    if unknown and #unknown > 0 then
+        remarks[#remarks + 1] = "not in this version of it: " .. table.concat(unknown, ", ")
+    end
+    for _, line in ipairs(ns.mapMarks.openMap) do
+        local own = line[1] == "unexplored" and OwnUnexplored(line[2])
+        if own then
+            remarks[#remarks + 1] = ("this character's own choice keeps unexplored areas %s"):format(UNEXPLORED[own] or tostring(own))
+        end
+    end
+    if #remarks > 0 then
+        return table.concat(remarks, "; ")
+    end
 end
 
 -- OpenMap offers other addons no setter (its OpenMapAPI only reads). Once it has built its map
@@ -466,27 +573,25 @@ local function ApplyOpenMap(store, again)
         return "absent"
     end
     if store.openmap and not again then
-        return "kept"
+        return "kept", OpenMapRemark()
     end
     local backup = store.openmap or {}
     store.openmap = backup
 
     local changed, unknown = false, {}
-    for _, icon in ipairs(ns.mapMarks.openMap) do
-        local key, on = icon[1], icon[2]
+    for _, line in ipairs(ns.mapMarks.openMap) do
+        local key, target = line[1], line[2]
+        local current = OpenMapValue(db[key], target)
         if db[key] == nil then
-            unknown[#unknown + 1] = icon[3] -- a setting this version of OpenMap does not have
-        elseif (db[key] and true or false) ~= on then
-            if backup[key] == nil then backup[key] = db[key] and true or false end
-            db[key] = on
+            unknown[#unknown + 1] = line[3] -- a setting this version of OpenMap does not have
+        elseif current ~= target then
+            if backup[key] == nil then backup[key] = current end -- saved before it changes, once
+            db[key] = target
             changed = true
         end
     end
     if changed and not RefreshOpenMap(db) then WantReload() end
-    if #unknown > 0 then
-        return "applied", "not in this version of it: " .. table.concat(unknown, ", ")
-    end
-    return "applied"
+    return "applied", OpenMapRemark(unknown)
 end
 
 local function RestoreOpenMap(store)
@@ -499,7 +604,7 @@ local function RestoreOpenMap(store)
 
     local changed = false
     for key, old in pairs(backup) do
-        if (db[key] and true or false) ~= old then
+        if OpenMapValue(db[key], old) ~= old then
             db[key] = old
             changed = true
         end
@@ -687,8 +792,8 @@ function M:Apply(state, again)
     end
     parts.tracking = Run(ApplyTracking, state.backup)
     parts.questie = Run(ApplyQuestie, store, again)
-    parts.oneforall = Run(ApplyOneForAll, store, again)
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
+    local first = store.openmap == nil
     local openmap = Run(ApplyOpenMap, store, again)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
     -- A part that failed before it changed anything was not set for the account.
@@ -697,6 +802,8 @@ function M:Apply(state, again)
             store[name] = nil
         end
     end
+    -- OneForAll after OpenMap: its dungeon and raid entrances go off only where OpenMap's are on.
+    parts.oneforall = Run(ApplyOneForAll, store, again, parts.openmap, first and openmap[1] == "applied")
     state.parts = parts
     self:WatchTracking(parts.tracking[1] == "waiting")
 
@@ -736,14 +843,15 @@ function M:FinishTracking()
 end
 
 -- LittleTurtle's OneForAll feature has just replaced OneForAll's live settings with a profile
--- (Modules\OneForAllSetup.lua), and the two landmark switches went with them. While Map marks is
--- on and applied on this character they are set again, on top of whichever profile that was;
--- what that profile had is saved under its name, once, like any other.
+-- (Modules\OneForAllSetup.lua), and the landmark switches went with them. While Map marks is on
+-- and applied on this character they are set again, on top of whichever profile that was; what
+-- that profile had is saved under its name, once, like any other. The entrances' switch only
+-- while OpenMap draws them: without OpenMap the profile's own value stays.
 function M:OneForAllReplaced()
     local state = ns:FeatureState(KEY)
     if not (self.enabled and state and state.status == "applied") then return end
     state.parts = state.parts or {}
-    state.parts.oneforall = Run(ApplyOneForAll, Store(true), true)
+    state.parts.oneforall = Run(ApplyOneForAll, Store(true), true, state.parts.openmap)
     state.note = Note(state.parts)
 end
 
@@ -782,25 +890,61 @@ local function Join(words)
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
-local function List(rows, on)
+local function Words(rows, on)
     local words = {}
     for _, row in ipairs(rows) do
         if row[2] == on then words[#words + 1] = row[3] end
     end
-    return Join(words)
+    return words
+end
+
+local function List(rows, on)
+    return Join(Words(rows, on))
+end
+
+-- OpenMap's choices as they are set, in words ("unexplored areas hidden"): the lines whose value
+-- is a text.
+local function OpenMapChoices(rows)
+    local words = {}
+    for _, row in ipairs(rows) do
+        if type(row[2]) ~= "boolean" then
+            words[#words + 1] = row[3] .. " " .. (UNEXPLORED[row[2]] or tostring(row[2]))
+        end
+    end
+    return words
+end
+
+-- What is set in OpenMap, in words: its switches by what they are set to, then its choices.
+local function OpenMapLine(rows)
+    local off, on = Words(rows, false), Words(rows, true)
+    local pieces = OpenMapChoices(rows)
+    if #on > 0 then table.insert(pieces, 1, "its " .. Join(on) .. " on") end
+    if #off > 0 then table.insert(pieces, 1, "its icons for " .. Join(off) .. " off") end
+    return table.concat(pieces, ", ") .. "."
 end
 
 function M:Describe(state)
     local data = ns.mapMarks
     local parts = state and state.status == "applied" and state.parts
+    local store = Store()
+    -- Dungeon and raid entrances are OpenMap's while it is loaded with its map switched on, and
+    -- OneForAll's otherwise. Nobody's, where OneForAll's are still off for an OpenMap that does
+    -- not draw them (any more).
+    local loaded = OpenMapSettings() ~= nil
+    local mapOn = OpenMapOn() and #data.oneForAllWithOpenMap > 0
+    local nobody = NobodyDraws(store, parts and parts.openmap)
+    local entrances = List(data.oneForAllWithOpenMap, false)
+    local choices = OpenMapChoices(data.openMap)
     local lines = {
-        "Each kind of mark on the world map and the minimap is drawn by one addon, so nothing shows twice:",
+        "Each kind of mark on the map and the minimap is drawn by one addon:",
         "",
         ("- Town marks (%s): Shortest Path Forever, on the map and the minimap."):format(List(data.shortestPath.kinds, true)),
         "- Flight masters: Shortest Path Forever on the map, the game's own tracking on the minimap.",
         "- Quest marks: Questie.",
-        "- Dungeon entrances and the rest: OneForAll.",
-        "- The seamless map: OpenMap, with its own icons off in favour of these.",
+        nobody and "- Dungeon entrances: nobody right now. The other landmarks: OneForAll."
+            or mapOn and ("- %s: OpenMap. The other landmarks: OneForAll."):format(Capital(entrances))
+            or "- Dungeon entrances and the rest: OneForAll.",
+        "- The seamless map: OpenMap" .. (#choices > 0 and (", with " .. Join(choices)) or "") .. ".",
         "",
         "What the feature sets for that:",
     }
@@ -810,8 +954,13 @@ function M:Describe(state)
     -- part then says where things are now.
     local openmap = parts and parts.openmap
     if parts and not openmap then
-        local store = Store()
-        openmap = { not OpenMapSettings() and "absent" or (store and store.openmap) and "kept" or "later" }
+        if not loaded then
+            openmap = { "absent" }
+        elseif store and store.openmap then
+            openmap = { "kept", OpenMapRemark() }
+        else
+            openmap = { "later" }
+        end
     end
 
     -- One line per part: what is set, or what happened instead. The parts that were set from
@@ -831,7 +980,8 @@ function M:Describe(state)
             text = text .. " This follows as soon as the game has loaded its tracking."
         elseif kind == "kept" then
             kept[#kept + 1] = Capital(NAMES[name])
-        elseif remark then
+        end
+        if remark and (kind == "applied" or kind == "kept") then
             text = text .. " (" .. Capital(remark) .. ".)"
         end
         lines[#lines + 1] = ("- %s: %s"):format(Capital(NAMES[name]), text)
@@ -839,8 +989,14 @@ function M:Describe(state)
     Line("shortestpath", ("town service icons %s."):format(LEVELS[data.shortestPath.level] or tostring(data.shortestPath.level)))
     Line("tracking", ("%s on; %s off."):format(List(data.tracking, true), List(data.tracking, false)))
     Line("questie", ("its pins for %s off. Its quest marks are not touched."):format(List(data.questie, false)))
-    Line("oneforall", ("its landmarks for %s off."):format(List(data.oneForAll, false)))
-    Line("openmap", ("its icons for %s off. It still shows friends and coordinates."):format(List(data.openMap, false)), openmap)
+    local landmarks = ("its landmarks for %s off."):format(List(data.oneForAll, false))
+    if nobody then
+        landmarks = landmarks .. (" Nobody draws the %s right now: /lt mapmarks brings them back."):format(entrances)
+    elseif mapOn then
+        landmarks = landmarks .. (" Its %s too: OpenMap draws those."):format(entrances)
+    end
+    Line("oneforall", landmarks)
+    Line("openmap", OpenMapLine(data.openMap), openmap)
 
     lines[#lines + 1] = ""
     if #kept > 0 then

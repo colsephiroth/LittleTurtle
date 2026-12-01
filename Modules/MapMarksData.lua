@@ -9,8 +9,10 @@
 --
 -- The lists belong together. A kind switched off under shortestPath should lose its "off" line
 -- under tracking (and under questie), or nobody draws it. A line taken out of openMap leaves that
--- icon of OpenMap's on: the addon that draws the kind today then has to stop drawing it (an "off"
--- line of its own), or the mark shows twice.
+-- setting of OpenMap's as the player has it: where that is an icon, the addon that draws the kind
+-- today then has to stop drawing it (an "off" line of its own), or the mark shows twice. The one
+-- kind OpenMap draws for everybody, dungeon and raid entrances, has a line in two lists: on
+-- under openMap, and off under oneForAllWithOpenMap, which is only set while OpenMap is there.
 local _, ns = ...
 
 ns.mapMarks = {
@@ -66,29 +68,49 @@ ns.mapMarks = {
         { "Mailbox", false, "mailboxes" },
     },
 
-    -- OneForAll's map landmarks (its qol settings). Dungeon entrances, zone transitions, library
-    -- books and the rest stay with OneForAll.
+    -- OneForAll's map landmarks (its qol settings). Zone transitions, library books and the rest
+    -- stay with OneForAll, and so do the dungeon and raid entrances while OpenMap is not there.
     oneForAll = {
         { "lmFlight", false, "flight masters" },
         { "lmTransport", false, "boats, zeppelins and the tram" },
     },
 
-    -- OpenMap's own icons (OpenMapDB.worldmap, the "On the map" tab of its menu). OpenMap is
-    -- there for the map itself: every zone stitched into one map that zooms. Its icons for what
-    -- the addons above already draw go off. The first three matter most: wherever OpenMap shows
-    -- a flight master, a boat or a zeppelin, Shortest Path Forever hides its own pin for it, so
-    -- these are what keeps Shortest Path's on the map. OpenMap's level ranges under the dungeon
-    -- entrances and its boat and zeppelin routes go with their icons.
+    -- OneForAll's landmarks that are only set while OpenMap draws the same thing. `openMap` is
+    -- OpenMap's setting for it (a line under openMap below): the landmark is set while OpenMap is
+    -- loaded, its part of Map marks is set and that setting is on. Without OpenMap the landmark is
+    -- not touched, and one that was switched off is put back when the feature is applied again.
+    -- The owner, 2026-11-30, on dungeon and raid entrances: "openmap's sounds better" (its level
+    -- range under each entrance, and the click that opens its own map of the dungeon). lmDungeons
+    -- is OneForAll's one switch for both dungeon and raid entrances.
+    oneForAllWithOpenMap = {
+        { "lmDungeons", false, "dungeon and raid entrances", openMap = "icons" },
+    },
+
+    -- OpenMap's settings (OpenMapDB.worldmap, its menu on the map). OpenMap is there for the map
+    -- itself: every zone stitched into one map that zooms. A line's `on` is the value the setting
+    -- gets: true or false for a switch, a text for a choice.
+    -- Off: its icons for what the addons above already draw. The first three matter most: wherever
+    -- OpenMap shows a flight master, a boat or a zeppelin, Shortest Path Forever hides its own pin
+    -- for it, so these are what keeps Shortest Path's on the map. Its boat and zeppelin routes go
+    -- with their icons.
+    -- On: its dungeon and raid entrances ("Dungeons and raids", one switch for both), which is
+    -- what switches OneForAll's off (oneForAllWithOpenMap above). The level ranges under them
+    -- (dungeonLevels) are left as the player has them: on unless switched off.
+    -- "hide": unexplored areas ("show", "dim" or "hide" in OpenMap; it shows the whole map by
+    -- default). The owner, 2026-11-30: hidden, to match the bundled OneForAll profile, which has
+    -- its Remove Fog off. This is the account's value; a character with its own choice ("Only for
+    -- this character" in OpenMap's menu) keeps that.
     -- Not listed, and so left as the player has them: friends on the map, party and raid
     -- members, your own arrow, the coordinates and its map pins (nobody else draws those), the
     -- zone levels in its hover text (OneForAll's own stand back for them by themselves), the
-    -- quest-log badges from every zone (the game's own, under the game's own setting), and its
-    -- townsfolk and rare mobs (off until the player switches them on).
+    -- quest-log badges from every zone (the game's own, under the game's own setting), its
+    -- routes, and its townsfolk and rare mobs (off until the player switches them on).
     openMap = {
         { "flight", false, "flight masters" },
         { "boats", false, "boats" },
         { "zeppelins", false, "zeppelins" },
-        { "icons", false, "dungeon entrances" }, -- "Dungeons and raids": OneForAll draws the entrances
         { "guild", false, "guild members" },     -- its zone badges and dots: OneForAll draws the dots
+        { "icons", true, "dungeon and raid entrances" },
+        { "unexplored", "hide", "unexplored areas" },
     },
 }
