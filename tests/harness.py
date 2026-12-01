@@ -16,8 +16,12 @@ binding commands with their keys (GetNumBindings, GetBinding), the client's buil
 and customise() for a player who has changed, cleared and added keys, also to macros and other
 addons' buttons.
 
-It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK and PARTY OK
-(last). It is a mock: it proves logic and syntax, not that the real client behaves the same.
+newVersion(ns), when a test sets it, changes LittleTurtle's data files at every login from then
+on: a later version of the addon, which the setup features have to follow by themselves.
+legacy() strips the saved data down to what the releases v1 and v2 left behind.
+
+It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK, UPDATE OK and
+PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client behaves the same.
 """
 import sys, lupa.lua51 as l
 root=sys.argv[1]; lua=l.LuaRuntime()
@@ -246,8 +250,10 @@ end
 -- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
   statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0", raidFramesDisplayClassColor="0",
-  enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" }
-charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0" }   -- bar 2 shown, bar 3 hidden
+  enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
+  chatBubbles="1" }   -- the last one is not among the settings LittleTurtle sets: a later version of it may (see the last block but one)
+charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0",   -- bar 2 shown, bar 3 hidden
+  lootUnderMouse="0" }   -- not set by LittleTurtle either
 -- OneForAll's saved data: a stored profile and the live settings that match it
 local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
   browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
@@ -296,6 +302,7 @@ function newWorld()
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
   openMapBuilt, openMapError = true, nil
+  newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
@@ -320,9 +327,14 @@ function login(name, o)
   OneForAllDB, OneForAllCharDB, OneForAll = world.ofa, c.ofa, realOneForAll
   if o.noOneForAll then OneForAllDB, OneForAllCharDB, OneForAll = nil, nil, nil end
   -- what OneForAll does, not LittleTurtle (its UI/Profiles.lua, 6.5.0): when it starts, the
-  -- character's profile is copied into the live settings
+  -- character's profile is copied into the live settings (here: its qol table, the window's
+  -- alpha and one of its other account-wide settings)
   local profile = world.ofa.profiles[c.ofa.profile]
-  if profile then world.ofa.qol = copy(profile.qol) end
+  if profile then
+    world.ofa.qol = copy(profile.qol)
+    if profile.windowAlpha ~= nil then world.ofa.window.alpha = profile.windowAlpha end
+    if profile.nearbyAlertsEnabled ~= nil then world.ofa.nearbyAlertsEnabled = profile.nearbyAlertsEnabled end
+  end
   -- the addons Map marks works with, where installed. Shortest Path fills in the defaults its
   -- table lacks; QuestieDB is found by its global; Questie's profile is one for every character
   -- (its defaults are in it already), and Questie has finished starting unless questieStarted says not.
@@ -368,6 +380,8 @@ function login(name, o)
   Minimap = CreateFrame("Frame", "Minimap")
   ns = {}
   for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
+  -- a later version of LittleTurtle: its data files say something else from this login on
+  if newVersion then newVersion(ns) end
   fire("ADDON_LOADED", "LittleTurtle"); fire("PLAYER_LOGIN")
   if o.layouts ~= false then fire("EDIT_MODE_LAYOUTS_UPDATED") end
   if o.world ~= false then fire("PLAYER_ENTERING_WORLD") end
@@ -435,7 +449,8 @@ C_CVar = {
 -- Edit Mode: two built-in presets, then the saved layouts; the active one is the character's
 Enum = { EditModeLayoutType = { Account = 1, Character = 2 } }
 C_EditMode = {
-  ConvertStringToLayoutInfo = function(s) assert(type(s) == "string" and #s > 100) return { bundled = true } end,
+  -- what comes out depends on the text that went in: `length` stands for the layout's content
+  ConvertStringToLayoutInfo = function(s) assert(type(s) == "string" and #s > 100) return { bundled = true, length = #s } end,
   GetLayouts = function() editModeReads = editModeReads + 1 if editModeError then error(editModeError) end return { layouts = copy(world.layouts), activeLayout = me.activeLayout } end,
   SaveLayouts = function(d) layoutSaves = layoutSaves + 1 world.layouts = copy(d.layouts) end,
   SetActiveLayout = function(i) me.activeLayout = i end,
@@ -505,15 +520,28 @@ realOneForAll = { QoL = {
   Get = function(key) local v = OneForAllDB.qol[key] if v == nil and (key == "lmFlight" or key == "lmTransport" or key == "lmDungeons") then v = true end return v end,
   Set = function(key, value) OneForAllDB.qol[key] = value; ofaRefreshes = ofaRefreshes + 1 end,
 } }
--- what OneForAll does at logout and /reload (its P.Save): the live settings go into the character's profile
+-- what OneForAll does at logout and /reload (its P.Save): the live settings go into the character's
+-- profile (the same three things that login loads from it)
 function logout()
   local profile = world.ofa.profiles[me.ofa.profile] or {}
   profile.qol = copy(world.ofa.qol)
+  profile.windowAlpha, profile.nearbyAlertsEnabled = world.ofa.window.alpha, world.ofa.nearbyAlertsEnabled
   world.ofa.profiles[me.ofa.profile] = profile
 end
 
 -- shorthands for the tests ---------------------------------------------------------------------
 function lt(text) SlashCmdList.LITTLETURTLE(text) end
+-- Turns LittleTurtle's saved data into what a version before the ledgers (v1, v2) left behind:
+-- no note of what LittleTurtle set (`ours`, `theirs`), and nothing a record was made against.
+function legacy()
+  local db = LittleTurtleDB
+  db.account.ours, db.account.theirs = nil, nil
+  for _, char in pairs(db.chars) do
+    for _, state in pairs(char.features or {}) do
+      state.ours, state.theirs, state.sig, state.rev, state.around, state.made = nil, nil, nil, nil, nil, nil
+    end
+  end
+end
 -- this character's record of a setup feature, and where the feature stands
 function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c and c.features and c.features[key] end
 function status(key) return ns:FeatureStatus(ns.features[key]) end
@@ -1324,9 +1352,11 @@ do
   login("Aly")
   assert(st("keybinds").status == "failed" and st("keybinds").reason:find("this client has no LoadBindings", 1, true) and #errors == 0, tostring(st("keybinds").reason))
   assert(#ops == 0 and store() == nil and count(overrides) == 0); identical(bound, mine)
+  login("Aly"); assert(#ops == 0 and st("keybinds").status == "failed", "not tried again while the function is still missing")
+  -- once the client has the function, the next login tries again by itself
   LoadBindings = realLoad
-  login("Aly"); assert(#ops == 0, "not tried again by itself")
-  lt("keybinds"); identical(bound, applied(mine)); identical(store().snapshot, mine)
+  login("Aly"); assert(st("keybinds").status == "applied" and #errors == 0, "tried again once the function is there")
+  identical(bound, applied(mine)); identical(store().snapshot, mine)
   -- putting the keys back loads nothing, so it works without that function
   LoadBindings = nil; chat, ops, resets = {}, {}, 0
   lt("restore keybinds"); isBack("without LoadBindings")
@@ -1578,8 +1608,10 @@ do
   world.bindings, world.clicks = with(before, "NUMLOCK", "MACRO Since"), { SELFCAST = "CTRL" }
   LittleTurtleDB.account.keybinds.modifiers = nil
   LittleTurtleDB.chars["Aly-Realm"].features.keybinds = { status = "failed", reason = "binding exploded", set = 1, backup = {} }
-  login("Aly"); assert(#ops == 0); ops, resets = {}, 0
-  lt("restore keybinds")
+  -- (switched off before this login, which then puts it back: left on, a step that failed under an
+  -- earlier version is tried again once, which the last block checks)
+  LittleTurtleDB.enabled.Keybinds = false
+  login("Aly")
   assert(table.concat(ops, ", ") == "load 0, load 1, save 1", "no key is changed: "..table.concat(ops, ", "))
   identical(bound, with(before, "NUMLOCK", "MACRO Since")); identical(world.bindings, bound); assert(store() == nil and said("LittleTurtle had changed none of your keys"))
   -- the same for a character with its own bindings, whose snapshot is with the character
@@ -1697,9 +1729,17 @@ do
   newWorld(); login("Aly", { noOneForAll = true })
   assert(st("oneforall").status == "failed" and st("oneforall").reason:find("OneForAll's settings were not found", 1, true) and #errors == 0)
   for _, key in ipairs({ "layout", "keybinds", "settings" }) do assert(st(key).status == "applied") end
-  login("Aly"); assert(st("oneforall").status == "failed" and me.ofa.profile == "Default", "not tried again by itself")
+  login("Aly", { noOneForAll = true }); assert(st("oneforall").status == "failed" and #chat == 0 and not intro(), "not tried again while nothing has changed")
+  -- switching it off and on is a fresh try
+  OneForAllDB, OneForAllCharDB, OneForAll = world.ofa, me.ofa, realOneForAll
   lt("disable oneforall"); assert(st("oneforall") == nil); lt("enable oneforall")
   assert(st("oneforall").status == "applied" and me.ofa.profile == "LittleTurtle", "switching it off and on is a fresh try")
+  -- and so is the login that finds OneForAll there: what the step could not do without has come
+  newWorld(); login("Aly", { noOneForAll = true }); assert(st("oneforall").status == "failed")
+  login("Aly")
+  assert(st("oneforall").status == "applied" and me.ofa.profile == "LittleTurtle" and st("oneforall").backup.profile == "Default" and #errors == 0, "tried again by itself once OneForAll is there")
+  assert(said("OneForAll switched to the 'LittleTurtle' profile") and not intro(), "it says so like any first apply; the help window has been shown already")
+  login("Aly"); assert(#chat == 0 and me.ofa.profile == "LittleTurtle")
 
   -- Edit Mode's layouts arrive during login: the pass waits for them, a second at a time
   newWorld(); login("Aly", { layout = 2, layouts = false })
@@ -2239,10 +2279,15 @@ do
   identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "absent" }, oneforall = { "applied" } })
   assert(store().questie == nil and select(2, status("mapmarks")) == "Applied (Questie is not loaded)" and said("Except: Questie is not loaded"))
   lt("restore mapmarks"); assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and store() == nil and #errors == 0)
-  -- Questie installed later: it is set by the next character's first login, or by /lt mapmarks
+  -- Questie installed later: its part follows by itself at the next login, with its backup, and
+  -- the rest is left as it is. One quiet line in chat; the help window stays shut.
   lt("mapmarks"); world.addons.Questie = true
-  logout(); login("Aly"); assert(equal(pins(), questieDefaults) and st("mapmarks").parts.questie[1] == "absent", "not by itself on a character that is set up")
-  lt("mapmarks"); assert(marksSet() and st("mapmarks").parts.questie[1] == "applied" and equal(store().questie, questieBackup))
+  logout(); login("Aly")
+  assert(marksSet() and st("mapmarks").parts.questie[1] == "applied" and equal(store().questie, questieBackup), "Questie's part is set by itself once Questie is there")
+  assert(questieRefreshes == 1 and #painted == 0 and trackingSets == 0 and ofaRefreshes == 0 and #errors == 0 and not intro(), "only Questie's part")
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true), tostring(chat[1]))
+  assert(select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil)
+  logout(); login("Aly"); assert(#chat == 0 and questieRefreshes == 0, "once")
 
   -- the game has not loaded its tracking yet: the other parts are applied, and the tracking is
   -- finished when the game announces it
@@ -2449,7 +2494,7 @@ do
   -- a part that was skipped, and one that is waiting, say so on the page
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false })
   w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
-  assert(t:find("Questie: not loaded, so it is left alone. /lt mapmarks sets it once it is.", 1, true) and t:find("This follows as soon as the game has loaded its tracking.", 1, true))
+  assert(t:find("Questie: not loaded, so it is left alone. It is set by itself once it is.", 1, true) and t:find("This follows as soon as the game has loaded its tracking.", 1, true))
   trackingReady = true; fire("MINIMAP_UPDATE_TRACKING"); assert(not w.body._text:find("This follows", 1, true), "and the page follows when it is done")
   -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
   logout(); world.addons.ShortestPathForever = nil; login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
@@ -2521,14 +2566,16 @@ do
   -- nothing to change: nothing to tell
   openMapRefreshes, ofaRefreshes = 0, 0; lt("mapmarks"); assert(openMapRefreshes == 0 and ofaRefreshes == 0 and equal(plain(store()), backups.account))
 
-  -- a later login sets nothing again: what the player changed by hand stays
-  icons().boats = true; icons().icons = false; icons().unexplored = "show"; world.ofa.qol.lmDungeons = true
+  -- a later login sets nothing again: what the player changed by hand stays. (OpenMap's own
+  -- entrances switched off by hand is more than a value: who draws them changes with it. That
+  -- is further down, and in the last block.)
+  icons().boats = true; icons().unexplored = "show"; world.ofa.qol.lmDungeons = true
   logout(); kept = plain(LittleTurtleDB)
   login("Aly")
-  assert(icons().boats == true and icons().icons == false and icons().unexplored == "show" and icons().flight == false and world.ofa.qol.lmDungeons == true
+  assert(icons().boats == true and icons().icons == true and icons().unexplored == "show" and icons().flight == false and world.ofa.qol.lmDungeons == true
     and openMapRefreshes == 0 and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "nothing is set again at a later login")
   identical(LittleTurtleDB, kept, "the record is as it was")
-  icons().boats = false; icons().icons = true; icons().unexplored = "hide"; world.ofa.qol.lmDungeons = false
+  icons().boats = false; icons().unexplored = "hide"; world.ofa.qol.lmDungeons = false
 
   -- switched off: OpenMap's values are back exactly, OpenMap is told, and the backup is gone
   tick("LittleTurtle_MapMarks_enabled", false)
@@ -2602,7 +2649,7 @@ do
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "and OneForAll keeps drawing the entrances")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } })
   w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OpenMap: not loaded, so it is left alone. /lt mapmarks sets it once it is.", 1, true), "its line on the help page")
+  assert(w.body._text:find("- OpenMap: not loaded, so it is left alone. It is set by itself once it is.", 1, true), "its line on the help page")
   assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.", 1, true) and not w.body._text:find("OpenMap draws those", 1, true), "and the entrances are OneForAll's there")
   -- its saved table is not there although it counts as loaded: the same
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB = nil; runTimers()
@@ -2613,18 +2660,28 @@ do
   marksWorld(withOpenMap); login("Aly", { wait = false }); world.addons.OpenMap = nil; runTimers()
   assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and equal(icons(), openMapDefaults) and openMapRefreshes == 0 and #errors == 0)
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2, "and OneForAll's entrances are not touched for it")
-  -- installed after the setup: not by itself on a character that is set up (the help page says so);
-  -- /lt mapmarks sets it, and OneForAll's entrances with it
+  -- installed after the setup: its part follows by itself at the next login, and OneForAll's
+  -- entrances go off with it. Until the pass after login has run, the help page says it is to come.
   marksWorld(); login("Aly"); world.addons.OpenMap = true
-  logout(); login("Aly")
+  logout(); login("Aly", { wait = false })
   assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0 and world.ofa.qol.lmDungeons == nil)
   lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OpenMap: not set yet, because it came after Map marks was applied here. /lt mapmarks sets it.", 1, true))
+  assert(w.body._text:find("- OpenMap: not set yet. It follows by itself, or with /lt mapmarks.", 1, true))
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false)
-  lt("mapmarks"); assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
+  chat, ofaRefreshes = {}, 0
+  runTimers()
+  assert(iconsSet() and marksSet() and #errors == 0, "OpenMap's part is set by itself"); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
   identical(store().oneforall, { LittleTurtle = landmarksBackup })
+  assert(openMapRefreshes == 1 and ofaRefreshes == 1 and #painted == 0 and questieRefreshes == 0 and trackingSets == 0, "its six settings and OneForAll's entrances, and nothing else")
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true), tostring(chat[1]))
   assert(w.body._text:find("- OpenMap: its icons for flight masters", 1, true), "and the open page follows")
+  logout(); login("Aly"); assert(#chat == 0 and openMapRefreshes == 0 and ofaRefreshes == 0, "once")
+  -- /lt mapmarks does the same at once, without waiting for a login
+  marksWorld(); login("Aly"); world.addons.OpenMap = true
+  logout(); login("Aly", { wait = false }); lt("mapmarks")
+  assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
+  identical(store().oneforall, { LittleTurtle = landmarksBackup })
   -- or the next character's first login does, for the account: OpenMap's part is new then, and
   -- OneForAll's entrances go off with it, also in a profile that is otherwise left as it is
   marksWorld(); login("Aly"); world.addons.OpenMap = true
@@ -2635,10 +2692,14 @@ do
   assert(world.ofa.qol.lmFlight == true and world.ofa.qol.lmTransport == false, "the profile's other landmarks are left as the player has them by now")
   logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("its dungeon and raid entrances on, unexplored areas hidden.\n", 1, true)
-    and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true), "set from the other character: said once, below the list")
+    and w.body._text:find("\nOpenMap was set from another character and left here as it is now. Your own changes stay.\n", 1, true),
+    "set from the other character: said once, below the list, with a word about OneForAll's flight masters, which the player switched back on: "..w.body._text)
+  -- (its own record has the part by now, as one that was set from another character: its login
+  -- looked the feature over, found nothing to do and said nothing)
+  identical(st("mapmarks").parts.openmap, { "kept" }); assert(not said("brought up to date"))
   -- that first character then asks for the OneForAll profile again: the entrances stay off,
-  -- because OpenMap's part is set for the account, although this character's record has none
-  assert(st("mapmarks").parts.openmap == nil); lt("oneforall"); assert(world.ofa.qol.lmDungeons == false and iconsSet())
+  -- because OpenMap's part is set for the account
+  lt("oneforall"); assert(world.ofa.qol.lmDungeons == false and iconsSet())
 
   -- telling OpenMap. Only Map marks is on in these, so nothing else asks for a reload.
   local function onlyOpenMap(prepare, after)
@@ -2761,43 +2822,54 @@ do
   world.addons.OpenMap = true; logout(); login("Aly"); assert(icons().flight == false and icons().unexplored == "hide" and st("mapmarks").restoreError, "not tried again by itself")
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
 
-  -- OpenMap disabled or removed after the setup, with Map marks left on. Nothing is set at a
-  -- later login, so OneForAll's entrances stay off and nobody draws them; the help page says so.
-  -- /lt mapmarks then gives them back to OneForAll from the backup, and leaves the rest as it is.
+  -- OpenMap disabled or removed after the setup, with Map marks left on. The pass after the next
+  -- login gives OneForAll its entrances back by itself, from the backup, and leaves the rest as
+  -- it is. Until it has run nobody draws them, and the help page says so.
   marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
-  logout(); login("Aly")
-  assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "nothing happens by itself")
+  logout(); login("Aly", { wait = false })
+  assert(world.ofa.qol.lmDungeons == false and ofaRefreshes == 0 and #chat == 0 and #errors == 0, "not before the pass after login")
   lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Nobody draws the dungeon and raid entrances right now: /lt mapmarks brings them back.\n", 1, true))
+  assert(w.body._text:find("- OneForAll: its landmarks for flight masters and boats, zeppelins and the tram off. Nobody draws the dungeon and raid entrances right now: the next login or /lt mapmarks brings them back.\n", 1, true))
   assert(w.body._text:find("- Dungeon entrances: nobody right now. The other landmarks: OneForAll.\n", 1, true) and not w.body._text:find("Dungeon entrances and the rest", 1, true))
   -- (not while the player has switched OneForAll's entrances back on by hand)
   world.ofa.qol.lmDungeons = true; lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(not w.body._text:find("Nobody draws", 1, true)); world.ofa.qol.lmDungeons = false
-  account = plain(store()); ofaRefreshes = 0
-  lt("mapmarks")
-  assert(landmark("lmDungeons") == true and ofaRefreshes == 1 and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "OneForAll draws the entrances again")
+  account = plain(store()); ofaRefreshes, chat = 0, {}
+  runTimers()
+  assert(landmark("lmDungeons") == true and ofaRefreshes == 1 and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false, "OneForAll draws the entrances again, by itself")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "their backup has done its job")
   identical(store().openmap, account.openmap, "OpenMap's backup waits for OpenMap"); assert(icons().flight == false and icons().unexplored == "hide")
   assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and marksSet() and not said("OpenMap") and not w.body._text:find("Nobody draws", 1, true))
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks. /lt help shows the details.", 1, true) and #errors == 0, tostring(chat[1]))
   assert(w.body._text:find("- Dungeon entrances and the rest: OneForAll.\n", 1, true) and w.body._text:find("- OpenMap: not loaded, so it is left alone.", 1, true), "and the page follows")
-  ofaRefreshes = 0; lt("mapmarks"); assert(ofaRefreshes == 0 and landmark("lmDungeons") == true, "and once is enough")
+  logout(); login("Aly"); assert(#chat == 0 and ofaRefreshes == 0 and landmark("lmDungeons") == true, "and once is enough")
+  ofaRefreshes = 0; lt("mapmarks"); assert(ofaRefreshes == 0 and landmark("lmDungeons") == true, "also when it is asked for")
   -- /lt oneforall without OpenMap leaves the entrances alone
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
-  -- OpenMap comes back: again nothing by itself; /lt mapmarks hands the entrances to OpenMap once more
-  world.addons.OpenMap = true; logout(); login("Aly"); assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 0 and #chat == 0)
-  lt("mapmarks"); assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts)
+  -- OpenMap comes back: the next login hands the entrances to OpenMap once more, saved first. Its
+  -- own settings are still as LittleTurtle left them, so nothing is written there.
+  world.addons.OpenMap = true; logout(); login("Aly")
+  assert(iconsSet() and marksSet() and ofaRefreshes == 1 and openMapRefreshes == 0 and #errors == 0); identical(st("mapmarks").parts, fiveParts, "the part is this character's own again")
   identical(store().oneforall, { LittleTurtle = landmarksBackup }); identical(store().openmap, account.openmap)
+  assert(#chat == 1 and chat[1]:find("brought up to date: Map marks.", 1, true))
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true and store() == nil)
-  -- /lt oneforall while OpenMap is gone and the entrances are still off: the bundled profile
-  -- comes in with them on, and their backup is dropped with that
+  -- /lt mapmarks does the same without a login in between, both ways
   marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
-  logout(); login("Aly"); lt("oneforall")
+  logout(); login("Aly", { wait = false }); lt("mapmarks")
+  assert(landmark("lmDungeons") == true and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }) and st("mapmarks").parts.openmap == nil)
+  world.addons.OpenMap = true; logout(); login("Aly", { wait = false }); lt("mapmarks")
+  assert(iconsSet() and equal(store().oneforall, { LittleTurtle = landmarksBackup })); identical(st("mapmarks").parts, fiveParts)
+  -- /lt oneforall while OpenMap is gone and the entrances are still off (before the pass after
+  -- login): the bundled profile comes in with them on, and their backup is dropped with that
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
+  logout(); login("Aly", { wait = false }); lt("oneforall")
   assert(landmark("lmDungeons") == true and world.ofa.qol.lmFlight == false and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }))
+  chat, ofaRefreshes = {}, 0; runTimers(); assert(#chat == 0 and ofaRefreshes == 0 and landmark("lmDungeons") == true, "and the pass after it finds nothing left to do")
   -- the player has switched OpenMap's own entrances off since, in its menu: nobody draws them, the
   -- page says so, and /lt mapmarks switches OpenMap's on again
   marksWorld(withOpenMap); login("Aly"); icons().icons = false
   lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(w.body._text:find("Nobody draws the dungeon and raid entrances right now: /lt mapmarks brings them back.", 1, true))
+  assert(w.body._text:find("Nobody draws the dungeon and raid entrances right now: the next login or /lt mapmarks brings them back.", 1, true))
   lt("mapmarks"); assert(iconsSet() and not w.body._text:find("Nobody draws", 1, true) and w.body._text:find("Its dungeon and raid entrances too: OpenMap draws those.", 1, true))
   -- and /lt oneforall in that state gives them to OneForAll: one of the two draws them
   icons().icons = false; lt("oneforall")
@@ -2830,6 +2902,7 @@ do
     marksWorld(withOpenMap); login("Aly")
     icons().icons, icons().unexplored = false, "show"; store().openmap = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
     realOneForAll.QoL.Set("lmDungeons", nil); store().oneforall.LittleTurtle.lmDungeons = nil
+    legacy()   -- that version kept no ledger: the first login with this one takes things as they are
     logout(); login("Aly")
   end
   before()
@@ -2885,7 +2958,8 @@ do
   marksWorld(); login("Aly"); world.addons.OpenMap = true; logout(); login("Bo"); logout()
   login("Aly", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; runTimers()
   lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
-  assert(st("mapmarks").parts.openmap == nil and w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true)
+  identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas darkened" }, "its login looked the feature over and took note of the part")
+  assert(w.body._text:find("unexplored areas hidden. (This character's own choice keeps unexplored areas darkened.)\n", 1, true)
     and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true))
   -- a choice of its own that hides them as well, or one that is not in force, is nothing to mention
   for _, char in ipairs({ { unexploredOwn = true, unexplored = "hide" }, { unexplored = "show" }, { unexploredOwn = true } }) do
@@ -2926,12 +3000,1069 @@ do
   assert(world.ofa.qol.lmDungeons == nil, "and OneForAll's entrances are not touched while the feature can't be applied")
   fits("what it needs is missing")
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false }); w = intro(); for _ = 1, 5 do w.next:Click() end; fits("parts skipped and waiting")
-  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil; logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil; logout(); login("Aly", { wait = false }); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(w.body._text:find("Nobody draws", 1, true)); fits("OpenMap gone, the entrances with it")
   marksWorld(withOpenMap); login("Aly")
   local tooltip = box("LittleTurtle_MapMarks_enabled").tooltip
   assert(tooltip:find("OpenMap provides the seamless map, with unexplored areas hidden; when it is installed it also draws the dungeon and raid entrances, otherwise OneForAll does.", 1, true), "the switch's tooltip")
   say("MARKS OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
+# Kept up to date: a later version of LittleTurtle, or an addon that comes or goes, is followed by
+# the pass after login without a command; what the player changed by hand is left as it is
+lua.execute(r'''
+do
+  -- what a login said in chat: one line at most
+  local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
+  -- the page of a setup feature in the help window (2 to 6), opened by hand
+  local function page(n) lt("help"); local w = intro(); for _ = 2, n do w.next:Click() end return w.body._text end
+  local onlyOn = function(name) local e = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false } e[name] = nil return { enabled = e } end
+
+  -- Signatures: the same for the same data whatever order a table is walked in, another when a value differs
+  newWorld(); login("Aly")
+  local S = ns.Signature
+  assert(S({ a = 1, b = { "x", "y" } }) == S({ b = { "x", "y" }, a = 1 }) and S({ a = 1 }) ~= S({ a = 2 }) and S({ a = 1 }) ~= S({ a = "1" }), "tables")
+  assert(S({ "x", "y" }) ~= S({ "y", "x" }) and S("ab", "c") ~= S("a", "bc") and S(true) ~= S(false) and S(1.5) == S(1.5) and #S({}) == 12 and S({}):find("^%x+$"), "values")
+  -- a ledger keeps a switch, a number and a short text as they are, and a table or a long text as its signature
+  local F = ns.Fingerprint
+  assert(F(true) == true and F(false) == false and F(0.95) == 0.95 and F("hide") == "hide" and F(nil) == nil and F({ 1 }) == F({ 1 }) and F({ 1 }) ~= F({ 2 })
+    and type(F({})) == "string" and #F(("x"):rep(500)) == 13 and F("#abc") ~= "#abc", "fingerprints")
+  -- every record holds what it was made against: signature, revision and surroundings
+  for _, key in ipairs(featureKeys) do
+    local s = st(key)
+    assert(type(s.sig) == "string" and #s.sig == 12 and s.rev == 1 and type(s.around) == "string", key.." has no note of what it was made against")
+  end
+  assert(st("layout").sig ~= st("settings").sig and st("settings").sig ~= st("oneforall").sig and st("keybinds").sig ~= st("layout").sig)
+  -- and what LittleTurtle set is written down: for the account what the account shares, with the character the rest
+  local ours = LittleTurtleDB.account.ours
+  assert(ours.settings.statusTextDisplay == "BOTH" and ours.settings.nameplateShowEnemies == "1" and ours.settings.autoLootDefault == nil, "the account's settings, also one that had the value already")
+  assert(st("settings").ours.autoLootDefault == "1" and st("settings").ours.bar2 == true and st("settings").ours.bar3 == true and st("settings").ours.statusTextDisplay == nil, "the character's settings and bars")
+  assert(ours.keybinds.Z == "ACTIONBUTTON1" and ours.keybinds["5"] == false and ours.keybinds.SPACE == "JUMP" and ours.keybinds["SHIFT-UP"] == false and ours.keybinds["click:SELFCAST"] == "NONE"
+    and ours.keybinds.H == nil and st("keybinds").ours == nil, "every key LittleTurtle sets with what it holds, unbound ones as false; with the account, whose bindings these are")
+  assert(type(ours.layout.layout) == "string" and ours.layout.bundle == S(ns.layoutString) and st("layout").ours.active == true, "the installed layout as a signature, and that it is active here")
+  assert(ours.oneforall["qol.autoAccept"] == true and ours.oneforall.windowAlpha == 0.95 and type(ours.oneforall["qol.windowPos"]) == "string" and #ours.oneforall["qol.windowPos"] == 13
+    and ours.oneforall["browse.hiddenBrackets"] == F({}) and st("oneforall").ours.profile == true, "every value of the profile, a table as its signature")
+  assert(LittleTurtleDB.account.theirs == nil and st("settings").theirs == nil, "and nothing is the player's own yet")
+  identical(LittleTurtleDB, plain(LittleTurtleDB), "all of it plain data")
+
+
+  -- Game settings ---------------------------------------------------------------------------------
+  -- A later version of LittleTurtle sets other things: one setting gets another value, two are
+  -- no longer set (one the account's, one the character's), two are new, and action bar 3 is no
+  -- longer shown.
+  local function settingsV2(ns)
+    for i = #ns.gameSettings, 1, -1 do
+      local entry = ns.gameSettings[i]
+      if entry[1] == "statusTextDisplay" then entry[2] = "NUMERIC" end
+      if entry[1] == "xpBarText" or entry[1] == "showTargetOfTarget" then table.remove(ns.gameSettings, i) end
+    end
+    table.insert(ns.gameSettings, { "chatBubbles", "0", "chat bubbles off" })
+    table.insert(ns.gameSettings, { "lootUnderMouse", "1", "loot window at the mouse" })
+    ns.gameSettingsActionBars = { 2 }
+  end
+  local settingsOnly = onlyOn("GameSettings")
+  newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+  assert(world.cvars.statusTextDisplay == "BOTH" and world.cvars.xpBarText == "1" and me.cvars.showTargetOfTarget == "1" and me.cvars.enableMultiActionBars == "3"
+    and world.cvars.chatBubbles == "1" and me.cvars.lootUnderMouse == "0", "the first version's settings")
+  local sigBefore = st("settings").sig
+  -- the next login with the same version: nothing
+  login("Aly"); assert(line() == "" and st("settings").sig == sigBefore)
+  -- the first login with the new one: brought up to date without a command
+  newVersion = settingsV2
+  login("Aly", { wait = false })
+  assert(world.cvars.statusTextDisplay == "BOTH" and world.cvars.chatBubbles == "1" and #chat == 0, "not before the pass after login")
+  runTimers()
+  assert(world.cvars.statusTextDisplay == "NUMERIC", "a setting that is still as LittleTurtle set it gets the new value")
+  assert(world.cvars.chatBubbles == "0" and me.cvars.lootUnderMouse == "1", "a setting that is new to LittleTurtle is set")
+  assert(LittleTurtleDB.account.cvars.chatBubbles == "1" and st("settings").backup.cvars.lootUnderMouse == "0", "after what it was has been saved")
+  assert(world.cvars.xpBarText == "0" and me.cvars.showTargetOfTarget == "0" and me.cvars.enableMultiActionBars == "1", "what LittleTurtle no longer sets is given back: the two settings, and action bar 3 hidden again")
+  assert(LittleTurtleDB.account.cvars.xpBarText == nil and st("settings").backup.cvars.showTargetOfTarget == nil and st("settings").backup.bars[3] == nil, "and their backups are dropped with the claim")
+  assert(LittleTurtleDB.account.cvars.statusTextDisplay == "NONE", "the backup still holds the value from before LittleTurtle, not LittleTurtle's first one")
+  local ours = LittleTurtleDB.account.ours.settings
+  assert(ours.statusTextDisplay == "NUMERIC" and ours.chatBubbles == "0" and ours.xpBarText == nil and st("settings").ours.bar3 == nil and st("settings").ours.lootUnderMouse == "1", "what LittleTurtle set is written down anew")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. /lt help shows the details.", "one line in chat: "..line())
+  assert(not intro() and #errors == 0 and status("settings") == "applied" and st("settings").sig ~= sigBefore and ns.reloadNeeded == true, "the help window stays shut; a reload is offered when it is opened")
+  -- once: the login after it does nothing and says nothing
+  local after = plain(LittleTurtleDB)
+  login("Aly"); assert(line() == "" and not intro()); identical(LittleTurtleDB, after, "the record is as it was")
+  -- switching it off after the update returns every setting to what it was before LittleTurtle
+  lt("restore settings")
+  assert(equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults), "the values from before LittleTurtle, also of what was added or changed by the update")
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+
+  -- The same update where the player has changed things by hand since the setup: each of those
+  -- is left as it is. The rest is brought up to date all the same.
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+  world.cvars.statusTextDisplay = "PERCENT"      -- LittleTurtle has a new value for this one
+  world.cvars.xpBarText = "2"                    -- and no longer sets this one
+  me.cvars.enableMultiActionBars = "1"           -- nor shows this bar, which the player has hidden again
+  newVersion = settingsV2
+  login("Aly")
+  assert(world.cvars.statusTextDisplay == "PERCENT", "a setting the player changed is not set to the new value")
+  assert(world.cvars.xpBarText == "2" and me.cvars.enableMultiActionBars == "1", "nor given back to what it was before LittleTurtle")
+  assert(LittleTurtleDB.account.cvars.xpBarText == nil and st("settings").backup.bars[3] == nil, "its backup goes all the same: it is the player's now")
+  assert(world.cvars.chatBubbles == "0" and me.cvars.showTargetOfTarget == "0", "the rest is brought up to date")
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true } }, "remembered as the player's own")
+  assert(LittleTurtleDB.account.ours.settings.statusTextDisplay == nil)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(not intro() and status("settings") == "applied")
+  -- its page in the help window names what was left
+  local t = page(4)
+  assert(t:find("Changed by you since, and left as you have it: health and mana as number and percent. /lt settings sets it again.", 1, true), t)
+  intro().close:Click()
+  -- said once: not at the next login, and not when a still later version changes other things
+  login("Aly"); assert(line() == "" and world.cvars.statusTextDisplay == "PERCENT")
+  newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end if entry[1] == "chatBubbles" then entry[2] = "1" end end end
+  login("Aly")
+  assert(world.cvars.statusTextDisplay == "PERCENT" and world.cvars.chatBubbles == "1", "still the player's; the other setting follows the newer version")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. /lt help shows the details.", "nothing about the player's own a second time: "..line())
+  -- the player sets it to what LittleTurtle wants: it is LittleTurtle's again from then on, and follows the next change
+  world.cvars.statusTextDisplay = "VALUE"
+  newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end end end
+  login("Aly"); assert(LittleTurtleDB.account.theirs == nil and LittleTurtleDB.account.ours.settings.statusTextDisplay == "VALUE" and world.cvars.chatBubbles == "0")
+  newVersion = settingsV2
+  login("Aly"); assert(world.cvars.statusTextDisplay == "NUMERIC", "back in LittleTurtle's hands")
+  -- /lt settings still means all of it, now: also what the player changed by hand
+  world.cvars.statusTextDisplay = "PERCENT"; world.cvars.chatBubbles = "1"; me.cvars.lootUnderMouse = "0"
+  login("Aly"); assert(line() == "" and world.cvars.statusTextDisplay == "PERCENT", "nothing by itself while nothing of LittleTurtle's has changed")
+  lt("settings")
+  assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.chatBubbles == "0" and me.cvars.lootUnderMouse == "1" and LittleTurtleDB.account.theirs == nil, "/lt settings sets everything again")
+  assert(LittleTurtleDB.account.cvars.statusTextDisplay == "NONE" and LittleTurtleDB.account.cvars.chatBubbles == "1", "and leaves the backups alone")
+  -- and switching it off still returns to before LittleTurtle (the setting whose claim was dropped is the player's, and stays)
+  lt("restore settings")
+  assert(world.cvars.statusTextDisplay == "NONE" and world.cvars.chatBubbles == "1" and world.cvars.xpBarText == "2" and me.cvars.lootUnderMouse == "0" and me.cvars.showTargetOfTarget == "0")
+  identical(LittleTurtleDB.account, {})
+
+  -- A feature that is switched off is not touched by an update, and neither is one that was never applied here
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly"); lt("restore settings")
+  newVersion = settingsV2
+  login("Aly"); assert(line() == "" and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and st("settings") == nil and LittleTurtleDB.account.ours == nil, "switched off: nothing")
+  -- switched on again it is applied as the new version has it
+  lt("enable settings"); assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.chatBubbles == "0" and world.cvars.xpBarText == "0" and me.cvars.enableMultiActionBars == "1")
+
+  -- A second character after the update: the account's settings are current and are not set
+  -- again, its own are set as the new version has them
+  login("Bo", { cvars = { showTargetOfTarget = "1" } })
+  assert(st("settings").status == "applied" and me.cvars.lootUnderMouse == "1" and me.cvars.showTargetOfTarget == "1" and me.cvars.enableMultiActionBars == "1", "its own settings; nothing for what LittleTurtle no longer sets")
+  identical(st("settings").backup, { cvars = { autoLootDefault = "0", combinedBags = "0", lootUnderMouse = "0" }, bars = {} })
+  -- a character that was set up by the first version and logs in after another one brought the
+  -- account up to date: its own things follow, the account's are found current, and it says so once
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly"); login("Bo")
+  newVersion = settingsV2
+  login("Aly"); assert(line():find("brought up to date: Game settings", 1, true))
+  local account = plain(LittleTurtleDB.account)
+  login("Bo")
+  assert(me.cvars.showTargetOfTarget == "0" and me.cvars.lootUnderMouse == "1" and me.cvars.enableMultiActionBars == "1" and line():find("brought up to date: Game settings", 1, true))
+  identical(LittleTurtleDB.account, account, "nothing of the account's is set or saved a second time")
+  login("Bo"); assert(line() == "")
+
+  -- The revision: a number bumped by hand for a change the data does not show. The feature is
+  -- looked at again, once; with nothing to do it says nothing.
+  newVersion = function(ns) settingsV2(ns) ns.features.settings.revision = 2 end
+  login("Aly"); assert(st("settings").rev == 2 and line() == "" and not intro())
+  local looked = 0
+  newVersion = function(ns) settingsV2(ns) ns.features.settings.revision = 2 local real = ns.features.settings.apply ns.features.settings.apply = function(...) looked = looked + 1 return real(...) end end
+  login("Aly"); assert(looked == 0, "once")
+  newVersion = function(ns) settingsV2(ns) ns.features.settings.revision = 3 local real = ns.features.settings.apply ns.features.settings.apply = function(...) looked = looked + 1 return real(...) end end
+  login("Aly"); assert(looked == 1 and st("settings").rev == 3)
+
+  -- A setting this client does not have is the feature's surroundings: when the game gets it, it
+  -- is set by itself
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+  assert(st("settings").around == "showSwingTimer showQuestLevel" and select(2, status("settings")):find("not on this client: swing timer", 1, true))
+  accountDefaults.showSwingTimer = "0"; world.cvars.showSwingTimer = "0"
+  login("Aly")
+  assert(world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0" and line():find("brought up to date: Game settings", 1, true))
+  assert(select(2, status("settings")) == "Applied (not on this client: quest levels in the quest log)" and st("settings").around == "showQuestLevel")
+  login("Aly"); assert(line() == "")
+  lt("restore settings"); assert(equal(world.cvars, accountDefaults))
+  accountDefaults.showSwingTimer = nil
+
+
+  -- Interface layout ------------------------------------------------------------------------------
+  -- A later version bundles another layout. The installed one is replaced only while it is still
+  -- exactly what LittleTurtle installed.
+  local function layoutV2(ns) ns.layoutString = ns.layoutString .. " 0 0 0" end
+  local layoutOnly = onlyOn("Layout")
+  local function turtle() for i, layout in ipairs(world.layouts) do if layout.layoutName == "LittleTurtle" then return layout, i end end end
+  newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }; LittleTurtleDB = copy(layoutOnly)
+  login("Aly", { layout = 3 })
+  local first = turtle().length
+  assert(me.activeLayout == 4 and first > 100 and layoutSaves == 1)
+  login("Aly"); assert(line() == "" and layoutSaves == 0 and editModeReads == 0, "nothing while the bundled layout is the same")
+  newVersion = layoutV2
+  login("Aly")
+  assert(turtle().length == first + 6 and turtle().bundled and turtle().layoutType == 1 and layoutSaves == 1 and #world.layouts == 2 and world.layouts[1].layoutName == "Mine", "the untouched layout is replaced by the newer one, in its place")
+  assert(me.activeLayout == 4 and st("layout").backup.index == 3 and st("layout").backup.name == "Mine", "still the active one, and the backup is the layout from before LittleTurtle")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout. /lt help shows the details." and not intro() and ns.reloadNeeded == true, line())
+  login("Aly"); assert(line() == "" and layoutSaves == 0, "once")
+  lt("restore layout"); assert(me.activeLayout == 3 and turtle().length == first + 6, "switched off: back on the layout from before; the new one stays in the list")
+  identical(LittleTurtleDB.account, {})
+
+  -- One the player has changed in Edit Mode is left as it is, and the help window says a newer one is to be had
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 })
+  turtle().tweaked = true
+  login("Aly"); assert(line() == "" and editModeReads == 0, "an edit by itself is nothing LittleTurtle looks for")
+  newVersion = layoutV2
+  login("Aly")
+  assert(turtle().length == first and turtle().tweaked and layoutSaves == 0 and me.activeLayout == 3, "the edited layout is not replaced")
+  identical(LittleTurtleDB.account.theirs, { layout = { layout = true } })
+  assert(line() == "|cff4fc37aLittleTurtle|r: LittleTurtle's setup has changed. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(not intro() and status("layout") == "applied")
+  t = page(2)
+  assert(t:find("A newer LittleTurtle layout is available. Yours was changed in Edit Mode, so it was left as it is: /lt layout replaces it with the new one.", 1, true), t)
+  intro().close:Click()
+  login("Aly"); assert(line() == "" and turtle().tweaked, "said once")
+  -- /lt layout installs the new one over it
+  lt("layout"); assert(turtle().length == first + 6 and not turtle().tweaked and LittleTurtleDB.account.theirs == nil and me.activeLayout == 3)
+  assert(not page(2):find("newer LittleTurtle layout", 1, true)); intro().close:Click()
+  -- an edit made in the same session as the install counts too: what is compared is what the game gave back for the layout then
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 }); world.layouts[1].systems = { { offsetX = 12.5 } }
+  newVersion = layoutV2
+  login("Aly"); assert(turtle().length == first and layoutSaves == 0)
+  -- a position the game gives back a hair off is not an edit
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly)
+  local realConvert = C_EditMode.ConvertStringToLayoutInfo
+  C_EditMode.ConvertStringToLayoutInfo = function(s) local layout = realConvert(s) layout.systems = { { offsetX = -450.5, offsetY = 12 } } return layout end
+  login("Aly", { layout = 2 }); world.layouts[1].systems[1].offsetX = -450.5000001
+  newVersion = layoutV2
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1, "replaced")
+  turtle().systems[1].offsetX = -449.5
+  newVersion = function(ns) ns.layoutString = ns.layoutString .. " 1 1 1 1" end
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 0, "a frame moved by a pixel is an edit")
+  C_EditMode.ConvertStringToLayoutInfo = realConvert
+
+  -- Which layout is active is only changed where LittleTurtle's was the active one. A character
+  -- the player has put on another layout stays there; the installed layout is brought up to date all the same.
+  newVersion = nil; newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }; LittleTurtleDB = copy(layoutOnly)
+  login("Aly", { layout = 2 }); me.activeLayout = 3   -- "Mine"
+  newVersion = layoutV2
+  login("Aly")
+  assert(turtle().length == first + 6 and me.activeLayout == 3 and layoutSaves == 1, "replaced, and the character stays on the layout it chose")
+  identical(st("layout").theirs, { active = true }); assert(st("layout").ours == nil or st("layout").ours.active == nil)
+  assert(page(2):find("This character is on another layout now, and stays on it.", 1, true)); intro().close:Click()
+  -- the player has deleted LittleTurtle's layout: not put back by itself
+  newVersion = nil; newWorld(); world.layouts = { { layoutName = "Mine", layoutType = 1 } }; LittleTurtleDB = copy(layoutOnly)
+  login("Aly", { layout = 2 }); table.remove(world.layouts, 2); me.activeLayout = 3
+  newVersion = layoutV2
+  login("Aly"); assert(#world.layouts == 1 and layoutSaves == 0 and me.activeLayout == 3 and #errors == 0, "a deleted layout stays deleted")
+  lt("layout"); assert(#world.layouts == 2 and turtle().length == first + 6 and me.activeLayout == 4, "/lt layout brings it back")
+
+  -- A second character after the update: the layout is current, and it is switched to it
+  login("Bo", { layout = 1 }); assert(me.activeLayout == 4 and layoutSaves == 0 and st("layout").backup.index == 1 and st("layout").ours.active == true)
+  -- ... and one that comes after the player has edited the layout: switched to it as it is
+  turtle().tweaked = true
+  login("Cy", { layout = 2 }); assert(me.activeLayout == 4 and layoutSaves == 0 and turtle().tweaked and LittleTurtleDB.account.theirs.layout.layout == true)
+
+  -- Edit Mode's layouts arrive during login, and an update waits for them like a first apply.
+  -- When they do not come it is not done, and not waited for again: the first login that finds
+  -- them there when the pass runs does it.
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 })
+  newVersion = layoutV2
+  login("Aly", { layouts = false })
+  assert(#timers == 1 and timers[1].delay == 1 and editModeReads == 0, "waits for Edit Mode")
+  fire("EDIT_MODE_LAYOUTS_UPDATED"); runTimers(); assert(turtle().length == first + 6 and layoutSaves == 1 and #timers == 0 and line():find("brought up to date: Interface layout", 1, true))
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 })
+  newVersion = layoutV2
+  login("Aly", { layouts = false })
+  for _ = 1, 10 do assert(#chat == 0); runTimers() end
+  assert(turtle().length == first and layoutSaves == 0 and editModeReads == 0 and #timers == 0 and #errors == 0, "they never came: the layout list is left alone")
+  local kind, words = status("layout")
+  assert(kind == "stale" and words == "Applied, but couldn't be brought up to date: Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now", words)
+  assert(line() == "|cff4fc37aLittleTurtle|r: Interface layout couldn't be brought up to date (Edit Mode had not loaded its layouts yet. The next login tries again; /lt layout applies it now). /lt help shows the details.", line())
+  assert(not intro() and me.activeLayout == 3 and st("layout").status == "applied", "it stays applied, as it was")
+  assert(page(1):find("Interface layout: |cffffd100Applied, but couldn't be brought up to date", 1, true)); intro().close:Click()
+  login("Aly", { layouts = false }); assert(#timers == 0 and line() == "" and layoutSaves == 0, "not waited for a second time")
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1 and status("layout") == "applied" and st("layout").updateError == nil and line():find("brought up to date: Interface layout", 1, true), "done at the login that finds them there")
+  login("Aly"); assert(line() == "")
+  -- the same for a first apply that gave up waiting: it is tried again when the layouts are there
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2, layouts = false })
+  for _ = 1, 10 do runTimers() end
+  assert(st("layout").status == "failed" and #world.layouts == 0)
+  login("Aly", { layouts = false }); assert(#timers == 0 and st("layout").status == "failed" and #chat == 0, "not while they are still missing")
+  login("Aly"); assert(st("layout").status == "applied" and me.activeLayout == 3 and said("installed and activated") and not intro(), "applied by itself once they are there")
+
+
+  -- OneForAll settings ----------------------------------------------------------------------------
+  -- A later version bundles another profile: two values changed, one new, two gone, another
+  -- window alpha. The stored LittleTurtle profile is brought up to date value by value.
+  local function profileV2(ns)
+    local qol = ns.oneForAllProfile.qol
+    qol.sellJunk = false; qol.lootFeedQuality = 2      -- changed
+    qol.brandNew = true                                 -- new
+    qol.duelOn = nil; qol.guildGames = nil              -- no longer in the profile
+    qol.lootFeedPos = { 10, 20 }                        -- a table, as a whole
+    ns.oneForAllProfile.windowAlpha = 0.8
+  end
+  local ofaOnly = onlyOn("OneForAllSetup")
+  local function stored() return world.ofa.profiles.LittleTurtle end
+  newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly")
+  assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.sellJunk == true and world.ofa.qol.duelOn == true and world.ofa.window.alpha == 0.95)
+  -- since then: OneForAll has added a setting of its own to the profile, and the player has
+  -- changed three in OneForAll's options
+  world.ofa.qol.ofaOwn = "added by OneForAll"
+  world.ofa.qol.lootFeedQuality = 3; world.ofa.qol.guildGames = false; world.ofa.qol.bagsIgnore = { 6948 }
+  logout()
+  login("Aly"); assert(line() == "" and stored().qol.lootFeedQuality == 3, "nothing while the bundled profile is the same")
+  logout(); newVersion = profileV2
+  login("Aly")
+  local qol = world.ofa.qol
+  assert(qol.sellJunk == false and qol.brandNew == true and world.ofa.window.alpha == 0.8 and equal(qol.lootFeedPos, { 10, 20 }), "what is still as LittleTurtle wrote it follows the new profile; what is new is written")
+  assert(qol.duelOn == nil, "a value LittleTurtle no longer has in its profile goes, while it is still what LittleTurtle wrote")
+  assert(qol.lootFeedQuality == 3 and qol.guildGames == false and equal(qol.bagsIgnore, { 6948 }), "what the player changed is left: a new value, a value that is gone, a list")
+  assert(qol.ofaOwn == "added by OneForAll" and qol.autoAccept == true, "and so is what OneForAll added itself, and everything that did not change")
+  assert(stored().qol.sellJunk == false and stored().qol.brandNew == true and stored().qol.duelOn == nil and stored().windowAlpha == 0.8 and stored().qol.lootFeedQuality == 3, "the stored profile is the same as the settings in use")
+  assert(me.ofa.profile == "LittleTurtle" and st("oneforall").backup.profile == "Default")
+  identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.lootFeedQuality"] = true, ["qol.bagsIgnore"] = true } }, "what is the player's own; the value that is gone is nobody's any more")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: OneForAll settings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(not intro() and ns.reloadNeeded == true)
+  t = page(5)
+  assert(t:find("2 of the profile's settings were changed in OneForAll since, and are left as they are when LittleTurtle's profile changes.", 1, true), t)
+  intro().close:Click()
+  logout(); login("Aly"); assert(line() == "" and world.ofa.qol.lootFeedQuality == 3, "once")
+  -- /lt oneforall puts the whole profile back to the bundled one, as before
+  lt("oneforall"); assert(world.ofa.qol.lootFeedQuality == 2 and world.ofa.qol.ofaOwn == nil and world.ofa.qol.guildGames == nil and LittleTurtleDB.account.theirs == nil)
+  -- and switching it off goes back to the profile from before LittleTurtle
+  lt("restore oneforall"); assert(me.ofa.profile == "Default" and world.ofa.qol.autoAccept == false and world.ofa.qol.sellJunk == false and world.ofa.window.alpha == 1)
+  identical(LittleTurtleDB.account, {})
+
+  -- A character the player has moved to another profile stays on it. The stored LittleTurtle
+  -- profile is brought up to date all the same, for the characters that use it.
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly"); logout()
+  login("Bo"); logout()
+  me.ofa.profile = "Mine"; world.ofa.profiles.Mine = { qol = { lootFeed = true } }
+  newVersion = profileV2
+  login("Bo")
+  assert(me.ofa.profile == "Mine" and world.ofa.qol.lootFeed == true and world.ofa.qol.sellJunk == nil and world.ofa.qol.brandNew == nil, "this character and its settings in use are left alone")
+  assert(stored().qol.sellJunk == false and stored().qol.brandNew == true and stored().qol.duelOn == nil and stored().windowAlpha == 0.8, "the stored profile is current")
+  identical(st("oneforall").theirs, { profile = true })
+  assert(page(5):find("This character is on another OneForAll profile now, and stays on it.", 1, true)); intro().close:Click()
+  logout(); login("Aly"); assert(world.ofa.qol.sellJunk == false and world.ofa.qol.brandNew == true and me.ofa.profile == "LittleTurtle" and line() == "", "the character that uses it has the new values, with nothing left to do")
+  -- the player has deleted the LittleTurtle profile in OneForAll: not put back by itself
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly"); logout()
+  me.ofa.profile = "Default"; world.ofa.profiles.LittleTurtle = nil
+  newVersion = profileV2
+  login("Aly"); assert(world.ofa.profiles.LittleTurtle == nil and me.ofa.profile == "Default" and #errors == 0 and select(2, status("oneforall")) == "Applied (its profile is gone from OneForAll's list)")
+  lt("oneforall"); assert(me.ofa.profile == "LittleTurtle" and stored().qol.brandNew == true and status("oneforall") == "applied")
+
+
+  -- Keybindings -----------------------------------------------------------------------------------
+  -- A later version has another scheme: interact moves from G to H, 5 is no longer freed, and
+  -- reply and nameplates are no longer moved to the extra bar's layer (Alt-T, Alt-V).
+  local function keysV2(ns)
+    local data = ns.keybindData
+    for i = #data.fixed, 1, -1 do
+      if data.fixed[i][1] == "G" then data.fixed[i][1] = "H" end
+      if data.fixed[i][1] == "5" then table.remove(data.fixed, i) end
+    end
+    for i = #data.extraTail, 1, -1 do
+      if data.extraTail[i][2] == "REPLY" or data.extraTail[i][2] == "NAMEPLATES" then table.remove(data.extraTail, i) end
+    end
+  end
+  local keysOnly = onlyOn("Keybinds")
+  local function kstore() return LittleTurtleDB.account.keybinds end
+  local function done(...) for _, op in ipairs({ ... }) do local found = false for _, o in ipairs(ops) do if o == op then found = true end end assert(found, op.." is not among "..table.concat(ops, ", ")) end return true end
+  -- what a first apply of the later version leaves a player who had the game's defaults
+  newWorld(); LittleTurtleDB = copy(keysOnly); newVersion = keysV2; login("Aly")
+  local fresh = copy(bound)
+  local later = scheme("", "CTRL-", "SHIFT-", "ALT-"); later.G, later.H, later["5"], later["ALT-T"], later["ALT-V"] = nil, "INTERACTTARGET", "ACTIONBUTTON5", nil, nil
+  identical(fresh, later, "the later scheme, applied in full")
+  -- the same player set up by the earlier version, then updated: the same keys in the end
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-"))
+  login("Aly"); assert(line() == "" and #ops == 0, "nothing while the scheme is the same")
+  newVersion = keysV2
+  login("Aly", { wait = false }); assert(#ops == 0 and bound.G == "INTERACTTARGET", "not before the pass after login")
+  runTimers()
+  identical(bound, fresh, "key by key, to what a first apply of the later version gives"); identical(world.bindings, bound, "and saved")
+  assert(bound.H == "INTERACTTARGET" and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and bound["ALT-T"] == nil and bound["ALT-V"] == nil)
+  assert(#ops == 6 and ops[6] == "save 1" and done("bind H", "unbind G", "bind 5", "unbind ALT-T", "unbind ALT-V") and resets == 0, "only the keys that changed, nothing loaded, saved once: "..table.concat(ops, ", "))
+  identical(kstore().snapshot, defaultBindings, "the snapshot is still the keys from before LittleTurtle")
+  identical(kstore().touched, differing(defaultBindings, bound), "and the list of changed keys is exactly the keys that differ from it now")
+  assert(kstore().touched.H and kstore().touched.G and kstore().touched["5"] == nil and kstore().touched["ALT-T"] == nil)
+  local keys = LittleTurtleDB.account.ours.keybinds
+  assert(keys.H == "INTERACTTARGET" and keys.G == false and keys["5"] == "ACTIONBUTTON5" and keys["ALT-T"] == nil and keys["ALT-V"] == nil, "what LittleTurtle set is written down anew")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. /lt help shows the details." and not intro() and ns.reloadNeeded == false, line())
+  assert(overrides["ALT-1"] == "SHAPESHIFTBUTTON1" and count(overrides) == 8 and not bindingInCombat)
+  login("Aly"); assert(line() == "" and #ops == 0, "once")
+  -- a second character on the same bindings finds them current
+  login("Bo", { class = "HUNTER" }); assert(#ops == 0 and said("already set up from another character") and overrides["ALT-1"] == "BONUSACTIONBUTTON1")
+  -- switched off: every key as it was before LittleTurtle
+  lt("restore keybinds"); identical(bound, defaultBindings); identical(world.bindings, defaultBindings); assert(kstore() == nil and LittleTurtleDB.account.ours == nil)
+
+  -- A player with keys of their own, who has bound more by hand since the setup
+  local function playerWorld() newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); return copy(customise(world.bindings, world.clicks)) end
+  local mine = playerWorld(); login("Aly"); identical(bound, applied(mine))
+  SetBinding("Z", "MACRO Mine")       -- one of LittleTurtle's keys, also in the later version
+  SetBinding("G", "MACRO Gee")        -- one that the later version wants unbound
+  SetBinding("ALT-V", "MACRO Vee")    -- one that the later version no longer sets
+  SetBinding("H", "MACRO Later")      -- one that was not LittleTurtle's and is in the later version (it held another addon's command at the setup)
+  SetBinding("F10", "MACRO Other")    -- one that never is LittleTurtle's
+  SaveBindings(1)
+  newVersion = keysV2
+  login("Aly")
+  assert(bound.Z == "MACRO Mine" and bound.G == "MACRO Gee", "a key the player bound to something else since is left alone")
+  assert(bound["ALT-V"] == "MACRO Vee" and bound.F10 == "MACRO Other", "also one LittleTurtle no longer sets, and one it never set")
+  assert(bound.H == "INTERACTTARGET" and bound["5"] == "ACTIONBUTTON5", "a key that is new to the scheme is bound, and the rest is brought up to date")
+  assert(bound["ALT-T"] == "MACRO Focus", "a key the scheme no longer uses has what the player had on it before LittleTurtle")
+  identical(world.bindings, bound, "saved")
+  identical(LittleTurtleDB.account.theirs, { keybinds = { Z = true, G = true } }, "the player's own by now")
+  local snap = copy(mine); snap.H = "MACRO Later"
+  identical(kstore().snapshot, snap, "the snapshot: as it was, and for the key that is new to LittleTurtle what the player had on it just before")
+  local touched = kstore().touched
+  assert(touched.H and touched.Z and touched.G and touched["5"] == nil and touched["ALT-T"] == nil and touched["ALT-V"] == nil and touched.F10 == nil,
+    "changed keys: the new one; not the ones that are back on the snapshot, nor the one that is the player's and no longer LittleTurtle's")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  t = page(3)
+  assert(t:find("\nBound by you since, and left so: G, Z.", 1, true), t)
+  intro().close:Click()
+  login("Aly"); assert(line() == "" and #ops == 0 and bound.Z == "MACRO Mine", "said once, and nothing more")
+  -- switched off after the update: the keys LittleTurtle changed go back to the snapshot, the
+  -- new one to what the player had on it; the key that is no longer LittleTurtle's stays
+  local back = copy(mine); back.H, back["ALT-V"], back.F10 = "MACRO Later", "MACRO Vee", "MACRO Other"
+  lt("restore keybinds"); identical(bound, back, "switched off after an update"); identical(world.bindings, back)
+  assert(clicks.SELFCAST == "CTRL" and kstore() == nil)
+  -- /lt keybinds still binds all of LittleTurtle's keys, also over what the player bound by hand
+  mine = playerWorld(); login("Aly"); SetBinding("Z", "MACRO Mine"); SetBinding("G", "MACRO Gee"); SaveBindings(1)
+  newVersion = keysV2; login("Aly"); assert(bound.Z == "MACRO Mine" and LittleTurtleDB.account.theirs.keybinds.Z)
+  lt("keybinds"); assert(bound.Z == "ACTIONBUTTON1" and bound.G == nil and bound.H == "INTERACTTARGET" and LittleTurtleDB.account.theirs == nil)
+  identical(kstore().snapshot, mine, "and the snapshot stays the one from before LittleTurtle")
+
+  -- The modifiers are part of the scheme. Changed from a character with its own bindings, the
+  -- account's keys follow at the next login of a character that uses them: key by key.
+  mine = playerWorld(); login("Aly")
+  SetBinding("CTRL-Q", "MACRO Mine"); SaveBindings(1)     -- a key of action bar 2, bound by hand since
+  login("Cy", { set = 2, bindings = copy(defaultBindings), clicks = { SELFCAST = "ALT" } })
+  lt("keybinds bar2=alt"); assert(bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5" and world.bindings["CTRL-Z"] == "MULTIACTIONBAR1BUTTON1", "bound on its own keys; the account's wait")
+  login("Aly")
+  local moved = applied(mine, "", "ALT-", "SHIFT-", "CTRL-"); moved["CTRL-Q"] = "MACRO Mine"
+  identical(bound, moved, "the account's keys with the new modifiers, and the key bound by hand as it was"); identical(world.bindings, bound)
+  assert(bound["ALT-T"] == "MACRO Focus" and bound["ALT-G"] == nil and bound["CTRL-T"] == "REPLY" and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1" and kstore().modifiers == "NONE ALT SHIFT CTRL")
+  identical(kstore().snapshot, mine); assert(resets == 0 and ops[#ops] == "save 1")
+  assert(line():find("brought up to date: Keybindings. What you had changed by hand was left as you have it.", 1, true), line())
+  login("Aly"); assert(line() == "" and #ops == 0)
+  login("Cy"); assert(line() == "" and #ops == 0)
+
+  -- A character with its own bindings is brought up to date in those, with its own ledger
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  login("Cy", { set = 2, bindings = copy(defaultBindings), clicks = { SELFCAST = "ALT" } })
+  assert(st("keybinds").ours.Z == "ACTIONBUTTON1" and st("keybinds").ours.G == "INTERACTTARGET", "what LittleTurtle set in its own keys is with the character")
+  newVersion = keysV2
+  login("Cy")
+  identical(bound, fresh); identical(me.bindings, fresh, "saved into its own set"); assert(ops[#ops] == "save 2" and resets == 0 and st("keybinds").ours.H == "INTERACTTARGET")
+  identical(world.bindings, scheme("", "CTRL-", "SHIFT-", "ALT-"), "the account's bindings wait for a character that uses them")
+  identical(st("keybinds").backup.touched, differing(defaultBindings, bound))
+  login("Aly"); identical(bound, fresh); identical(world.bindings, fresh)
+  login("Cy"); lt("restore keybinds"); identical(me.bindings, defaultBindings)
+  login("Aly"); identical(world.bindings, defaultBindings, "and both go back to before LittleTurtle")
+
+  -- Nothing is bound in combat: the update waits for it to end, without a word
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  newVersion = keysV2
+  login("Aly", { combat = true })
+  assert(#ops == 0 and #chat == 0 and bound.G == "INTERACTTARGET" and status("keybinds") == "waiting", "nothing in combat")
+  runTimers(); assert(#ops == 0 and #chat == 0 and not bindingInCombat)
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  identical(bound, fresh, "when combat ends"); assert(line():find("brought up to date: Keybindings", 1, true) and not bindingInCombat and not intro() and status("keybinds") == "applied")
+
+  -- An update that fails: what is saved is in force again, nothing that is written down has
+  -- changed, it is said once, and it is not tried again at every login
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  local before, saved = plain(LittleTurtleDB), copy(world.bindings)
+  newVersion = keysV2
+  login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
+  assert(#errors == 1 and errors[1]:find("binding exploded", 1, true), "the error reaches the game's error handler")
+  identical(bound, saved, "the saved keybindings are in force again"); identical(world.bindings, saved, "and nothing was saved")
+  assert(ops[#ops] == "load 1" and saves == 0)
+  identical(kstore(), before.account.keybinds, "the snapshot and the changed keys as before"); identical(LittleTurtleDB.account.ours, before.account.ours, "and what LittleTurtle set, which is still true of the saved keys")
+  local kind, words = status("keybinds")
+  assert(kind == "stale" and words == "Applied, but couldn't be brought up to date: binding exploded. /lt keybinds tries again", words)
+  assert(line() == "|cff4fc37aLittleTurtle|r: Keybindings couldn't be brought up to date (binding exploded). /lt help shows the details.", line())
+  assert(not intro() and st("keybinds").status == "applied" and overrides["ALT-1"] == "SHAPESHIFTBUTTON1", "it stays applied, as far as it was")
+  login("Aly"); assert(line() == "" and #ops == 0 and #errors == 0 and (status("keybinds")) == "stale", "not tried again at the next login, although it would work now")
+  login("Aly"); assert(#ops == 0 and #chat == 0, "nor at the one after")
+  -- the next change of LittleTurtle's keys is a new try, by itself
+  newVersion = function(ns) keysV2(ns) table.insert(ns.keybindData.fixed, { "F8", "TOGGLEFPS" }) end
+  login("Aly")
+  assert(bound.F8 == "TOGGLEFPS" and bound.H == "INTERACTTARGET" and bound.G == nil and status("keybinds") == "applied" and st("keybinds").updateError == nil and line():find("brought up to date: Keybindings", 1, true))
+  -- or the player asks
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  newVersion = keysV2
+  login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
+  lt("keybinds"); identical(bound, fresh); assert(status("keybinds") == "applied" and st("keybinds").updateError == nil)
+  -- a key the game will not take is left as it is, and the update is done all the same
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  newVersion = keysV2; refused["INTERACTTARGET"] = true
+  login("Aly"); refused = {}
+  assert(bound.H == nil and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and select(2, status("keybinds")) == "Applied (1 key could not be bound)" and kstore().touched.H == nil and LittleTurtleDB.account.ours.keybinds.H == nil)
+
+
+  -- Map marks -------------------------------------------------------------------------------------
+  -- A later version draws the marks another way. In every part something gets another value,
+  -- something is new and something is no longer set.
+  local function marksV2(ns)
+    local d = ns.mapMarks
+    local function drop(list, key) for i = #list, 1, -1 do if list[i][1] == key then table.remove(list, i) end end end
+    local function set(list, key, value) for _, line in ipairs(list) do if line[1] == key then line[2] = value end end end
+    d.shortestPath.level = "important"                                    -- Shortest Path: another level,
+    set(d.shortestPath.kinds, "townServiceStable", true)                   --   stable masters on after all,
+    drop(d.shortestPath.kinds, "townServiceRepair")                        --   repair no longer set
+    set(d.tracking, "Repair", true)                                        -- the game's tracking: repair back on,
+    table.insert(d.tracking, { "Stablemaster", false, "stable masters" })  --   stable masters off (new),
+    drop(d.tracking, "Banker")                                             --   bankers no longer set
+    table.insert(d.questie, { "Repair", true, "repair" })                  -- Questie: its repair pins on (new),
+    drop(d.questie, "Mailbox")                                             --   mailboxes no longer set
+    drop(d.oneForAll, "lmTransport")                                       -- OneForAll: boats and zeppelins no longer set
+    set(d.openMap, "unexplored", "dim")                                    -- OpenMap: unexplored areas darkened,
+    table.insert(d.openMap, { "routes", true, "boat and zeppelin routes" })  --   its routes on (new),
+    drop(d.openMap, "guild")                                               --   guild members no longer set
+  end
+  local withOpenMap = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true }
+  local marksOnly = onlyOn("MapMarks")
+  local function marksWorld(addons) newVersion = nil; newWorld(); world.addons = copy(addons or withOpenMap); LittleTurtleDB = copy(marksOnly) end
+  local function mstore() return LittleTurtleDB.account.mapmarks end
+  local function pins() return world.questie.townsfolkConfig end
+  local function icons() return world.openmap.worldmap end
+  local function landmark(key) return realOneForAll.QoL.Get(key) end
+  marksWorld(); login("Aly")
+  assert(world.spf.townServices == "all" and world.spf.townServiceRepair == true and me.tracking.Repair == false and pins().Mailbox == false and icons().unexplored == "hide" and world.ofa.qol.lmTransport == false)
+  logout(); login("Aly"); assert(line() == "" and #painted == 0, "nothing while the data is the same")
+  logout(); newVersion = marksV2
+  login("Aly", { wait = false }); assert(world.spf.townServices == "all" and #chat == 0)
+  runTimers()
+  -- Shortest Path: the level and the kind follow; the kind that is no longer set is as it was before LittleTurtle
+  assert(world.spf.townServices == "important" and world.spf.townServiceStable == true and world.spf.townServiceRepair == false and world.spf.townServiceBattlemaster == false)
+  identical(mstore().shortestpath, { level = "off", switches = { townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true } }, "its backup: the values from before LittleTurtle, without the kind that was given back")
+  assert(#painted == 1 and painted[1].townServices == "important" and painted[1].townServiceStable == true and painted[1].townServiceRepair == false, "painted once, with the kinds already written")
+  -- the game's tracking, this character's own
+  assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and me.tracking.TaxiNode == true and me.tracking.Innkeeper == false)
+  identical(st("mapmarks").backup.tracking, { TaxiNode = false, Innkeeper = true, Repair = true, Mailbox = true, TrainerClass = true, Stablemaster = true })
+  -- Questie, told through its own redraw
+  assert(pins().Repair == true and pins().Mailbox == true and pins().Innkeeper == false and questieRefreshes == 1 and questieDrawn.Repair == true)
+  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false })
+  -- OneForAll: its transport landmarks are back; its entrances stay off, because OpenMap draws them
+  assert(landmark("lmTransport") == true and world.ofa.qol.lmFlight == false and world.ofa.qol.lmDungeons == false)
+  identical(mstore().oneforall, { Default = { lmFlight = true, lmDungeons = true } })
+  -- OpenMap: a text, a new switch, and one given back; told once
+  assert(icons().unexplored == "dim" and icons().routes == true and icons().guild == true and icons().flight == false and icons().icons == true)
+  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  assert(openMapRefreshes == 1 and openMapDrawn.unexplored == "dim" and openMapDrawn.routes == true and openMapDrawn.guild == true)
+  local marks = LittleTurtleDB.account.ours.mapmarks
+  assert(marks["sp.level"] == "important" and marks["sp.townServiceRepair"] == nil and marks["q.Repair"] == true and marks["q.Mailbox"] == nil and marks["om.unexplored"] == "dim"
+    and marks["om.guild"] == nil and marks["ofa.Default.lmTransport"] == nil and marks["ofa.Default.lmDungeons"] == false and st("mapmarks").ours["t.Banker"] == nil and st("mapmarks").ours["t.Repair"] == true)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details." and not intro() and #errors == 0 and ns.reloadNeeded == false, line())
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } }, "the parts are still this character's own")
+  logout(); local after = plain(LittleTurtleDB)
+  login("Aly"); assert(line() == "" and #painted == 0 and trackingSets == 0 and questieRefreshes == 0 and openMapRefreshes == 0); identical(LittleTurtleDB, after, "once")
+  -- switched off after the update: every source as it was before LittleTurtle
+  lt("restore mapmarks")
+  assert(equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and equal(me.tracking, trackingDefaults) and equal(icons(), openMapDefaults), "everything from before LittleTurtle")
+  assert(landmark("lmFlight") == true and landmark("lmTransport") == true and landmark("lmDungeons") == true and mstore() == nil)
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+
+  -- The same update where the player has changed things by hand since: in each part one of
+  -- those is left as it is, and the rest follows
+  marksWorld(); login("Aly")
+  world.spf.townServices = "capitals"; world.spf.townServiceKinds.stable = false   -- the level, and a choice on its map's filter menu
+  me.tracking.Repair = true; me.tracking.Banker = true                             -- two kinds ticked again in the game's tracking menu
+  pins().Mailbox = true; pins().Innkeeper = true                                   -- two of Questie's pins switched back on
+  icons().unexplored = "show"; icons().guild = true                                -- OpenMap: unexplored areas shown again, guild members back
+  world.ofa.qol.lmTransport = true                                                 -- OneForAll's boats and zeppelins back
+  logout(); newVersion = marksV2
+  login("Aly")
+  assert(world.spf.townServices == "capitals", "the level the player chose stays")
+  assert(world.spf.townServiceStable == true and world.spf.townServiceKinds.stable == false, "the kind follows; the player's choice on the filter menu is not cleared by an update")
+  assert(me.tracking.Repair == true and me.tracking.Banker == true and me.tracking.Stablemaster == false)
+  assert(pins().Innkeeper == true and pins().Mailbox == true and pins().Repair == true, "the pin LittleTurtle still wants off stays as the player has it")
+  assert(icons().unexplored == "show" and icons().guild == true and icons().routes == true)
+  assert(landmark("lmTransport") == true and world.ofa.qol.lmFlight == false)
+  identical(LittleTurtleDB.account.theirs, { mapmarks = { ["sp.level"] = true, ["q.Innkeeper"] = true, ["om.unexplored"] = true } }, "what is the player's own, where LittleTurtle still has a say")
+  assert(st("mapmarks").theirs == nil, "the tracking kind the player ticked again has what LittleTurtle wants now")
+  assert(mstore().questie.Mailbox == nil and mstore().openmap.guild == nil and mstore().oneforall.Default.lmTransport == nil and st("mapmarks").backup.tracking.Banker == nil, "what LittleTurtle no longer sets has no backup left")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  t = page(6)
+  assert(t:find("\nWhat you have changed since in Shortest Path Forever, Questie and OpenMap is left as you have it.\n", 1, true), t)
+  local w = intro(); assert(w.body:GetStringHeight() + 176 <= w._height and w._height <= 768 - 120, "the page fits its window with that line"); w.close:Click()
+  logout(); login("Aly"); assert(line() == "" and world.spf.townServices == "capitals", "said once")
+  -- /lt mapmarks sets all of it again, the filter choice included
+  lt("mapmarks")
+  assert(world.spf.townServices == "important" and world.spf.townServiceKinds.stable == nil and pins().Innkeeper == false and icons().unexplored == "dim" and LittleTurtleDB.account.theirs == nil)
+  -- and the switch still goes back to before LittleTurtle, leaving what is no longer LittleTurtle's as the player has it
+  lt("restore mapmarks")
+  assert(world.spf.townServices == "off" and world.spf.townServiceStable == true and world.spf.townServiceKinds.stable == false and pins().Innkeeper == true and icons().unexplored == "show" and me.tracking.Repair == true)
+  assert(pins().Mailbox == true and icons().guild == true and me.tracking.Banker == true and landmark("lmTransport") == true and mstore() == nil)
+
+  -- A second character after the update: the account's parts are current, its own tracking is
+  -- set as the later version has it. One with a choice of its own for unexplored areas, on an
+  -- account where the player has changed things: the longest page there is, and it still fits.
+  marksWorld(); newVersion = marksV2; login("Aly")
+  logout(); login("Bo")
+  assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0)
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
+  marksWorld(); login("Aly")
+  pins().Innkeeper = true; icons().flight = true
+  logout(); login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; runTimers()
+  assert(pins().Innkeeper == true and icons().flight == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "what the player changed is not set again from a second character")
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept", "this character's own choice keeps unexplored areas shown" } })
+  identical(LittleTurtleDB.account.theirs, { mapmarks = { ["q.Innkeeper"] = true, ["om.flight"] = true } })
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character and left here as they are now. Your own changes stay.\n", 1, true), w.body._text)
+  assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, "the longest page fits its window: "..tostring(w.body:GetStringHeight()))
+
+  -- OpenMap's own entrances switched off by the player (in its menu, or with "Classic" in its
+  -- first question): at the next login OneForAll draws them again. OpenMap's switch is the
+  -- player's choice, and stays off.
+  marksWorld(); login("Aly"); icons().icons = false
+  logout(); login("Aly")
+  assert(icons().icons == false and landmark("lmDungeons") == true and world.ofa.qol.lmFlight == false and ofaRefreshes == 1 and openMapRefreshes == 0 and #errors == 0)
+  identical(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true } }); identical(LittleTurtleDB.account.theirs, { mapmarks = { ["om.icons"] = true } })
+  assert(line():find("brought up to date: Map marks. What you had changed by hand was left as you have it.", 1, true), line())
+  t = page(6)
+  assert(t:find("- Dungeon entrances and the rest: OneForAll.\n", 1, true) and not t:find("Nobody draws", 1, true) and not t:find("OpenMap draws those", 1, true)
+    and t:find("What you have changed since in OpenMap is left as you have it.", 1, true), t)
+  intro().close:Click()
+  logout(); login("Aly"); assert(line() == "" and icons().icons == false)
+  -- switched on again in OpenMap by the player: the next login hands the entrances back to OpenMap
+  icons().icons = true
+  logout(); login("Aly")
+  assert(world.ofa.qol.lmDungeons == false and equal(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true, lmDungeons = true } }) and LittleTurtleDB.account.theirs == nil)
+  -- the same with its whole map switched off in its options, and on again
+  icons().enabled = false; logout(); login("Aly"); assert(landmark("lmDungeons") == true and mstore().oneforall.Default.lmDungeons == nil and icons().flight == false)
+  icons().enabled = true; logout(); login("Aly"); assert(world.ofa.qol.lmDungeons == false and mstore().oneforall.Default.lmDungeons == true)
+
+  -- The character moved to another OneForAll profile by hand: that profile's landmarks are set at
+  -- the next login, saved first under its name
+  marksWorld(); login("Aly"); logout()
+  me.ofa.profile = "Mine"; world.ofa.profiles.Mine = { qol = { lootFeed = true } }
+  login("Aly")
+  assert(world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.lmDungeons == false and world.ofa.qol.lootFeed == true and ofaRefreshes == 3)
+  identical(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true, lmDungeons = true }, Mine = { lmFlight = true, lmTransport = true, lmDungeons = true } })
+  lt("restore mapmarks"); assert(landmark("lmFlight") == true and world.ofa.profiles.Default.qol.lmFlight == true and world.ofa.profiles.Default.qol.lmDungeons == true)
+
+  -- What Map marks can't do without arriving later: applied at the first login that has it, as before
+  marksWorld({ QuestieDB = true, Questie = true }); login("Aly"); assert(st("mapmarks") == nil and status("mapmarks") == "needs")
+  world.addons.ShortestPathForever = true; logout(); login("Aly")
+  assert(st("mapmarks").status == "applied" and world.spf.townServices == "all" and pins().Innkeeper == false and said("town marks now come from Shortest Path Forever"))
+  -- and gone again after the setup: nothing is done while it is missing, also not for a later version
+  world.addons.ShortestPathForever = nil; logout(); newVersion = marksV2; login("Aly")
+  assert(line() == "" and pins().Mailbox == false and me.tracking.Repair == false and status("mapmarks") == "applied")
+  world.addons.ShortestPathForever = true; logout(); login("Aly")
+  assert(world.spf.townServices == "important" and pins().Mailbox == true and me.tracking.Repair == true and line():find("brought up to date: Map marks", 1, true), "brought up to date once it is back")
+
+  -- An update in which Shortest Path's part fails: the feature stays applied as it was, the
+  -- other sources are left alone, and it is not tried at every login
+  marksWorld(); login("Aly"); logout(); newVersion = marksV2
+  login("Aly", { wait = false })
+  local exploded = false
+  ShortestPathForeverDB = setmetatable({}, { __index = world.spf, __newindex = function(_, k, v)
+    if not exploded then exploded = true error("shortest path exploded") end
+    world.spf[k] = v
+  end })
+  runTimers()
+  assert(exploded and #errors == 1 and st("mapmarks").status == "applied" and (status("mapmarks")) == "stale" and st("mapmarks").updateError:find("shortest path exploded", 1, true))
+  assert(world.spf.townServices == "all" and pins().Mailbox == false and me.tracking.Repair == false and icons().unexplored == "hide", "nothing else was touched")
+  assert(line():find("Map marks couldn't be brought up to date (Shortest Path Forever's town marks couldn't be switched on (shortest path exploded)", 1, true), line())
+  logout(); login("Aly"); assert(line() == "" and #errors == 0 and world.spf.townServices == "all" and (status("mapmarks")) == "stale", "not tried again by itself")
+  lt("mapmarks"); assert(world.spf.townServices == "important" and pins().Mailbox == true and status("mapmarks") == "applied" and st("mapmarks").updateError == nil)
+  -- an error in another part is that part's alone: the rest is brought up to date, and the status says which part was not
+  marksWorld(); login("Aly"); logout(); newVersion = marksV2
+  login("Aly", { wait = false }); questieError = "questie exploded"
+  local realProfile = Questie.db.profile
+  Questie.db.profile = { townsfolkConfig = setmetatable({}, { __index = realProfile.townsfolkConfig, __newindex = function() error("questie is read only") end }) }
+  runTimers(); questieError = nil
+  assert(#errors == 1 and world.spf.townServices == "important" and icons().unexplored == "dim" and me.tracking.Repair == true and pins().Mailbox == false)
+  assert(select(2, status("mapmarks")) == "Applied (Questie couldn't be set: questie is read only)" and line():find("brought up to date: Map marks", 1, true))
+  logout(); login("Aly"); assert(line() == "" and pins().Mailbox == false, "not tried at every login")
+  lt("mapmarks"); assert(pins().Mailbox == true and pins().Repair == true and select(2, status("mapmarks")) == "Applied")
+
+  -- Combat: nothing is set until it ends, and nothing is said meanwhile
+  marksWorld(); login("Aly"); logout(); newVersion = marksV2
+  login("Aly", { combat = true })
+  assert(#chat == 0 and world.spf.townServices == "all" and me.tracking.Repair == false and #painted == 0 and trackingSets == 0 and openMapRefreshes == 0 and status("mapmarks") == "waiting")
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(world.spf.townServices == "important" and me.tracking.Repair == true and icons().unexplored == "dim" and not trackingInCombat and not openMapInCombat and line():find("brought up to date: Map marks", 1, true))
+
+
+  -- Records from before this version ---------------------------------------------------------------
+  -- The releases v1 and v2 kept no note of what LittleTurtle set, and no signature. Their records
+  -- are not applied again. At the first login with this version the present state becomes the
+  -- baseline: what has LittleTurtle's value counts as LittleTurtle's, what differs as the
+  -- player's own; and what was never applied is applied.
+  -- everything a blanket apply would have touched
+  local function untouchedBy(what)
+    assert(#ops == 0 and saves == 0 and resets == 0, what..": the keybindings were loaded, changed or saved: "..table.concat(ops, ", "))
+    assert(layoutSaves == 0 and proxyCalls == 0 and #painted == 0 and trackingSets == 0 and questieRefreshes == 0, what..": something was set again")
+  end
+  local function world_() return plain({ bound = bound, saved = world.bindings, clicks = world.clicks, cvars = world.cvars, mine = me.cvars, layouts = world.layouts, active = me.activeLayout,
+    profile = me.ofa.profile, spf = world.spf, questie = world.questie, tracking = me.tracking }) end
+
+  -- v2, set up with everything installed: nothing at all is changed, and nothing is said
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); logout(); legacy()
+  assert(st("settings").sig == nil and st("settings").ours == nil and LittleTurtleDB.account.ours == nil and st("mapmarks").parts.openmap[1] == "applied", "as v2 left it")
+  local was, backups = world_(), plain({ account = LittleTurtleDB.account, layout = st("layout").backup, settings = st("settings").backup, oneforall = st("oneforall").backup, marks = st("mapmarks").backup })
+  local qolWas, iconsWas = plain(world.ofa.profiles.LittleTurtle.qol), plain(icons())
+  login("Aly")
+  untouchedBy("a v2 install"); identical(world_(), was, "a v2 install is left exactly as it is")
+  identical(world.ofa.qol, qolWas); identical(icons(), iconsWas); assert(ofaRefreshes == 0 and openMapRefreshes == 0)
+  assert(#chat == 0 and not intro() and #errors == 0 and ns.reloadNeeded == false, "and nothing is said: "..tostring(chat[1]))
+  for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks" }) do
+    assert(st(key).status == "applied" and type(st(key).sig) == "string" and st(key).rev == 1 and status(key) == "applied", key.." has its baseline")
+  end
+  -- the backups are what they were, and what LittleTurtle set is known from now on
+  local theirs = LittleTurtleDB.account.theirs
+  LittleTurtleDB.account.ours, LittleTurtleDB.account.theirs = nil, nil
+  identical(plain({ account = LittleTurtleDB.account, layout = st("layout").backup, settings = st("settings").backup, oneforall = st("oneforall").backup, marks = st("mapmarks").backup }), backups, "no backup is touched")
+  assert(theirs == nil, "nothing differs, so nothing is the player's own")
+  login("Aly"); assert(#chat == 0 and LittleTurtleDB.account.ours == nil, "the test took the ledger away: without it the records still count as current, and nothing is looked at")
+  -- (the same again, leaving the ledger where it is)
+  newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); logout(); legacy(); login("Aly")
+  local ours = LittleTurtleDB.account.ours
+  assert(ours.settings.statusTextDisplay == "BOTH" and ours.keybinds.Z == "ACTIONBUTTON1" and ours.keybinds.SPACE == "JUMP" and ours.layout.bundle == S(ns.layoutString)
+    and ours.oneforall["qol.autoAccept"] == true and ours.mapmarks["om.unexplored"] == "hide" and ours.mapmarks["ofa.LittleTurtle.lmDungeons"] == false
+    and st("mapmarks").ours["t.Repair"] == false and st("settings").ours.bar3 == true and st("layout").ours.active == true and st("oneforall").ours.profile == true, "what has LittleTurtle's value counts as LittleTurtle's")
+  logout(); login("Aly"); assert(#chat == 0); untouchedBy("the login after")
+  -- so a later version is followed from there, like on an install of this version
+  logout(); newVersion = function(ns) settingsV2(ns) marksV2(ns) keysV2(ns) end
+  login("Aly")
+  assert(world.cvars.statusTextDisplay == "NUMERIC" and world.spf.townServices == "important" and icons().unexplored == "dim" and bound.H == "INTERACTTARGET" and bound.G == nil)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings and Map marks. /lt help shows the details.", line())
+  lt("restore all")
+  assert(equal(bound, defaultBindings) and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and me.activeLayout == 2 and me.ofa.profile == "Default"
+    and equal(world.spf, spfDefaults) and equal(icons(), openMapDefaults), "and switching off still goes back to before LittleTurtle")
+  identical(LittleTurtleDB.account, {})
+
+  -- v2, where the player has changed things by hand since the setup: each is left as it is and
+  -- counts as the player's own. Nothing is said: LittleTurtle has nothing new for them.
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  world.cvars.statusTextDisplay = "PERCENT"; me.cvars.autoLootDefault = "0"; me.cvars.enableMultiActionBars = "1"
+  SetBinding("Z", "MACRO Mine"); SetBinding("SPACE", "MACRO Hop"); SaveBindings(1)
+  world.layouts[1].tweaked = true
+  world.ofa.qol.sellJunk = false; world.ofa.qol.lmFlight = true
+  world.spf.townServices = "capitals"; pins().Mailbox = true; me.tracking.Banker = true; icons().unexplored = "dim"
+  logout(); legacy()
+  was = world_()
+  login("Aly")
+  untouchedBy("a v2 install with hand changes"); identical(world_(), was, "what the player changed is not set again"); assert(ofaRefreshes == 0 and openMapRefreshes == 0 and #chat == 0 and not intro())
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, keybinds = { Z = true, SPACE = true }, layout = { layout = true },
+    oneforall = { ["qol.sellJunk"] = true }, mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.unexplored"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "the account's things that are the player's own")
+  identical(st("settings").theirs, { autoLootDefault = true, bar3 = true }); identical(st("mapmarks").theirs, { ["t.Banker"] = true })
+  assert(page(4):find("Changed by you since, and left as you have them: auto-loot, health and mana as number and percent, action bar 3.", 1, true), page(4))
+  assert(page(2):find("The LittleTurtle layout in Edit Mode is not the bundled one", 1, true) and page(3):find("Bound by you since, and left so: SPACE, Z.", 1, true))
+  assert(page(6):find("What you have changed since in Shortest Path Forever, the game's minimap tracking, Questie, OneForAll and OpenMap is left as you have it.", 1, true), page(6))
+  intro().close:Click()
+  -- a later version: what is the player's stays, without being mentioned (it was theirs before); the rest follows
+  logout(); newVersion = function(ns) settingsV2(ns) marksV2(ns) layoutV2(ns) end
+  login("Aly")
+  assert(world.cvars.statusTextDisplay == "PERCENT" and world.spf.townServices == "capitals" and icons().unexplored == "dim" and not world.layouts[1].length ~= nil and world.layouts[1].tweaked)
+  assert(world.cvars.chatBubbles == "0" and world.spf.townServiceStable == true and pins().Repair == true, "the rest follows")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details.", line())
+
+  -- v2 on an account where a character new to LittleTurtle logs in before the one that was set
+  -- up: the account's things are taken as they are from there too, and only its own are set
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  world.cvars.statusTextDisplay = "PERCENT"; pins().Mailbox = true; icons().flight = true
+  logout(); legacy()
+  login("Bo", { layout = 1 })
+  assert(world.cvars.statusTextDisplay == "PERCENT" and pins().Mailbox == true and icons().flight == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0 and saves == 0 and layoutSaves == 0,
+    "the account's things are not set again from a new character")
+  assert(me.cvars.autoLootDefault == "1" and me.activeLayout == 3 and me.ofa.profile == "LittleTurtle" and me.tracking.Repair == false and intro()._shown, "its own are, as on any first login")
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, mapmarks = { ["q.Mailbox"] = true, ["om.flight"] = true } })
+  logout(); login("Aly"); untouchedBy("the character that was set up"); assert(#chat == 0 and world.cvars.statusTextDisplay == "PERCENT" and st("settings").ours.autoLootDefault == "1")
+
+  -- v1: set up before OpenMap was a dependency, with the keybindings of the first version (its
+  -- keys bound over the player's, no default key put back, and a backup of only the keys it
+  -- touched). OpenMap has arrived with the update.
+  local function v1Install()
+    newVersion = nil; newWorld(); world.addons = { ShortestPathForever = true, QuestieDB = true, Questie = true }
+    local mine = copy(customise(world.bindings, world.clicks))
+    LittleTurtleDB = { enabled = { Keybinds = false } }
+    login("Aly", { layout = 2 }); logout(); legacy()
+    local layered, keys = scheme("", "CTRL-", "SHIFT-", "ALT-", mine), {}
+    for key in pairs(layered) do if layered[key] ~= mine[key] then keys[key] = mine[key] or "" end end
+    for key in pairs(mine) do if layered[key] ~= mine[key] then keys[key] = mine[key] end end
+    for _, key in ipairs({ "ALT-1", "ALT-2", "ALT-3", "ALT-4", "ALT-Q", "ALT-E", "ALT-R", "ALT-F" }) do if keys[key] == nil then keys[key] = "" end end
+    world.bindings, world.clicks = copy(layered), { SELFCAST = "NONE" }
+    LittleTurtleDB.enabled.Keybinds = true
+    LittleTurtleDB.account.keybinds = { keys = keys, clicks = { SELFCAST = "CTRL" }, modifiers = "NONE CTRL SHIFT ALT" }
+    LittleTurtleDB.chars["Aly-Realm"].features.keybinds = { status = "applied", set = 1, backup = {} }
+    world.addons.OpenMap = true
+    return mine, layered, plain(LittleTurtleDB.account.keybinds)
+  end
+  local mine, layered, keysBackup = v1Install()
+  login("Aly", { wait = false })
+  was = world_(); assert(equal(icons(), openMapDefaults) and mstore().openmap == nil and world.ofa.qol.lmDungeons == nil and LittleTurtleDB.chars["Aly-Realm"].features.mapmarks.parts.openmap == nil, "as v1 left it, with OpenMap new")
+  runTimers()
+  -- nothing is applied again
+  untouchedBy("a v1 install"); identical(world_(), was, "a v1 install: what was set up is left as it is")
+  identical(bound, layered); assert(bound.NUMLOCK == "MACRO Autorun" and bound.B == nil, "no default key is put back for a setup that never did that")
+  identical(kstore(), keysBackup, "the backup of the first version is as it was"); assert(defaultKeys() == nil, "and the game's defaults are not looked up")
+  -- what was missing is brought in: OpenMap's part, with its backup, and OneForAll's entrances with it
+  for _, line in ipairs(ns.mapMarks.openMap) do assert(icons()[line[1]] == line[2], "OpenMap's "..line[1]) end
+  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }); assert(openMapRefreshes == 1)
+  assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and ofaRefreshes == 1); identical(mstore().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true, lmDungeons = true } })
+  identical(st("mapmarks").parts, { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, oneforall = { "applied" }, openmap = { "applied" } })
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  -- the keys of the scheme count as LittleTurtle's; a key the first version never set is nobody's
+  local keys = LittleTurtleDB.account.ours.keybinds
+  assert(keys.Z == "ACTIONBUTTON1" and keys["5"] == false and keys.G == "INTERACTTARGET" and keys["ALT-T"] == "REPLY" and keys["SHIFT-UP"] == false and keys.BUTTON5 == false, "its keys, and the keys it took from the commands it unbinds")
+  assert(keys.NUMLOCK == nil and keys.SPACE == nil and keys.B == nil and keys.T == nil and LittleTurtleDB.account.theirs == nil, "not the default keys, which that version left alone")
+  logout(); login("Aly"); assert(#chat == 0); untouchedBy("the login after")
+  -- a later scheme is followed in the first version's own way: no default key is put back, and
+  -- each key's earlier command is written into its backup the first time it is changed
+  logout(); newVersion = keysV2
+  login("Aly")
+  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"] = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil
+  identical(bound, expected, "the later scheme on a v1 setup"); identical(world.bindings, bound); assert(resets == 0 and ops[#ops] == "save 1" and bound.NUMLOCK == "MACRO Autorun")
+  local stored = kstore()
+  assert(stored.snapshot == nil and stored.keys.H == "OTHERADDON_TOGGLE" and stored.keys.G == "TARGETLASTHOSTILE" and stored.keys["5"] == nil and stored.keys["ALT-T"] == nil and stored.keys["ALT-V"] == nil and stored.keys.Q == "TOGGLEAUTORUN")
+  assert(line():find("brought up to date: Keybindings", 1, true))
+  lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle"); identical(world.bindings, mine); assert(clicks.SELFCAST == "CTRL")
+  -- /lt keybinds on such a setup still turns it into this version's, as before
+  mine, layered = v1Install(); login("Aly"); lt("keybinds")
+  identical(bound, applied(mine)); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
+  -- a v1 player who has changed things by hand: left alone, like on v2
+  mine, layered = v1Install(); world.bindings.Z = "MACRO Mine"; world.cvars.statusTextDisplay = "PERCENT"; pins().Mailbox = true
+  login("Aly")
+  assert(bound.Z == "MACRO Mine" and world.cvars.statusTextDisplay == "PERCENT" and pins().Mailbox == true and questieRefreshes == 0 and #ops == 0 and icons().flight == false)
+  identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, keybinds = { Z = true }, mapmarks = { ["q.Mailbox"] = true } })
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details.", "nothing about what is the player's: LittleTurtle had nothing new for it: "..line())
+
+  -- A snapshot of the full-reset version (never released) is left as it is until the player
+  -- asks, also when the scheme changes: what that version changed is only worked out then
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly"); logout(); legacy()
+  kstore().touched = nil; LittleTurtleDB.modules.Keybinds.defaultKeys = nil
+  newVersion = keysV2
+  login("Aly"); assert(#ops == 0 and #chat == 0 and bound.G == "INTERACTTARGET" and kstore().touched == nil and LittleTurtleDB.account.ours == nil and status("keybinds") == "applied")
+  lt("keybinds"); assert(bound.H == "INTERACTTARGET" and bound.G == nil and bound["5"] == "ACTIONBUTTON5" and kstore().touched ~= nil and LittleTurtleDB.account.ours.keybinds.H == "INTERACTTARGET")
+  identical(kstore().snapshot, defaultBindings)
+
+  -- A step that failed under an earlier version is tried again once with this one
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); editModeError = "edit mode exploded"
+  login("Aly", { layout = 2 }); editModeError = nil; logout(); legacy()
+  assert(st("layout").status == "failed" and st("layout").sig == nil)
+  login("Aly"); assert(st("layout").status == "applied" and me.activeLayout == 3 and said("installed and activated") and not intro() and #errors == 0)
+  -- (one that fails again is then left, like any other)
+  newWorld(); LittleTurtleDB = copy(layoutOnly); editModeError = "edit mode exploded"
+  login("Aly", { layout = 2 }); logout(); legacy()
+  login("Aly"); assert(st("layout").status == "failed" and #errors == 1 and type(st("layout").sig) == "string")
+  login("Aly"); assert(#errors == 0 and editModeReads == 0 and #chat == 0, "not at every login")
+  editModeError = nil
+
+
+  -- All five at once ------------------------------------------------------------------------------
+  -- A later version that changes every feature: one pass, in the features' order, one line in
+  -- chat, and the help window stays shut
+  local function everythingV2(ns) layoutV2(ns) keysV2(ns) settingsV2(ns) profileV2(ns) marksV2(ns) end
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  intro().close:Click(); logout()
+  newVersion = function(ns)
+    everythingV2(ns)
+    ns.order = {}
+    for _, f in ipairs(ns.featureOrder) do local real = f.apply f.apply = function(state, force) ns.order[#ns.order + 1] = f.key .. (force and "!" or "") return real(state, force) end end
+  end
+  login("Aly", { wait = false })
+  assert(#chat == 0 and #ns.order == 0 and world.cvars.statusTextDisplay == "BOTH", "nothing before the pass after login")
+  runTimers()
+  assert(table.concat(ns.order, " ") == "layout keybinds settings oneforall mapmarks", "each feature once, in order, and not forced: "..table.concat(ns.order, " "))
+  assert(world.layouts[1].length == #ns.layoutString and bound.H == "INTERACTTARGET" and world.cvars.statusTextDisplay == "NUMERIC" and world.ofa.qol.brandNew == true
+    and world.spf.townServices == "important" and icons().unexplored == "dim", "all five are brought up to date")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. /lt help shows the details.", line())
+  assert(not intro() and #errors == 0 and ns.reloadNeeded == true, "the help window does not open for an update")
+  for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks" }) do assert(status(key) == "applied", key) end
+  logout(); login("Aly"); assert(#ns.order == 0 and line() == "" and not intro(), "and the login after it looks at nothing")
+  -- opened by hand, the window offers the reload that the layout, the settings and the profile want
+  logout(); newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); logout()
+  newVersion = everythingV2
+  login("Aly"); assert(not intro()); lt("help"); assert(frames.LittleTurtleIntroReload and frames.LittleTurtleIntroReload._shown and intro().status._text:find("Reload the interface", 1, true))
+  -- and after all of it the switches still go back to before LittleTurtle
+  lt("restore all")
+  assert(equal(bound, defaultBindings) and equal(world.bindings, defaultBindings) and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults) and me.activeLayout == 2
+    and me.ofa.profile == "Default" and world.ofa.qol.autoAccept == false and equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and equal(me.tracking, trackingDefaults)
+    and equal(icons(), openMapDefaults) and landmark("lmDungeons") == true, "everything from before LittleTurtle")
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+  -- with every feature switched off, a later version touches nothing and says nothing
+  logout(); login("Aly")
+  assert(line() == "" and equal(bound, defaultBindings) and equal(world.cvars, accountDefaults) and me.activeLayout == 2 and equal(world.spf, spfDefaults) and saves == 0 and layoutSaves == 0 and #painted == 0)
+  identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+  -- some on, some off: only the ones that are on are brought up to date
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); lt("restore keybinds"); lt("restore mapmarks"); logout()
+  newVersion = everythingV2
+  login("Aly")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and OneForAll settings. /lt help shows the details.", line())
+  assert(equal(bound, defaultBindings) and saves == 0 and equal(world.spf, spfDefaults) and equal(icons(), openMapDefaults) and #painted == 0 and st("keybinds") == nil and st("mapmarks") == nil, "what is switched off is not touched")
+  -- one update, one failure and something left as the player has it: still one line
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  world.cvars.statusTextDisplay = "PERCENT"; logout()
+  newVersion = everythingV2
+  login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings, OneForAll settings and Map marks. Keybindings couldn't be brought up to date (binding exploded). What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(not intro() and world.spf.townServices == "important" and world.cvars.statusTextDisplay == "PERCENT", "the failure of one does not stop the others")
+  -- a character new to LittleTurtle on that version gets its first setup as ever: every line of it, and the window
+  login("Bo", { layout = 1 }); assert(intro()._shown and said("this character is set up") and #chat > 1 and me.cvars.lootUnderMouse == "1" and not said("brought up to date"))
+
+  -- A ledger is only saved when the apply went through ---------------------------------------------
+  -- A v2 record whose first look fails half-way keeps no half ledger: the next look still takes
+  -- everything as it is. (With half a ledger saved, the rest would count as new to LittleTurtle
+  -- and be set, over what the player had changed.)
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly")
+  world.ofa.qol.lootFeedQuality = 3; world.ofa.qol.tipMouse = false
+  logout(); legacy()
+  login("Aly", { wait = false })
+  local realQol, reads = OneForAllDB.qol, 0
+  OneForAllDB.qol = setmetatable({}, { __index = function(_, key) reads = reads + 1 if reads == 20 then error("oneforall exploded") end return realQol[key] end, __newindex = realQol })
+  runTimers(); OneForAllDB.qol = realQol
+  assert(#errors == 1 and (status("oneforall")) == "stale" and LittleTurtleDB.account.ours == nil and LittleTurtleDB.account.theirs == nil and st("oneforall").ours == nil, "no half ledger is kept")
+  assert(line():find("OneForAll settings couldn't be brought up to date (oneforall exploded)", 1, true))
+  logout(); login("Aly"); assert(line() == "" and #errors == 0 and LittleTurtleDB.account.ours == nil, "not tried again by itself")
+  logout(); newVersion = function(ns) ns.oneForAllProfile.qol.brandNew = true end
+  login("Aly")
+  assert(world.ofa.qol.lootFeedQuality == 3 and world.ofa.qol.tipMouse == false and world.ofa.qol.brandNew == true and status("oneforall") == "applied", "the next look takes things as they are, and sets what is new")
+  identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.lootFeedQuality"] = true, ["qol.tipMouse"] = true } })
+
+  -- The game's tracking, which may finish after the pass ------------------------------------------
+  -- Set when the game announces its list, it is written down like the rest, and follows a later version
+  marksWorld(); login("Aly", { tracking = false })
+  assert(st("mapmarks").parts.tracking[1] == "waiting" and st("mapmarks").ours == nil)
+  trackingReady = true; fire("MINIMAP_UPDATE_TRACKING")
+  assert(me.tracking.Repair == false and st("mapmarks").ours["t.Repair"] == false and st("mapmarks").ours["t.TaxiNode"] == true and said("minimap tracking is set now"))
+  me.tracking.Innkeeper = true   -- ticked again by hand
+  logout(); newVersion = marksV2
+  login("Aly", { tracking = false })
+  assert(world.spf.townServices == "important" and me.tracking.Repair == false and st("mapmarks").parts.tracking[1] == "waiting" and registered.MINIMAP_UPDATE_TRACKING ~= nil, "the other parts are brought up to date; the tracking waits for the game's list")
+  chat = {}; trackingReady = true; fire("MINIMAP_UPDATE_TRACKING")
+  assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and me.tracking.Innkeeper == true, "then it follows, and what the player ticked stays")
+  assert(#chat == 0 and st("mapmarks").parts.tracking[1] == "applied" and st("mapmarks").theirs["t.Innkeeper"] == true, "quietly: it was set here before")
+
+
+  -- Map marks' landmarks are also set from the OneForAll feature (/lt oneforall). On a v2 record
+  -- that has not been looked at yet, that must not leave Map marks with a ledger of the
+  -- landmarks alone: the rest of it would then count as new, and be set over the player's changes.
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  pins().Mailbox = true; icons().flight = true
+  logout(); legacy()
+  login("Aly", { wait = false }); lt("oneforall")
+  assert(world.ofa.qol.lmFlight == false and LittleTurtleDB.account.ours.oneforall ~= nil and LittleTurtleDB.account.ours.mapmarks == nil, "the profile is put back; Map marks keeps no ledger of its own yet")
+  runTimers()
+  assert(pins().Mailbox == true and icons().flight == true and questieRefreshes == 0 and openMapRefreshes == 0, "what the player changed is left as it is")
+  assert(LittleTurtleDB.account.ours.mapmarks["ofa.LittleTurtle.lmFlight"] == false and LittleTurtleDB.account.theirs.mapmarks["q.Mailbox"] == true and LittleTurtleDB.account.theirs.mapmarks["om.flight"] == true)
+
+
+  -- Keeping the keys up to date never looks the game's defaults up by itself: after a patch of
+  -- the game it uses the ones it has, and no binding set is loaded. The next /lt keybinds looks
+  -- them up for the new build, as before.
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  clientBuild = "58301"; newVersion = keysV2
+  login("Aly")
+  identical(bound, fresh); assert(resets == 0 and ops[#ops] == "save 1" and defaultKeys().build == "1.60.1.58238" and line():find("brought up to date: Keybindings", 1, true))
+  for _, op in ipairs(ops) do assert(not op:find("^load "), "a binding set was loaded: "..op) end
+  ops, resets = {}, 0; lt("keybinds"); assert(resets == 1 and ops[1] == "load 0" and ops[2] == "load 1" and defaultKeys().build == "1.60.1.58301")
+
+
+  -- Smaller things ---------------------------------------------------------------------------------
+  -- An update is not a first setup: the help window stays shut also on a character that has
+  -- never been shown it (set up by command while the first pass was waiting for combat, say)
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+  LittleTurtleDB.chars["Aly-Realm"].introShown = nil
+  newVersion = settingsV2
+  login("Aly"); assert(world.cvars.statusTextDisplay == "NUMERIC" and not intro() and LittleTurtleDB.chars["Aly-Realm"].introShown == nil and not said("this character is set up"))
+  -- When only the surroundings changed and nothing had to be done, what turns out to be the
+  -- player's own is noted without a word: it is the player who changed things, not LittleTurtle
+  marksWorld(); login("Aly")
+  pins().Mailbox = true; world.ofa.qol.lmDungeons = true    -- a pin switched back on, and OneForAll's entrances
+  world.addons.OpenMap = nil                                 -- and OpenMap disabled
+  logout(); login("Aly")
+  assert(line() == "" and pins().Mailbox == true and landmark("lmDungeons") == true and ofaRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Mailbox"] == true, line())
+  assert(page(6):find("What you have changed since in Questie is left as you have it.", 1, true)); intro().close:Click()
+  -- A key that would not take its action in a full apply is written down as what it holds, so
+  -- the next look binds it; it does not pass for a key the player has unbound
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); refused["MULTIACTIONBAR2BUTTON1"] = true
+  login("Aly"); refused = {}
+  assert(bound["SHIFT-Z"] == nil and LittleTurtleDB.account.ours.keybinds["SHIFT-Z"] == false and st("keybinds").note == "1 key could not be bound")
+  newVersion = function(ns) ns.features.keybinds.revision = 2 end
+  login("Aly"); assert(bound["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and world.bindings["SHIFT-Z"] == "MULTIACTIONBAR2BUTTON1" and LittleTurtleDB.account.theirs == nil and select(2, status("keybinds")) == "Applied")
+  -- /lt keybinds and /lt oneforall forget everything the player had taken over, also what the
+  -- feature no longer sets at all
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly")
+  SetBinding("ALT-V", "MACRO Vee"); SetBinding("Z", "MACRO Mine"); SaveBindings(1)
+  newVersion = function(ns) ns.features.keybinds.revision = 2 end
+  login("Aly"); identical(LittleTurtleDB.account.theirs, { keybinds = { ["ALT-V"] = true, Z = true } })
+  newVersion = function(ns) keysV2(ns) ns.features.keybinds.revision = 2 end
+  login("Aly", { wait = false }); lt("keybinds")
+  assert(LittleTurtleDB.account.theirs == nil and bound.Z == "ACTIONBUTTON1" and bound["ALT-V"] == nil and LittleTurtleDB.account.ours.keybinds["ALT-V"] == nil and kstore().touched["ALT-V"] == nil,
+    "nothing is the player's own after /lt keybinds; a key the scheme has left is back on what it had before LittleTurtle, and not LittleTurtle's any more")
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly")
+  world.ofa.qol.guildGames = false; logout()
+  newVersion = function(ns) ns.features.oneforall.revision = 2 end
+  login("Aly"); identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.guildGames"] = true } })
+  logout(); newVersion = function(ns) profileV2(ns) ns.features.oneforall.revision = 2 end
+  login("Aly", { wait = false }); lt("oneforall")
+  assert(LittleTurtleDB.account.theirs == nil and world.ofa.qol.guildGames == nil and world.ofa.qol.brandNew == true)
+
+
+  -- A client that can write a layout out as the text players share: that text is what "still
+  -- exactly what LittleTurtle installed" is measured by. Here it leaves out what the game adds
+  -- to a saved layout by itself, which the layout's table would show as a difference.
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly)
+  C_EditMode.ConvertLayoutInfoToString = function(layout) return ("%d %s"):format(layout.length, layout.tweaked and "moved" or "as bundled") end
+  login("Aly", { layout = 2 }); world.layouts[1].addedByTheGame = true
+  newVersion = layoutV2
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1, "untouched by the game's measure: replaced")
+  turtle().tweaked = true
+  newVersion = function(ns) ns.layoutString = ns.layoutString .. " 1 1 1 1" end
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 0 and LittleTurtleDB.account.theirs.layout.layout == true, "edited by the game's measure: left")
+  -- when that function raises an error, the table is the measure
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly)
+  C_EditMode.ConvertLayoutInfoToString = function() error("no such layout") end
+  login("Aly", { layout = 2 }); newVersion = layoutV2
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1 and #errors == 0)
+  C_EditMode.ConvertLayoutInfoToString = nil
+
+
+  -- A game that adds something of its own to a layout when it is saved: what counts as "what
+  -- LittleTurtle installed" is the layout as the game gave it back, so it is still untouched
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly)
+  local realSave = C_EditMode.SaveLayouts
+  C_EditMode.SaveLayouts = function(data) realSave(data) for _, layout in ipairs(world.layouts) do layout.savedByTheGame = true end end
+  login("Aly", { layout = 2 }); newVersion = layoutV2
+  login("Aly"); assert(turtle().length == first + 6 and layoutSaves == 1 and LittleTurtleDB.account.theirs == nil, "replaced: the game's own addition is not an edit")
+  C_EditMode.SaveLayouts = realSave
+
+
+  -- The help window with a great deal left to the player: every page still fits its window, a
+  -- long list being cut short
+  newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
+  for _, entry in ipairs(ns.gameSettings) do
+    local cvars = charDefaults[entry[1]] ~= nil and me.cvars or world.cvars
+    if cvars[entry[1]] ~= nil then cvars[entry[1]] = "7" end
+  end
+  me.cvars.enableMultiActionBars = "0"
+  for _, key in ipairs({ "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "4", "CTRL-Z", "SHIFT-MOUSEWHEELUP" }) do SetBinding(key, "MACRO Mine") end
+  SaveBindings(1)
+  world.layouts[1].tweaked = true; me.activeLayout = 1
+  world.ofa.qol.sellJunk = false; world.spf.townServices = "capitals"; pins().Mailbox = true; me.tracking.Banker = true; icons().unexplored = "dim"; world.ofa.qol.lmFlight = true
+  logout(); me.ofa.profile = "Default"
+  newVersion = function(ns) for _, feature in ipairs(ns.featureOrder) do feature.revision = 2 end ns.layoutString = ns.layoutString .. " 1" end
+  login("Aly")
+  -- (Map marks had one thing to do: the landmarks of the OneForAll profile the character is on now)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  lt("help"); w = intro()
+  local seen = {}
+  for i = 1, 7 do
+    assert(w.body:GetStringHeight() + 176 <= w._height and w._height <= 768 - 120, w.heading._text.." does not fit its window: "..tostring(w.body:GetStringHeight() / 15).." lines")
+    seen[w.heading._text] = w.body._text
+    if i < 7 then w.next:Click() end
+  end
+  assert(seen["Game settings"]:find("Changed by you since, and left as you have them: auto-loot, enemy nameplates, class colours on enemy nameplates, class colours on friendly nameplates, health and mana text and 12 more. /lt settings sets them again.", 1, true), seen["Game settings"])
+  assert(seen["Keybindings"]:find("\nBound by you since, and left so: 1, 2, 3, 4, C, CTRL-Z and 8 more.", 1, true), seen["Keybindings"])
+  assert(seen["Interface layout"]:find("A newer LittleTurtle layout is available.", 1, true) and seen["Interface layout"]:find("This character is on another layout now, and stays on it.", 1, true))
+  assert(seen["OneForAll settings"]:find("This character is on another OneForAll profile now, and stays on it. 1 of the profile's settings was changed in OneForAll since, and is left as it is when LittleTurtle's profile changes.", 1, true), seen["OneForAll settings"])
+  -- (OneForAll is not among them: the landmark the player switched back on is in the profile the character has left)
+  assert(seen["Map marks"]:find("What you have changed since in Shortest Path Forever, the game's minimap tracking, Questie and OpenMap is left as you have it.", 1, true), seen["Map marks"])
+  assert(ns.Some({ "a", "b", "c" }, 100) == "a, b, c" and ns.Some({ "a", "b", "c" }, 4) == "a and 2 more" and ns.Some({ "long word" }, 1) == "long word")
+
+  say("UPDATE OK")
 end
 ''')
 

@@ -1,13 +1,17 @@
--- LittleTurtle: the setup features. On by default, always reversible (the owner's rule, 2026-11-30).
+-- LittleTurtle: the setup features. On by default, always reversible (the owner's rule, 2026-11-30),
+-- and kept up to date by themselves (the owner, 2026-12-01: "people also shouldn't have to do
+-- anything on new updates, the addon should just take care of that").
 --
 -- A setup feature is a module that changes something the game keeps: the Edit Mode layout, the
 -- keybindings, game settings, OneForAll's profile, who draws the marks on the map. The module's
 -- on/off switch is the feature:
---   on   it is applied, once. On each character that happens by itself shortly after the first
---        login, and what was there before is saved first.
+--   on   it is applied. On each character that happens by itself shortly after the first login,
+--        and what was there before is saved first. After that it is kept up to date: when a new
+--        version of LittleTurtle sets something else, or an addon the feature works with has come
+--        or gone, the pass after login brings it in line, without a command.
 --   off  what was there before is put back, and that backup is dropped.
--- Nothing is applied again at later logins, so what the player changes by hand afterwards stays.
--- Nothing is changed in combat: it waits for combat to end.
+-- What the player changes by hand afterwards stays. Nothing is changed in combat: it waits for
+-- combat to end.
 --
 -- A module adds its feature when its file loads:
 --   ns:RegisterFeature({
@@ -17,13 +21,15 @@
 --       title = "Interface layout",
 --       help = "what /lt layout does, for the command list",
 --       reload = true,                 -- applying it or putting it back wants a /reload
---       apply = function(state, again) return true, "for the chat window", "a short remark" end,
+--       apply = function(state, force) return true, "for the chat window", "a short remark" end,
 --       restore = function(state) return true, "for the chat window" end,
 --       describe = function(state) return "text for its page in the help window" end,
+--       targets = function() return ns.itsData end,   -- the data its targets come from, see below
 --       -- optional:
+--       revision = 1,                                 -- see below
+--       surroundings = function() return "" end,      -- see below
 --       ready = function() return true end,           -- false while the game can't take it yet:
 --       notReady = "why, and what to do then",        --   the pass after login waits a little for it
---       outdated = function(state) return false end,  -- true when it has to be applied again
 --       needs = function() return nil end,            -- words ("needs Questie") while something
 --                                                     --   it can't do without is missing, such
 --                                                     --   as another addon. Until that is there
@@ -42,13 +48,58 @@
 --   state.backup   what was there before. It belongs to the feature, which writes each thing
 --                  into it before changing that thing, and only if it is not in there yet: a
 --                  later apply must not replace it with LittleTurtle's own setup.
+--   state.sig, state.rev, state.around   what the record was made against, see below
+--   state.ours, state.theirs             what LittleTurtle set on this character, see below
+--   state.updateError                    why it could not be brought up to date, if it could not
 -- What every character shares is backed up in LittleTurtleDB.account instead, by the features
 -- that have such things, so that a second character does not back up the first one's result.
 --
--- `again` is false for the first apply on a character, which only adds what is missing, and true
--- when the player asked for it (/lt layout) or it is being redone.
+-- Keeping up to date. A record is made against three things, and the pass after login looks at a
+-- feature again when one of them is no longer what the record has:
+--   its signature (state.sig)       a short text worked out from the data `targets` returns. A
+--                                   change in a data file changes it; nobody has to remember to
+--                                   bump a number.
+--   its revision (state.rev)        the feature's `revision`, a number bumped by hand when what
+--                                   the feature does changes in a way its data does not show.
+--   its surroundings (state.around) the text `surroundings` returns: what the feature works with
+--                                   that can come and go, such as another addon or a function of
+--                                   the game.
+-- A feature that is applied is then brought up to date; one that failed is tried again. Either
+-- way it is tried once: the record then holds the new three, whether it worked or not, so a
+-- feature that keeps failing is not tried at every login. A feature that is switched off is never
+-- touched, and one that has never been applied on this character gets its first apply as before.
+--
+-- `force` says how apply goes about it. True when the player asked (/lt layout, or a switch put
+-- back on after it could only half be put back): every thing is set, also what the player changed
+-- by hand. False for everything LittleTurtle does by itself, the first apply included: each thing
+-- is then judged against what LittleTurtle set last time, which a ledger remembers:
+--   local ledger = ns:Ledger("layout", shared)   -- for the account (true) or this character
+--   local how = ledger:How(force)
+--   ledger:Manage(how, id, live, target, write, backup, key)
+--   ledger:Release(id, live, write, backup, key) -- for a thing the feature no longer manages
+-- For each thing (a setting, a key, ...; `id` names it), with `live` what it is now and `target`
+-- what LittleTurtle wants it to be:
+--   it has the target already        nothing to do; it counts as LittleTurtle's
+--   it is as LittleTurtle set it     it gets the new target
+--   the player changed it since      left alone, and remembered as theirs, until they ask for
+--                                    the feature again; said once, not at every login
+--   it is new to LittleTurtle        what it was is saved in `backup[key]` (first write wins),
+--                                    then it gets the target
+--   LittleTurtle no longer manages   it gets its backup again if it is still as LittleTurtle set
+--   it (Release)                     it; either way the backup and the claim are dropped
+-- The ledger is two tables of id -> value: `ours`, what LittleTurtle set, and `theirs`, the ids
+-- the player has taken over. A table or a long text is kept as its signature. They live in
+-- LittleTurtleDB.account.ours[key] and .theirs[key] for what the account shares, and in
+-- state.ours and state.theirs for the character.
+--
+-- Records made before there were ledgers (the releases v1 and v2) have no `sig` and no `ours`.
+-- Such a feature is not applied again. The first time one is looked at, `How` answers "adopt"
+-- for what was applied then: each thing that has the target counts as LittleTurtle's from now
+-- on, each thing that differs as the player's, and nothing is written. What was never applied
+-- (a part whose addon was missing) is applied as new in that same pass.
+--
 -- apply and restore return false and a reason when they can't. An error counts the same, and
--- still reaches the game's error handler. Neither is tried again by itself.
+-- still reaches the game's error handler.
 -- A feature made of several parts runs each through ns.Trap(fn, ...), so that one part's error is
 -- reported the same way and does not stop the others.
 local _, ns = ...
@@ -110,7 +161,363 @@ function ns:FeatureState(key)
 end
 
 ------------------------------------------------------------------------------------------------
--- Apply and restore, with errors trapped
+-- Signatures: a short text that changes when the value it was worked out from does
+
+-- Writes a value out so that the same value always gives the same text: a table with its keys
+-- in order, whatever order the game walks them in.
+local function Canon(value, out)
+    local kind = type(value)
+    if kind == "table" then
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b)
+            local ka, kb = type(a), type(b)
+            if ka ~= kb then return ka < kb end
+            if ka == "number" or ka == "string" then return a < b end
+            return tostring(a) < tostring(b)
+        end)
+        out[#out + 1] = "{"
+        for _, key in ipairs(keys) do
+            Canon(key, out)
+            out[#out + 1] = "="
+            Canon(value[key], out)
+            out[#out + 1] = ";"
+        end
+        out[#out + 1] = "}"
+    elseif kind == "string" then
+        out[#out + 1] = #value .. ":" .. value
+    elseif kind == "number" then
+        out[#out + 1] = ("n%.14g"):format(value)
+    elseif kind == "boolean" then
+        out[#out + 1] = value and "T" or "F"
+    else
+        out[#out + 1] = kind -- nil, or something that is not data: only that it is there
+    end
+end
+
+-- Twelve hex digits from two sums over the text. Each stays below 2^24, so the arithmetic is
+-- exact in the game's numbers and the result is the same on every client.
+local function Hash(text)
+    local a, b = 5381, 0
+    for i = 1, #text do
+        local byte = text:byte(i)
+        a = (a * 33 + byte) % 16777213
+        b = (b * 131 + byte + i) % 16777199
+    end
+    return ("%06x%06x"):format(a, b)
+end
+
+function ns.Signature(...)
+    local out = {}
+    for i = 1, select("#", ...) do
+        Canon((select(i, ...)), out)
+        out[#out + 1] = "|"
+    end
+    return Hash(table.concat(out))
+end
+
+-- A value as a ledger keeps it and compares it: a switch, a number or a short text as it is, a
+-- table or a long text as its signature, so that the saved data stays small.
+function ns.Fingerprint(value)
+    local kind = type(value)
+    if kind == "table" or (kind == "string" and (#value > 40 or value:sub(1, 1) == "#")) then
+        return "#" .. ns.Signature(value)
+    end
+    if kind == "nil" or kind == "boolean" or kind == "number" or kind == "string" then return value end
+    return "#" .. kind
+end
+
+local function Revision(feature)
+    return feature.revision or 1
+end
+
+-- The signature of the feature's targets, as its data files have them now.
+local function Sig(feature)
+    if not feature.targets then return "" end
+    local ok, sig = pcall(function() return ns.Signature(feature.targets()) end)
+    return ok and sig or ""
+end
+
+-- What the feature works with that can come and go, as the feature says it.
+local function Around(feature)
+    if not feature.surroundings then return "" end
+    local ok, text = pcall(feature.surroundings)
+    return ok and tostring(text or "") or ""
+end
+
+-- Writes down what a record was made against. After every try, also one that failed: that is
+-- what keeps a feature from being tried at every login.
+local function Stamp(feature, state)
+    state.sig, state.rev, state.around = Sig(feature), Revision(feature), Around(feature)
+end
+
+-- True when the record was made against another signature, revision or surroundings than there
+-- are now. One that gave up waiting for the game (`unready`) is looked at again when the game is
+-- ready at that moment, and not waited for a second time.
+local function Stale(feature, state)
+    if state.unready then
+        return not feature.ready or (feature.ready() and true or false)
+    end
+    return state.sig ~= Sig(feature) or state.rev ~= Revision(feature) or state.around ~= Around(feature)
+end
+
+------------------------------------------------------------------------------------------------
+-- Ledgers: what LittleTurtle set, and what the player has taken over since (see the header)
+
+local open  -- while a feature's apply runs: the ledgers it asked for, by "key/scope"
+local tally -- and what they did: { changed = things set or given back, kept = things newly found to be the player's }
+
+-- The table kept under `name` in `home` (under `key` in it, for the account), or nil.
+local function Slot(home, name, key)
+    local kept = home[name]
+    if key ~= nil then kept = type(kept) == "table" and kept[key] or nil end
+    return type(kept) == "table" and kept or nil
+end
+
+-- Puts it there; nil takes it away, and the table around it when that is empty.
+local function Put(home, name, key, value)
+    if key == nil then
+        home[name] = value
+    elseif value ~= nil then
+        if type(home[name]) ~= "table" then home[name] = {} end
+        home[name][key] = value
+    elseif type(home[name]) == "table" then
+        home[name][key] = nil
+        if next(home[name]) == nil then home[name] = nil end
+    end
+end
+
+-- True when some character has this feature applied by a version that kept no ledger.
+local function AppliedBefore(key)
+    for _, char in pairs(ns.db.chars) do
+        local state = type(char) == "table" and type(char.features) == "table" and char.features[key]
+        if type(state) == "table" and state.status == "applied" and state.sig == nil then return true end
+    end
+    return false
+end
+
+local Ledger = {}
+Ledger.__index = Ledger
+
+-- The feature's ledger for the account (`shared`) or for this character.
+-- A scope that has no ledger yet is `legacy`: either nothing was ever applied there, or it was
+-- applied by a version that kept none (`was`). Its ledger is kept aside while the feature's
+-- apply runs and saved when that has gone through, so that an apply that stops half-way does not
+-- leave half a ledger, which the next try would read as "the rest is new to LittleTurtle". For
+-- the same reason a ledger asked for outside an apply is not saved at all while `was` is true.
+function ns:Ledger(key, shared)
+    local id = key .. (shared and "/account" or "/character")
+    if open and open[id] then return open[id] end
+
+    local state = self:FeatureState(key)
+    local home, slot = state or {}, nil
+    if shared then home, slot = self.db.account, key end
+    local ledger = setmetatable({ home = home, slot = slot, feature = key }, Ledger)
+    ledger.ours = Slot(home, "ours", slot)
+    ledger.theirs = Slot(home, "theirs", slot) or {}
+    if not ledger.ours then
+        ledger.legacy, ledger.ours, ledger.theirs = true, {}, {}
+        if shared then
+            ledger.was = AppliedBefore(key)
+        else
+            ledger.was = state ~= nil and state.status == "applied" and state.sig == nil
+        end
+    end
+    if open then
+        open[id] = ledger
+    elseif ledger.legacy and not ledger.was then
+        ledger:Commit() -- asked for outside an apply (a part that finishes later): nothing to wait for
+    end
+    return ledger
+end
+
+-- Saves a ledger that was kept aside.
+function Ledger:Commit()
+    if not self.legacy then return end
+    self.legacy = nil
+    Put(self.home, "ours", self.slot, self.ours)
+    Put(self.home, "theirs", self.slot, next(self.theirs) ~= nil and self.theirs or nil)
+end
+
+-- How the things of this ledger are to be judged: true when the player asked for the feature
+-- (`force`); "adopt" when they were applied by a version that kept no ledger, and are taken as
+-- they are; false otherwise. `was` says whether these things were applied before, for a feature
+-- that knows that better than "this feature was" (a part of it that has a backup of its own).
+function Ledger:How(force, was)
+    if force then return true end
+    if was == nil then was = self.was end
+    if self.legacy and was then return "adopt" end
+    return false
+end
+
+-- True when the thing is in the ledger: LittleTurtle's, or the player's by now.
+function Ledger:Known(id)
+    return self.ours[id] ~= nil or self.theirs[id] ~= nil
+end
+
+-- What LittleTurtle set the thing to, as the ledger keeps it; nil when it has no claim on it.
+function Ledger:Value(id)
+    return self.ours[id]
+end
+
+-- Every thing in the ledger, sorted.
+function Ledger:Ids()
+    local ids, seen = {}, {}
+    for id in pairs(self.ours) do ids[#ids + 1] = id; seen[id] = true end
+    for id in pairs(self.theirs) do
+        if not seen[id] then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    return ids
+end
+
+-- What is to be done with one thing. `live` is what it is now; `target` what LittleTurtle wants
+-- it to be, or nil when LittleTurtle no longer manages it.
+--   "same"    it has the target
+--   "set"     write the target: it is as LittleTurtle set it, or new to LittleTurtle, or the
+--             player asked
+--   "keep"    the player changed it since: leave it
+--   "theirs"  taken as the player's from a record without a ledger: leave it
+--   "back"    no longer managed, and still as LittleTurtle set it: give it its backup again
+--   "drop"    no longer managed, and the player's by now: leave it
+-- Nothing is written down by this; Settle does that, once the game has taken the change.
+function Ledger:Judge(how, id, live, target)
+    local mine = self.ours[id]
+    live = ns.Fingerprint(live)
+    if target == nil then
+        if mine ~= nil and mine == live then return "back" end
+        return "drop"
+    end
+    if live == ns.Fingerprint(target) then return "same" end
+    if how == true then return "set" end
+    if how == "adopt" then return "theirs" end
+    if self.theirs[id] or (mine ~= nil and mine ~= live) then return "keep" end
+    return "set"
+end
+
+-- Writes down how a thing was left. `value` is what it holds now, for "same" and "set".
+function Ledger:Settle(id, verdict, value)
+    local theirs = self.theirs
+    if verdict == "same" or verdict == "set" then
+        self.ours[id], theirs[id] = ns.Fingerprint(value), nil
+        if verdict == "set" and tally then tally.changed = tally.changed + 1 end
+    elseif verdict == "keep" or verdict == "theirs" then
+        if verdict == "keep" and not theirs[id] and tally then tally.kept = tally.kept + 1 end
+        self.ours[id], theirs[id] = nil, true
+    else
+        self.ours[id], theirs[id] = nil, nil
+        if verdict == "back" and tally then tally.changed = tally.changed + 1 end
+    end
+    if not self.legacy then
+        Put(self.home, "theirs", self.slot, next(theirs) ~= nil and theirs or nil)
+    end
+end
+
+-- Judges one thing and acts on it. `write(value)` sets it and returns false when the game would
+-- not take it. Before the first change, what the thing was is saved in backup[key], and only if
+-- nothing is saved there yet. Returns the verdict, or "failed".
+function Ledger:Manage(how, id, live, target, write, backup, key)
+    local verdict = self:Judge(how, id, live, target)
+    if verdict == "set" then
+        local first = backup ~= nil and backup[key] == nil
+        if first then backup[key] = live end
+        if write(target) == false then
+            if first then backup[key] = nil end
+            return "failed"
+        end
+    end
+    self:Settle(id, verdict, target)
+    return verdict
+end
+
+-- For a thing LittleTurtle no longer manages: it gets its backup again when it is still as
+-- LittleTurtle set it, and is left alone when the player changed it. Either way the backup and
+-- the claim go. Returns "back" when it was written, "drop" when not, or "failed".
+function Ledger:Release(id, live, write, backup, key)
+    local verdict = self:Judge(false, id, live, nil)
+    if verdict == "back" and backup ~= nil and backup[key] ~= nil then
+        if write(backup[key]) == false then return "failed" end
+    else
+        verdict = "drop"
+    end
+    if backup ~= nil then backup[key] = nil end
+    self:Settle(id, verdict)
+    return verdict
+end
+
+-- Forgets everything, before a full apply writes down what it set.
+function Ledger:Reset()
+    for id in pairs(self.ours) do self.ours[id] = nil end
+    for id in pairs(self.theirs) do self.theirs[id] = nil end
+    if not self.legacy then Put(self.home, "theirs", self.slot, nil) end
+end
+
+-- Drops the account's ledger of a feature. A feature calls this when it has put the account's
+-- things back; the character's ledger goes with its record.
+function ns:Forget(key)
+    Put(self.db.account, "ours", key, nil)
+    Put(self.db.account, "theirs", key, nil)
+end
+
+-- The things of a feature that are kept as the player has them: a set of ids. For the account
+-- and this character together, or for one of them (`shared` true or false). For the help window.
+function ns:Kept(key, shared)
+    local kept = {}
+    local state = self:FeatureState(key)
+    if shared ~= false then
+        for id in pairs(Slot(self.db.account, "theirs", key) or {}) do kept[id] = true end
+    end
+    if shared ~= true then
+        for id in pairs(state and Slot(state, "theirs") or {}) do kept[id] = true end
+    end
+    return kept
+end
+
+-- As many of the words as fit in `room` characters, then "and 3 more": "a, b, c and 3 more".
+-- At least one word is named. For the help window, whose pages have to fit their window.
+function ns.Some(words, room)
+    local shown, used = {}, 0
+    for i, word in ipairs(words) do
+        if i > 1 and used + #word + 2 > room then break end
+        shown[#shown + 1] = word
+        used = used + #word + 2
+    end
+    local text = table.concat(shown, ", ")
+    if #shown < #words then text = ("%s and %d more"):format(text, #words - #shown) end
+    return text
+end
+
+-- What LittleTurtle set of a feature, for the account or on this character: id -> value as the
+-- ledger keeps it. Read only.
+function ns:Ours(key, shared)
+    if shared then return Slot(self.db.account, "ours", key) or {} end
+    local state = self:FeatureState(key)
+    return state and Slot(state, "ours") or {}
+end
+
+local function Begin()
+    local outer = { open, tally }
+    open, tally = {}, { changed = 0, kept = 0 }
+    return outer
+end
+
+-- Ends what Begin started for the feature `key`. Ledgers that were kept aside are saved when the
+-- apply went through. Another feature's ledger (Map marks' landmarks, set again from the
+-- OneForAll feature) is only saved here when nothing of it was applied by an earlier version:
+-- otherwise it waits for its own feature to take things as they are. Returns what the ledgers did.
+local function End(outer, success, key)
+    local ledgers, did = open, tally
+    open, tally = outer[1], outer[2]
+    if success then
+        for _, ledger in pairs(ledgers) do
+            if ledger.feature == key or not ledger.was then ledger:Commit() end
+        end
+    end
+    return did
+end
+
+------------------------------------------------------------------------------------------------
+-- Apply, update and restore, with errors trapped
 
 -- Runs fn so that an error in one feature stops neither the others nor the login. The error
 -- still goes to the game's error handler, where the player sees it like any other.
@@ -130,37 +537,76 @@ local function Finish(feature)
     ns:RefreshIntro()
 end
 
--- This character's record of the feature, made if there is none. The second value is true when
--- there was one already.
+-- This character's record of the feature, made if there is none, with what the last try left in
+-- it cleared.
 local function Record(feature)
     local features = ns:CharState().features
     local state = features[feature.key]
-    local existed = state ~= nil
-    if not existed then
+    if not state then
         state = {}
         features[feature.key] = state
     end
     if type(state.backup) ~= "table" then state.backup = {} end
     state.status, state.reason, state.note, state.restoreError = nil, nil, nil, nil
-    return state, existed
+    state.updateError, state.unready = nil, nil
+    return state
 end
 
 -- Recorded, so that it is shown in the help window and not tried again at every login.
 local function Fail(feature, state, reason)
     state.status, state.reason = "failed", tostring(reason or "no reason given")
+    Stamp(feature, state)
     feature.module:Print("couldn't apply: " .. state.reason)
     Finish(feature)
 end
 
-local function Apply(feature, again)
-    local state, existed = Record(feature)
-    local ok, done, message, note = Trap(feature.apply, state, again or existed)
+-- The first apply on a character, a try again after one that failed, or one the player asked
+-- for (`force`). A switch that could only half be put back counts as asked for: the feature is
+-- applied in full again.
+local function Apply(feature, force)
+    local before = ns:FeatureState(feature.key)
+    force = force or (before ~= nil and before.restoreError ~= nil)
+    local state = Record(feature)
+    local outer = Begin()
+    local ok, done, message, note = Trap(feature.apply, state, force and true or false)
+    End(outer, ok and done, feature.key)
     if not (ok and done) then
         return Fail(feature, state, (ok and message) or (not ok and done))
     end
     state.status, state.note = "applied", note
+    Stamp(feature, state)
     if feature.reload then ns.reloadNeeded = true end
     if message then feature.module:Print(message) end
+    Finish(feature)
+end
+
+-- Brings a feature that is applied up to date. Quietly: what happened goes into `summary`, for
+-- one line in chat (Report), and the help window does not open for it.
+local function Update(feature, summary)
+    local state = ns:FeatureState(feature.key)
+    -- True when LittleTurtle's own setup is what changed, and not only what is around it.
+    local newer = state.sig ~= Sig(feature) or state.rev ~= Revision(feature)
+    local outer = Begin()
+    local ok, done, message, note = Trap(feature.apply, state, false)
+    local did = End(outer, ok and done, feature.key)
+    Stamp(feature, state)
+    state.unready = nil
+    if ok and done then
+        state.updateError, state.note = nil, note
+        if did.changed > 0 then
+            summary.updated[#summary.updated + 1] = feature.title
+            if feature.reload then ns.reloadNeeded = true end
+        end
+        -- What was found to be the player's own is said when LittleTurtle had something new
+        -- for it. When only the surroundings changed and nothing was done, it is the player who
+        -- changed things, and there is nothing to tell them; the help window still shows it.
+        if newer or did.changed > 0 then summary.kept = summary.kept + did.kept end
+    else
+        -- It stays applied, as far as it got. Not tried again until something changes once more,
+        -- or the player asks for it.
+        state.updateError = tostring((ok and message) or (not ok and done) or "no reason given")
+        summary.failed[#summary.failed + 1] = { feature.title, state.updateError }
+    end
     Finish(feature)
 end
 
@@ -182,6 +628,33 @@ local function Restore(feature)
     Finish(feature)
 end
 
+local function NewSummary()
+    return { updated = {}, failed = {}, kept = 0 }
+end
+
+-- "a", "a and b", "a, b and c"
+local function Join(words)
+    if #words < 2 then return words[1] or "" end
+    return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
+end
+
+-- What a pass brought up to date, in one line. Nothing when it did nothing.
+local function Report(summary)
+    local said = {}
+    if #summary.updated > 0 then
+        said[#said + 1] = ("brought up to date: %s."):format(Join(summary.updated))
+    end
+    for _, failed in ipairs(summary.failed) do
+        said[#said + 1] = ("%s couldn't be brought up to date (%s)."):format(failed[1], failed[2])
+    end
+    if summary.kept > 0 then
+        said[#said + 1] = (#said > 0 and "What you had changed by hand was left as you have it."
+            or "LittleTurtle's setup has changed. What you had changed by hand was left as you have it.")
+    end
+    if #said == 0 then return end
+    ns:Print(table.concat(said, " ") .. " /lt help shows the details.")
+end
+
 ------------------------------------------------------------------------------------------------
 -- Keeping a feature in line with its switch
 
@@ -193,31 +666,37 @@ local function Missing(feature)
     return ok and missing or nil
 end
 
--- What a feature needs right now: "apply", "restore" or nothing. `how` is nil when LittleTurtle
--- is checking by itself, "switch" when the player flipped the switch, "again" when they asked for
--- it to be applied again. When it would be applied but something it can't do without is missing,
--- that is nothing, and the second value says what is missing.
+-- What a feature needs right now: "apply", "update", "restore" or nothing. `how` is nil when
+-- LittleTurtle is checking by itself, "switch" when the player flipped the switch, "again" when
+-- they asked for it to be applied again. When it would be applied but something it can't do
+-- without is missing, that is nothing, and the second value says what is missing.
 local function Needs(feature, how)
     local state = ns:FeatureState(feature.key)
     if feature.module.enabled then
-        -- Never applied here; or the player wants it again; or it was only half put back; or it
-        -- has to be redone.
-        local apply = not state or how == "again" or state.restoreError
-            or (state.status == "applied" and feature.outdated and feature.outdated(state))
-        -- Otherwise: applied, and left as it is whatever the player has changed since; or failed,
-        -- and not tried again.
-        if apply then
+        local need
+        if not state or how == "again" or state.restoreError then
+            -- Never applied here; or the player wants it again; or it was only half put back.
+            need = "apply"
+        elseif Stale(feature, state) then
+            -- Applied, and something it was made against has changed: brought up to date. Or
+            -- failed, and tried again now that something has changed.
+            need = state.status == "applied" and "update" or "apply"
+        end
+        -- Otherwise: applied and current, and left as it is whatever the player has changed
+        -- since; or failed, and not tried again.
+        if need then
             local missing = Missing(feature)
             if missing then return nil, missing end
-            return "apply"
+            return need
         end
     elseif state and (how or not state.restoreError) then
         return "restore"
     end
 end
 
--- Returns what was done: "apply", "restore", "wait" (in combat; it runs when combat ends) or nil.
-function ns:SyncFeature(feature, how)
+-- Returns what was done: "apply", "update", "restore", "wait" (in combat; it runs when combat
+-- ends) or nil. An update goes into `summary`; without one it is said at once.
+function ns:SyncFeature(feature, how, summary)
     local need, missing = Needs(feature, how)
     if not need then
         pending[feature.key] = nil
@@ -233,8 +712,8 @@ function ns:SyncFeature(feature, how)
         pending[feature.key] = how or true
         self:RegisterEvent(watcher, "PLAYER_REGEN_ENABLED", function() ns:RunSetup() end)
         if how then
-            feature.module:Print(need == "apply" and "you're in combat. It will be applied when combat ends."
-                or "you're in combat. What was there before will be put back when combat ends.")
+            feature.module:Print(need == "restore" and "you're in combat. What was there before will be put back when combat ends."
+                or "you're in combat. It will be applied when combat ends.")
         end
         self:RefreshIntro()
         return "wait"
@@ -242,6 +721,10 @@ function ns:SyncFeature(feature, how)
     pending[feature.key] = nil
     if need == "apply" then
         Apply(feature, how == "again")
+    elseif need == "update" then
+        local own = summary or NewSummary()
+        Update(feature, own)
+        if not summary then Report(own) end
     else
         Restore(feature)
     end
@@ -249,32 +732,38 @@ function ns:SyncFeature(feature, how)
 end
 
 -- Every feature, in order. Runs shortly after login and whenever combat ends with something
--- waiting. The first time it applies anything on a character, the help window opens.
+-- waiting. The first time it applies anything on a character, the help window opens; it does not
+-- open for a feature that is brought up to date.
 function ns:RunSetup()
     local order = self.featureOrder
     if InCombat() then
-        local waiting = false
+        local waiting, loud = false, false
         for _, feature in ipairs(order) do
-            if pending[feature.key] or (Needs(feature)) then
+            local need = Needs(feature)
+            if pending[feature.key] or need then
+                -- Something that is only brought up to date waits without a word.
+                if pending[feature.key] or need ~= "update" then loud = true end
                 pending[feature.key] = pending[feature.key] or true
                 waiting = true
             end
         end
         if waiting then
             self:RegisterEvent(watcher, "PLAYER_REGEN_ENABLED", function() ns:RunSetup() end)
-            self:Print("you're in combat. Setting up continues when it ends.")
+            if loud then self:Print("you're in combat. Setting up continues when it ends.") end
             self:RefreshIntro()
         end
         return
     end
     self:UnregisterEvent(watcher, "PLAYER_REGEN_ENABLED")
 
-    -- A feature that LittleTurtle is about to apply by itself may have to wait for the game
-    -- (Edit Mode's layouts arrive during login). The others wait with it, to keep the order, but
-    -- not for long: after that it counts as failed, and the player can still ask for it.
+    -- A feature that LittleTurtle is about to apply or bring up to date by itself may have to
+    -- wait for the game (Edit Mode's layouts arrive during login). The others wait with it, to
+    -- keep the order, but not for long: after that it counts as failed, and the player can still
+    -- ask for it.
     local function NotReady(feature)
-        return feature.ready and pending[feature.key] ~= "again" and pending[feature.key] ~= "switch"
-            and Needs(feature) == "apply" and not feature.ready()
+        if not feature.ready or pending[feature.key] == "again" or pending[feature.key] == "switch" then return false end
+        local need = Needs(feature)
+        return (need == "apply" or need == "update") and not feature.ready()
     end
     if tries < READY_TRIES and C_Timer and C_Timer.After then
         for _, feature in ipairs(order) do
@@ -287,16 +776,30 @@ function ns:RunSetup()
     end
 
     local applied = 0
+    local summary = NewSummary()
     for _, feature in ipairs(order) do
         local how = pending[feature.key]
         if NotReady(feature) then
             pending[feature.key] = nil
-            Fail(feature, Record(feature), feature.notReady or "the game was not ready for it")
-            applied = applied + 1
-        elseif self:SyncFeature(feature, how ~= true and how or nil) == "apply" then
+            local reason = feature.notReady or "the game was not ready for it"
+            local state = self:FeatureState(feature.key)
+            if state and state.status == "applied" then
+                -- Applied, and it could not be brought up to date. It is, at the first login
+                -- that finds the game ready when the pass runs.
+                state.updateError, state.unready = reason, true
+                summary.failed[#summary.failed + 1] = { feature.title, reason }
+                self:RefreshIntro()
+            else
+                state = Record(feature)
+                Fail(feature, state, reason)
+                state.unready = true
+                applied = applied + 1
+            end
+        elseif self:SyncFeature(feature, how ~= true and how or nil, summary) == "apply" then
             applied = applied + 1
         end
     end
+    Report(summary)
 
     local char = self:CharState()
     if applied > 0 and not char.introShown then
@@ -351,8 +854,8 @@ ns:RegisterCommand("restore", function(text)
     end
 end, "<feature|all>: switch a setup feature off and put back what was there before")
 
--- Where a feature stands on this character: a kind ("applied", "off", "waiting", "failed",
--- "needs" or "notyet") and the words for it.
+-- Where a feature stands on this character: a kind ("applied", "stale", "off", "waiting",
+-- "failed", "needs" or "notyet") and the words for it.
 function ns:FeatureStatus(feature)
     local state = self:FeatureState(feature.key)
     if pending[feature.key] then
@@ -373,6 +876,12 @@ function ns:FeatureStatus(feature)
     end
     if state.status ~= "applied" then
         return "failed", "Couldn't apply: " .. tostring(state.reason)
+    end
+    if state.updateError then
+        local words = "Applied, but couldn't be brought up to date: " .. state.updateError
+        -- the reason may say what to type already
+        if not state.updateError:find("/lt ", 1, true) then words = ("%s. /lt %s tries again"):format(words, feature.key) end
+        return "stale", words
     end
     if state.note then
         return "applied", "Applied (" .. state.note .. ")"

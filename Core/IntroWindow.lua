@@ -1,7 +1,8 @@
 -- LittleTurtle: the help window. It explains what has been set up on this character and how to
 -- undo it, and changes nothing itself. A standard Blizzard-style frame with a page per topic.
 -- It opens by itself once per character, right after the first automatic setup (Core\Setup.lua),
--- and again with /lt help or from the options panel.
+-- and again with /lt help or from the options panel. It does not open when a feature is brought
+-- up to date later: that is one line in chat, and its page here says what was left as it was.
 --
 -- The pages: an overview, then one per setup feature (where it stands, and the text from its
 -- `describe`), then any that a module adds with:
@@ -21,7 +22,7 @@ end
 
 local WIDTH, MIN_HEIGHT = 480, 360
 local CHROME = 176 -- the height of everything above and below the page's text
-local COLOURS = { applied = "|cff40ff40", failed = "|cffff4040", waiting = "|cffffd100", needs = "|cffffd100", off = "|cff999999", notyet = "|cff999999" }
+local COLOURS = { applied = "|cff40ff40", failed = "|cffff4040", waiting = "|cffffd100", needs = "|cffffd100", stale = "|cffffd100", off = "|cff999999", notyet = "|cff999999" }
 
 local frame      -- built on first use
 local pages      -- { { title = "...", text = function() return "..." end }, ... }
@@ -47,7 +48,7 @@ end
 
 local function Overview()
     local lines = {
-        "LittleTurtle sets up each character with a better starting point than the game's defaults, the first time you log in on it. What was there before is saved first, so every step can be undone.",
+        "LittleTurtle sets up each character with a better starting point than the game's defaults, the first time you log in on it. What was there before is saved first, so every step can be undone. After an update it brings its setup up to date by itself, and leaves what you have changed by hand as you have it.",
         "",
     }
     for _, feature in ipairs(ns.featureOrder) do

@@ -38,7 +38,7 @@
 --
 -- A module that changes something the game keeps (layout, bindings, settings) is a setup feature:
 -- it also calls ns:RegisterFeature, and its on/off switch then applies it or puts back what was
--- there before. See Core\Setup.lua.
+-- there before. While it is on it is kept up to date by itself. See Core\Setup.lua.
 local _, ns = ...
 
 ns.modules = {}     -- by name

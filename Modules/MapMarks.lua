@@ -48,6 +48,15 @@
 -- The record also holds `parts`: per part { kind, remark }, the kind being "applied", "kept"
 -- (set from another character), "absent", "waiting" (the tracking list was not there yet) or
 -- "failed". There is no `openmap` in it while OpenMap was not loaded.
+--
+-- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
+-- named by its part and its key ("sp.level", "sp.townServiceRepair", "q.Innkeeper",
+-- "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's ledger, the others in the
+-- account's). When the data file changes, each is judged on its own: still as LittleTurtle set
+-- it, it gets the new value; changed by the player since, it is left. The feature's surroundings
+-- are which of the addons are there, the OneForAll profile in use and whether OpenMap draws the
+-- entrances: when one of those changes, the pass after login sets the part that was missing, and
+-- gives OneForAll its entrances back when OpenMap no longer draws them.
 local _, ns = ...
 
 local KEY = "mapmarks"
@@ -183,32 +192,42 @@ local function SetLevel(db, level)
     return false
 end
 
-local function ApplyShortestPath(db, store, again)
-    if store.shortestpath and not again then
-        return "kept"
-    end
+-- Every Apply below judges each of its settings through the feature's ledger (Core\Setup.lua).
+-- A part that is new to the account, or that the player asked for (`force`), is set in full. One
+-- that was set before is brought up to date: what is still as LittleTurtle set it gets the value
+-- the data file has now, what the player changed since is left. It returns "applied", or "kept"
+-- when the part was there already and was only looked over.
+local function ApplyShortestPath(db, store, force)
+    local was = store.shortestpath ~= nil
+    local ledger = ns:Ledger(KEY, true)
+    local how = ledger:How(force, was)
     local data = ns.mapMarks.shortestPath
     local backup = store.shortestpath or {}
     store.shortestpath = backup
 
     -- The kinds first. Only the level is a game Setting, and its callback paints with whatever
     -- the table holds at that moment.
-    local changed = false
+    local changed, wanted = false, { ["sp.level"] = true }
     for _, kind in ipairs(data.kinds) do
         local key, on = kind[1], kind[2]
+        local id = "sp." .. key
+        wanted[id] = true
         local current = db[key] ~= false -- Shortest Path reads a missing switch as on
-        if current ~= on then
+        local verdict = ledger:Judge(how, id, current, on)
+        if verdict == "set" then
             backup.switches = backup.switches or {}
             if backup.switches[key] == nil then backup.switches[key] = current end
             db[key] = on
             changed = true
         end
+        ledger:Settle(id, verdict, on)
     end
 
     -- A choice made on its map filter menu sits in townServiceKinds and overrides the switch.
-    -- One that says the opposite is cleared, so that the switch decides.
+    -- One that says the opposite is cleared, so that the switch decides. Only when the part is
+    -- set in full: a choice made on that menu after the setup is the player's, and stays.
     local overrides = db.townServiceKinds
-    if type(overrides) == "table" then
+    if type(overrides) == "table" and (force or not was) then
         for group, shown in pairs(overrides) do
             for _, kind in ipairs(data.kinds) do
                 if InKind(kind, group) then
@@ -224,17 +243,45 @@ local function ApplyShortestPath(db, store, again)
         end
     end
 
+    -- A kind that is no longer in the data file: its switch goes back to what it was when it is
+    -- still as LittleTurtle set it, and so does a filter choice that was cleared for it.
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^sp%.(.+)$")
+        if key and not wanted[id] then
+            local switches = backup.switches or {}
+            if ledger:Release(id, db[key] ~= false, function(old) db[key] = old end, switches, key) == "back" then changed = true end
+        end
+    end
+    for group, old in pairs(backup.kinds or {}) do
+        local listed = false
+        for _, kind in ipairs(data.kinds) do
+            if InKind(kind, group) then listed = true break end
+        end
+        if not listed then
+            if type(db.townServiceKinds) ~= "table" then db.townServiceKinds = {} end
+            if db.townServiceKinds[group] == nil then
+                db.townServiceKinds[group] = old
+                changed = true
+            end
+            backup.kinds[group] = nil
+        end
+    end
+    if backup.switches and next(backup.switches) == nil then backup.switches = nil end
+    if backup.kinds and next(backup.kinds) == nil then backup.kinds = nil end
+
     local level = db.townServices or "off"
-    if level ~= data.level then
+    local verdict = ledger:Judge(how, "sp.level", level, data.level)
+    if verdict == "set" then
         if backup.level == nil then backup.level = level end
         if not SetLevel(db, data.level) then WantReload() end
     elseif changed then
         -- The level stays the same, and its callback may not run for that. Only a reload is
         -- sure to show the kinds.
-        SetLevel(db, data.level)
+        SetLevel(db, level)
         WantReload()
     end
-    return "applied"
+    ledger:Settle("sp.level", verdict, data.level)
+    return (was and not force) and "kept" or "applied"
 end
 
 -- Each Restore below returns true when its part is back (or had nothing to put back), and false
@@ -297,29 +344,37 @@ local function RefreshQuestie()
     return (pcall(menu.OnLogin, menu, true))
 end
 
-local function ApplyQuestie(store, again)
+local function ApplyQuestie(store, force)
     local config = QuestieConfig()
     if not config then
         return "absent"
     end
-    if store.questie and not again then
-        return "kept"
-    end
+    local was = store.questie ~= nil
+    local ledger = ns:Ledger(KEY, true)
+    local how = ledger:How(force, was)
     local backup = store.questie or {}
     store.questie = backup
 
-    local changed = false
-    for _, pin in ipairs(ns.mapMarks.questie) do
-        local key, on = pin[1], pin[2]
-        local current = config[key] and true or false
-        if current ~= on then
-            if backup[key] == nil then backup[key] = current end
+    local changed, wanted = false, {}
+    local function Write(key)
+        return function(on)
             config[key] = on
             changed = true
         end
     end
+    for _, pin in ipairs(ns.mapMarks.questie) do
+        local key, on = pin[1], pin[2]
+        wanted["q." .. key] = true
+        ledger:Manage(how, "q." .. key, config[key] and true or false, on, Write(key), backup, key)
+    end
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^q%.(.+)$")
+        if key and not wanted[id] then
+            ledger:Release(id, config[key] and true or false, Write(key), backup, key)
+        end
+    end
     if changed and not RefreshQuestie() then WantReload() end
-    return "applied"
+    return (was and not force) and "kept" or "applied"
 end
 
 local function RestoreQuestie(store)
@@ -407,46 +462,71 @@ local function OpenMapDraws(store, part, key)
     return ok and on and true or false
 end
 
+-- "ofa.<profile>.<key>": a landmark switch in the feature's ledger, which is kept per profile
+-- like its backup.
+local function LandmarkId(profile, key)
+    return "ofa." .. profile .. "." .. key
+end
+
 -- `openmap` is OpenMap's part as it went in this pass, or as the record has it. `fresh` is true
 -- when that part was set for the account in this very pass: the landmarks that depend on it are
--- then set as well, also in a profile that is otherwise left as the player has it by now.
-local function ApplyOneForAll(store, again, openmap, fresh)
+-- then new to LittleTurtle, also in a profile that an earlier version set up.
+local function ApplyOneForAll(store, force, openmap, fresh)
     if type(OneForAllDB) ~= "table" then
         return "absent"
     end
     local profile = OneForAllProfile()
-    local kept = store.oneforall and store.oneforall[profile] and not again
-    if kept and not fresh then
-        return "kept"
-    end
+    local was = store.oneforall ~= nil and store.oneforall[profile] ~= nil
+    local ledger = ns:Ledger(KEY, true)
+    local how = ledger:How(force, was)
     store.oneforall = store.oneforall or {}
     local backup = store.oneforall[profile] or {}
     store.oneforall[profile] = backup
 
-    local function Switch(key, on)
-        local current = Landmark(key)
-        if current ~= on then
-            if backup[key] == nil then backup[key] = current end
+    local function Write(key)
+        return function(on)
             if not SetLandmark(key, on) then WantReload() end
         end
     end
-    if not kept then
-        for _, mark in ipairs(ns.mapMarks.oneForAll) do
-            Switch(mark[1], mark[2])
-        end
+    local wanted = {}
+    for _, mark in ipairs(ns.mapMarks.oneForAll) do
+        local key = mark[1]
+        wanted[key] = true
+        ledger:Manage(how, LandmarkId(profile, key), Landmark(key), mark[2], Write(key), backup, key)
     end
     for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
         local key = mark[1]
+        local id = LandmarkId(profile, key)
+        wanted[key] = true
         if OpenMapDraws(store, openmap, mark.openMap) then
-            Switch(key, mark[2])
-        elseif again and backup[key] ~= nil then
-            -- OpenMap does not draw it (any more): OneForAll gets back what this profile had.
-            local old = backup[key]
-            if Landmark(key) ~= old and not SetLandmark(key, old) then WantReload() end
+            -- With OpenMap's part new in this pass the landmark is new to LittleTurtle, whatever
+            -- version set the profile's other landmarks: it is set, not taken as it is.
+            local mode = how
+            if how == "adopt" and fresh then mode = false end
+            ledger:Manage(mode, id, Landmark(key), mark[2], Write(key), backup, key)
+        elseif backup[key] ~= nil or ledger:Known(id) then
+            -- OpenMap does not draw it (any more): OneForAll gets back what this profile had. It
+            -- is a switch, so one that is not what the profile had is as LittleTurtle set it.
+            local old, given = backup[key], "drop"
+            if old ~= nil and Landmark(key) ~= old then
+                Write(key)(old)
+                given = "back"
+            end
             backup[key] = nil
+            ledger:Settle(id, given)
         end
     end
-    return kept and "kept" or "applied"
+    -- A landmark that is no longer in the data file, in this profile.
+    local prefix = LandmarkId(profile, "")
+    for _, id in ipairs(ledger:Ids()) do
+        if id:sub(1, #prefix) == prefix then
+            local key = id:sub(#prefix + 1)
+            if not wanted[key] then
+                ledger:Release(id, Landmark(key), Write(key), backup, key)
+            end
+        end
+    end
+    return (was and not force) and "kept" or "applied"
 end
 
 -- True while a landmark that was switched off for OpenMap is still off in the profile in use
@@ -567,31 +647,41 @@ local function RefreshOpenMap(db)
     return (pcall(map.Refresh, map))
 end
 
-local function ApplyOpenMap(store, again)
+local function ApplyOpenMap(store, force)
     local db = OpenMapSettings()
     if not db then
         return "absent"
     end
-    if store.openmap and not again then
-        return "kept", OpenMapRemark()
-    end
+    local was = store.openmap ~= nil
+    local ledger = ns:Ledger(KEY, true)
+    local how = ledger:How(force, was)
     local backup = store.openmap or {}
     store.openmap = backup
 
-    local changed, unknown = false, {}
-    for _, line in ipairs(ns.mapMarks.openMap) do
-        local key, target = line[1], line[2]
-        local current = OpenMapValue(db[key], target)
-        if db[key] == nil then
-            unknown[#unknown + 1] = line[3] -- a setting this version of OpenMap does not have
-        elseif current ~= target then
-            if backup[key] == nil then backup[key] = current end -- saved before it changes, once
-            db[key] = target
+    local changed, unknown, wanted = false, {}, {}
+    local function Write(key)
+        return function(value)
+            db[key] = value
             changed = true
         end
     end
+    for _, line in ipairs(ns.mapMarks.openMap) do
+        local key, target = line[1], line[2]
+        wanted["om." .. key] = true
+        if db[key] == nil then
+            unknown[#unknown + 1] = line[3] -- a setting this version of OpenMap does not have
+        else
+            ledger:Manage(how, "om." .. key, OpenMapValue(db[key], target), target, Write(key), backup, key)
+        end
+    end
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^om%.(.+)$")
+        if key and not wanted[id] then
+            ledger:Release(id, OpenMapValue(db[key], ledger:Value(id)), Write(key), backup, key)
+        end
+    end
     if changed and not RefreshOpenMap(db) then WantReload() end
-    return "applied", OpenMapRemark(unknown)
+    return (was and not force) and "kept" or "applied", OpenMapRemark(unknown)
 end
 
 local function RestoreOpenMap(store)
@@ -646,15 +736,16 @@ local function TrackingList(api)
     return list
 end
 
-local function ApplyTracking(backup)
+local function ApplyTracking(backup, force)
     local api, filters = Tracking()
     if not api then
         return "absent"
     end
     local list = TrackingList(api)
-    local wanted, listed, unknown = {}, 0, {}
+    local wanted, listed, unknown, named = {}, 0, {}, {}
     for _, kind in ipairs(ns.mapMarks.tracking) do
         local id = filters[kind[1]]
+        named["t." .. kind[1]] = true
         if id == nil then
             unknown[#unknown + 1] = kind[3]
         else
@@ -670,18 +761,31 @@ local function ApplyTracking(backup)
         return "waiting" -- the game has not loaded its tracking yet; see FinishTracking
     end
 
+    -- The game keeps the tracking per character, and so is this part of the ledger.
+    local ledger = ns:Ledger(KEY, false)
+    local how = ledger:How(force, backup.tracking ~= nil)
     backup.tracking = backup.tracking or {}
     busy = true
     for _, kind in ipairs(wanted) do
         local entry = kind.entry
         if not entry then
             unknown[#unknown + 1] = kind.text
-        elseif entry.active ~= kind.on then
-            local first = backup.tracking[kind.name] == nil
-            if first then backup.tracking[kind.name] = entry.active end -- saved before it changes, once
-            if not pcall(api.SetTracking, entry.index, kind.on) then
-                if first then backup.tracking[kind.name] = nil end
-                unknown[#unknown + 1] = kind.text
+        else
+            local verdict = ledger:Manage(how, "t." .. kind.name, entry.active, kind.on,
+                function(on) return (pcall(api.SetTracking, entry.index, on)) end, backup.tracking, kind.name)
+            if verdict == "failed" then unknown[#unknown + 1] = kind.text end
+        end
+    end
+    -- A kind that is no longer in the data file.
+    for _, id in ipairs(ledger:Ids()) do
+        local name = id:match("^t%.(.+)$")
+        if name and not named[id] then
+            local entry = filters[name] ~= nil and list[filters[name]]
+            if entry then
+                ledger:Release(id, entry.active, function(on) return (pcall(api.SetTracking, entry.index, on)) end, backup.tracking, name)
+            else
+                backup.tracking[name] = nil
+                ledger:Settle(id, "drop")
             end
         end
     end
@@ -770,41 +874,54 @@ function M:WatchTracking(waiting)
     end
 end
 
-function M:Apply(state, again)
+function M:Apply(state, force)
     local db = ShortestPath()
     if not (db and HasQuestieDB()) then
         return false, self:Missing() -- the feature's `needs` is asked first; this is a safeguard
     end
     local store = Store(true)
-    local parts = {}
+    local parts, earlier = {}, state.parts or {}
 
     -- Shortest Path first: if its marks can't be switched on, the other sources stay as they
     -- are. What a first try had already changed in Shortest Path is put back; a later try that
     -- fails leaves the layer and the backup of the earlier one alone.
-    local before = store.shortestpath ~= nil
-    parts.shortestpath = Run(ApplyShortestPath, db, store, again)
+    local before = { shortestpath = store.shortestpath ~= nil, questie = store.questie ~= nil, openmap = store.openmap ~= nil }
+    parts.shortestpath = Run(ApplyShortestPath, db, store, force)
     if parts.shortestpath[1] == "failed" then
-        if not before then
+        if not before.shortestpath then
             ns.Trap(RestoreShortestPath, store)
             Tidy()
         end
         return false, ("Shortest Path Forever's town marks couldn't be switched on (%s), so the other marks were left as they are"):format(parts.shortestpath[2])
     end
-    parts.tracking = Run(ApplyTracking, state.backup)
-    parts.questie = Run(ApplyQuestie, store, again)
+    parts.tracking = Run(ApplyTracking, state.backup, force)
+    parts.questie = Run(ApplyQuestie, store, force)
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
-    local first = store.openmap == nil
-    local openmap = Run(ApplyOpenMap, store, again)
+    local openmap = Run(ApplyOpenMap, store, force)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
     -- A part that failed before it changed anything was not set for the account.
     for _, name in ipairs({ "questie", "openmap" }) do
-        if parts[name] and parts[name][1] == "failed" and store[name] and next(store[name]) == nil then
+        if parts[name] and parts[name][1] == "failed" and not before[name] and store[name] and next(store[name]) == nil then
             store[name] = nil
         end
     end
     -- OneForAll after OpenMap: its dungeon and raid entrances go off only where OpenMap's are on.
-    parts.oneforall = Run(ApplyOneForAll, store, again, parts.openmap, first and openmap[1] == "applied")
-    state.parts = parts
+    parts.oneforall = Run(ApplyOneForAll, store, force, parts.openmap, not before.openmap and openmap[1] == "applied")
+    -- A part this character set itself stays its own when it is only brought up to date: "kept"
+    -- is for a part that was set from another character. `made` remembers such a part while it
+    -- is away (its addon disabled, or an error), so that it is this character's again afterwards.
+    local made, away = state.made or {}, nil
+    for _, name in ipairs(PARTS) do
+        local was, now = earlier[name] and earlier[name][1], parts[name] and parts[name][1]
+        local own = was == "applied" or made[name]
+        if now == "kept" and own then
+            parts[name][1] = "applied"
+        elseif own and (now == nil or now == "absent" or now == "failed") then
+            away = away or {}
+            away[name] = true
+        end
+    end
+    state.parts, state.made = parts, away
     self:WatchTracking(parts.tracking[1] == "waiting")
 
     local note = Note(parts)
@@ -831,12 +948,13 @@ function M:FinishTracking()
     end
     self:UnregisterEvent("PLAYER_REGEN_ENABLED")
 
+    local first = state.backup.tracking == nil -- not set here before; otherwise this only brings it up to date, quietly
     local part = Run(ApplyTracking, state.backup)
     if part[1] == "waiting" then return end -- announced, but still nothing listed
     self:WatchTracking(false)
     parts.tracking = part
     state.note = Note(parts)
-    if part[1] == "applied" then
+    if part[1] == "applied" and first then
         self:Print("the game's minimap tracking is set now.")
     end
     ns:RefreshIntro()
@@ -878,10 +996,31 @@ function M:Restore(state)
         Tidy()
     end
 
+    ns:Forget(KEY) -- the account's parts are no longer LittleTurtle's
     if #stuck > 0 then
         return false, "these could not be set back: " .. table.concat(stuck, ", ")
     end
     return true, "the marks on the map and the minimap are drawn as they were before."
+end
+
+-- What the feature works with that can come and go: Questie, the game's tracking functions,
+-- OneForAll and the profile in use, OpenMap, and whether OpenMap draws the entrances. When one of
+-- them is not what it was when the feature was last applied here, the pass after login looks at
+-- the feature again (Core\Setup.lua): a part whose addon has arrived is set, another OneForAll
+-- profile gets its landmarks, and the entrances go to whoever draws them now.
+function M:Surroundings()
+    local state = ns:FeatureState(KEY)
+    local store, around = Store(), {}
+    if QuestieConfig() then around[#around + 1] = "questie" end
+    if Tracking() then around[#around + 1] = "tracking" end
+    if type(OneForAllDB) == "table" then around[#around + 1] = "oneforall:" .. OneForAllProfile() end
+    if OpenMapSettings() then around[#around + 1] = "openmap" end
+    for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
+        if store and OpenMapDraws(store, state and state.parts and state.parts.openmap, mark.openMap) then
+            around[#around + 1] = "draws:" .. mark.openMap
+        end
+    end
+    return table.concat(around, " ")
 end
 
 -- The descriptions of the lines that are set on (or off), as "a, b and c".
@@ -923,6 +1062,25 @@ local function OpenMapLine(rows)
     return table.concat(pieces, ", ") .. "."
 end
 
+-- The sources in which the player has changed something by hand since, which is left as they
+-- have it: their names, in the order of the parts. OneForAll only for the profile in use.
+function M:Own()
+    local found = {}
+    local profile = type(OneForAllDB) == "table" and LandmarkId(OneForAllProfile(), "")
+    for id in pairs(ns:Kept(KEY)) do
+        if id:find("^sp%.") then found.shortestpath = true
+        elseif id:find("^t%.") then found.tracking = true
+        elseif id:find("^q%.") then found.questie = true
+        elseif id:find("^om%.") then found.openmap = true
+        elseif profile and id:sub(1, #profile) == profile then found.oneforall = true end
+    end
+    local names = {}
+    for _, name in ipairs(PARTS) do
+        if found[name] then names[#names + 1] = NAMES[name] end
+    end
+    return names
+end
+
 function M:Describe(state)
     local data = ns.mapMarks
     local parts = state and state.status == "applied" and state.parts
@@ -932,6 +1090,14 @@ function M:Describe(state)
     -- not draw them (any more).
     local loaded = OpenMapSettings() ~= nil
     local mapOn = OpenMapOn() and #data.oneForAllWithOpenMap > 0
+    if parts and mapOn then
+        -- Once the feature is applied, the entrances are OpenMap's only while it really draws
+        -- them: its part set, and its own switch for them on. A player who has switched that
+        -- off keeps it off, and OneForAll draws them.
+        for _, mark in ipairs(data.oneForAllWithOpenMap) do
+            if not (store and OpenMapDraws(store, parts.openmap, mark.openMap)) then mapOn = false end
+        end
+    end
     local nobody = NobodyDraws(store, parts and parts.openmap)
     local entrances = List(data.oneForAllWithOpenMap, false)
     local choices = OpenMapChoices(data.openMap)
@@ -973,9 +1139,9 @@ function M:Describe(state)
             text = "couldn't be set (" .. tostring(remark) .. "). /lt mapmarks tries again."
         elseif kind == "absent" then
             text = name == "tracking" and "this client has none that can be set, so it is left alone."
-                or "not loaded, so it is left alone. /lt mapmarks sets it once it is."
+                or "not loaded, so it is left alone. It is set by itself once it is."
         elseif kind == "later" then
-            text = "not set yet, because it came after Map marks was applied here. /lt mapmarks sets it."
+            text = "not set yet. It follows by itself, or with /lt mapmarks."
         elseif kind == "waiting" then
             text = text .. " This follows as soon as the game has loaded its tracking."
         elseif kind == "kept" then
@@ -991,7 +1157,7 @@ function M:Describe(state)
     Line("questie", ("its pins for %s off. Its quest marks are not touched."):format(List(data.questie, false)))
     local landmarks = ("its landmarks for %s off."):format(List(data.oneForAll, false))
     if nobody then
-        landmarks = landmarks .. (" Nobody draws the %s right now: /lt mapmarks brings them back."):format(entrances)
+        landmarks = landmarks .. (" Nobody draws the %s right now: the next login or /lt mapmarks brings them back."):format(entrances)
     elseif mapOn then
         landmarks = landmarks .. (" Its %s too: OpenMap draws those."):format(entrances)
     end
@@ -999,9 +1165,16 @@ function M:Describe(state)
     Line("openmap", OpenMapLine(data.openMap), openmap)
 
     lines[#lines + 1] = ""
+    -- What the player has changed by hand since, which is left as they have it: named by its
+    -- addon. With parts that were set from another character the page has no line to spare, and
+    -- it is said in four words.
+    local own = self:Own()
     if #kept > 0 then
-        lines[#lines + 1] = ("%s set from another character and left here as %s now."):format(
-            Join(kept) .. (#kept > 1 and " were" or " was"), #kept > 1 and "they are" or "it is")
+        lines[#lines + 1] = ("%s set from another character and left here as %s now.%s"):format(
+            Join(kept) .. (#kept > 1 and " were" or " was"), #kept > 1 and "they are" or "it is",
+            #own > 0 and " Your own changes stay." or "")
+    elseif #own > 0 then
+        lines[#lines + 1] = ("What you have changed since in %s is left as you have it."):format(Join(own))
     end
     local missing = self:Missing()
     if missing and parts then
@@ -1019,8 +1192,11 @@ ns:RegisterFeature({
     module = M,
     title = M.title,
     help = "set the map and minimap marks again: town marks from Shortest Path Forever, the same marks off elsewhere",
+    revision = 1,
+    targets = function() return ns.mapMarks end,
+    surroundings = function() return M:Surroundings() end,
     needs = function() return M:Missing() end,
-    apply = function(state, again) return M:Apply(state, again) end,
+    apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function(state) return M:Describe(state) end,
 })
