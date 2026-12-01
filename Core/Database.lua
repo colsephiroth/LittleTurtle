@@ -7,7 +7,7 @@ local defaults = {
     version = DB_VERSION,
     debug = false,
     enabled = {}, -- enabled[moduleName] = boolean
-    modules = {}, -- modules[moduleName] = that module's own settings
+    modules = {}, -- modules[moduleName] = that module's own settings, and what it keeps for itself (Keybinds: the game's default keys, once looked up)
     chars = {},   -- chars["Name-Realm"] = what the setup features did on that character (Core\Setup.lua)
     account = {}, -- what was there before, for the things every character shares (bindings, settings, other addons' settings)
 }
