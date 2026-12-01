@@ -4,14 +4,16 @@
 --   Town marks      Shortest Path Forever, on the map and the minimap
 --   Flight masters  Shortest Path Forever on the map, the game's own tracking on the minimap
 --   Quest marks     Questie
---   The rest        OneForAll (dungeon entrances, zone transitions, library books)
+--   The rest        OneForAll (dungeon entrances, zone transitions, library books, guild dots)
+--   The map itself  OpenMap (every zone stitched into one map that zooms), without its own icons
 --
--- The feature has four parts, one per source:
+-- The feature has five parts, one per source:
 --   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off. One profile for everyone.
 --   oneforall     its flight-master and transport landmarks go off, in the profile in use.
+--   openmap       its own icons for what the others draw go off. One table for the account.
 --
 -- Nothing at all is done unless Shortest Path Forever and QuestieDB (the data its layer draws
 -- from) are both loaded: switching the other sources off with nothing in their place would only
@@ -19,6 +21,8 @@
 -- feature is applied at the first login that has both. With those there, each other part is set
 -- when its addon (or the game's tracking) is there, and skipped with a remark when not. An error
 -- in one part is recorded and the others still run; only Shortest Path's own part stops the rest.
+-- OpenMap is optional: without it the feature does what it did before there was such a part, and
+-- says and records nothing about it.
 --
 -- What was there before, saved once and never overwritten:
 --   LittleTurtleDB.account.mapmarks = {
@@ -26,6 +30,7 @@
 --                        kinds = { repair = false, ... } },      -- entries of townServiceKinds
 --       questie      = { ["Flight Master"] = true, ... },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true } },
+--       openmap      = { flight = true, boats = true, ... },
 --   }
 --   ...chars["Name-Realm"].features.mapmarks.backup.tracking = { Repair = true, TaxiNode = false, ... }
 -- A part's table is there (empty when nothing had to change) once that part was set for the
@@ -36,19 +41,21 @@
 --
 -- The record also holds `parts`: per part { kind, remark }, the kind being "applied", "kept"
 -- (set from another character), "absent", "waiting" (the tracking list was not there yet) or
--- "failed".
+-- "failed". There is no `openmap` in it while OpenMap was not loaded.
 local _, ns = ...
 
 local KEY = "mapmarks"
 local LEVEL_SETTING = "ShortestPathForever_townServices" -- Shortest Path's game Setting for the level
 local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a character that has not picked one
+local OPENMAP_MODULE = "worldmap" -- OpenMap's one module: its settings are OpenMapDB[this]
 
-local PARTS = { "shortestpath", "tracking", "questie", "oneforall" }
+local PARTS = { "shortestpath", "tracking", "questie", "oneforall", "openmap" }
 local NAMES = {
     shortestpath = "Shortest Path Forever",
     tracking = "the game's minimap tracking",
     questie = "Questie",
     oneforall = "OneForAll",
+    openmap = "OpenMap",
 }
 local LEVELS = {
     all = "in every town",
@@ -59,7 +66,7 @@ local LEVELS = {
 
 local M = ns:NewModule("MapMarks", {
     title = "Map marks",
-    desc = "Each kind of mark on the map and the minimap from one addon: town marks from Shortest Path Forever, and the same marks off in the game's minimap tracking, Questie and OneForAll, so nothing shows twice. Switching it off puts each of them back on what it was set to before.",
+    desc = "Each kind of mark on the map and the minimap from one addon: town marks from Shortest Path Forever, and the same marks off in the game's minimap tracking, Questie and OneForAll, so nothing shows twice. OpenMap provides the seamless map, with its own icons switched off in favour of these. Switching it off puts each of them back on what it was set to before.",
     defaultEnabled = true,
     section = "Setup",
     order = 45,
@@ -413,6 +420,96 @@ local function RestoreOneForAll(store)
 end
 
 ------------------------------------------------------------------------------------------------
+-- OpenMap: its own icons
+--
+-- OpenMap is there for the map itself. Its icons for what the other addons already draw go off;
+-- for flight masters, boats and zeppelins that is also what keeps Shortest Path's pins on the
+-- map, because Shortest Path hides its own pin wherever OpenMap shows one. OpenMap keeps one
+-- table of settings for the account (OpenMapDB.worldmap), without profiles, and fills in every
+-- setting it has when it loads.
+
+-- OpenMap's settings. Nil when it is not loaded.
+local function OpenMapSettings()
+    local saved = OpenMapDB
+    local db = type(saved) == "table" and saved[OPENMAP_MODULE]
+    if type(db) == "table" and AddOnLoaded("OpenMap") then return db end
+end
+
+-- OpenMap offers other addons no setter (its OpenMapAPI only reads). Once it has built its map
+-- it is told through the function its own menu runs after a change, which is not a public one,
+-- so it runs in an error trap. Before that there is nothing to tell: it reads its settings when
+-- it builds the map. Returns false when OpenMap could not be told: the change then shows after a
+-- reload.
+local function RefreshOpenMap(db)
+    local addon = OpenMap
+    if type(addon) ~= "table" or type(addon.GetModule) ~= "function" then return false end
+    local ok, map = pcall(addon.GetModule, addon, OPENMAP_MODULE)
+    -- `map.db` is what its code reads: when that is another table, writing this one told it nothing
+    if not ok or type(map) ~= "table" or map.db ~= db or type(map.Refresh) ~= "function" then return false end
+    if map.enabled ~= true then
+        -- Its map is not running. Switched off in its own options, it draws nothing and reads
+        -- its settings when it is switched on again. Otherwise (it stands back for the Gamepad
+        -- UI, or failed to start) there is no knowing what it shows.
+        return db.enabled == false
+    end
+    local stitch = addon.MapStitch
+    if type(stitch) ~= "table" or type(stitch.IsBuilt) ~= "function" then return false end
+    local okBuilt, built = pcall(stitch.IsBuilt)
+    if not okBuilt then return false end
+    if not built then return true end
+    return (pcall(map.Refresh, map))
+end
+
+local function ApplyOpenMap(store, again)
+    local db = OpenMapSettings()
+    if not db then
+        return "absent"
+    end
+    if store.openmap and not again then
+        return "kept"
+    end
+    local backup = store.openmap or {}
+    store.openmap = backup
+
+    local changed, unknown = false, {}
+    for _, icon in ipairs(ns.mapMarks.openMap) do
+        local key, on = icon[1], icon[2]
+        if db[key] == nil then
+            unknown[#unknown + 1] = icon[3] -- a setting this version of OpenMap does not have
+        elseif (db[key] and true or false) ~= on then
+            if backup[key] == nil then backup[key] = db[key] and true or false end
+            db[key] = on
+            changed = true
+        end
+    end
+    if changed and not RefreshOpenMap(db) then WantReload() end
+    if #unknown > 0 then
+        return "applied", "not in this version of it: " .. table.concat(unknown, ", ")
+    end
+    return "applied"
+end
+
+local function RestoreOpenMap(store)
+    local backup = store.openmap
+    if not backup then return true end
+    local db = OpenMapSettings()
+    if not db then
+        return false, "it is not loaded"
+    end
+
+    local changed = false
+    for key, old in pairs(backup) do
+        if (db[key] and true or false) ~= old then
+            db[key] = old
+            changed = true
+        end
+    end
+    if changed and not RefreshOpenMap(db) then WantReload() end
+    store.openmap = nil
+    return true
+end
+
+------------------------------------------------------------------------------------------------
 -- The game's own minimap tracking
 --
 -- Kinds are found by their filter (Enum.MinimapTrackingFilter), never by name or position.
@@ -591,9 +688,14 @@ function M:Apply(state, again)
     parts.tracking = Run(ApplyTracking, state.backup)
     parts.questie = Run(ApplyQuestie, store, again)
     parts.oneforall = Run(ApplyOneForAll, store, again)
+    -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
+    local openmap = Run(ApplyOpenMap, store, again)
+    if openmap[1] ~= "absent" then parts.openmap = openmap end
     -- A part that failed before it changed anything was not set for the account.
-    if parts.questie[1] == "failed" and store.questie and next(store.questie) == nil then
-        store.questie = nil
+    for _, name in ipairs({ "questie", "openmap" }) do
+        if parts[name] and parts[name][1] == "failed" and store[name] and next(store[name]) == nil then
+            store[name] = nil
+        end
     end
     state.parts = parts
     self:WatchTracking(parts.tracking[1] == "waiting")
@@ -658,6 +760,7 @@ function M:Restore(state)
     -- The other sources come back before Shortest Path's marks go.
     local store = Store()
     if store then
+        Part("openmap", RestoreOpenMap, store)
         Part("oneforall", RestoreOneForAll, store)
         Part("questie", RestoreQuestie, store)
     end
@@ -674,13 +777,17 @@ function M:Restore(state)
 end
 
 -- The descriptions of the lines that are set on (or off), as "a, b and c".
+local function Join(words)
+    if #words < 2 then return words[1] or "nothing" end
+    return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
+end
+
 local function List(rows, on)
     local words = {}
     for _, row in ipairs(rows) do
         if row[2] == on then words[#words + 1] = row[3] end
     end
-    if #words < 2 then return words[1] or "nothing" end
-    return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
+    return Join(words)
 end
 
 function M:Describe(state)
@@ -693,23 +800,37 @@ function M:Describe(state)
         "- Flight masters: Shortest Path Forever on the map, the game's own tracking on the minimap.",
         "- Quest marks: Questie.",
         "- Dungeon entrances and the rest: OneForAll.",
+        "- The seamless map: OpenMap, with its own icons off in favour of these.",
         "",
         "What the feature sets for that:",
     }
 
-    -- One line per part: what is set, or what happened instead.
-    local function Line(name, text)
-        local part = parts and parts[name]
+    -- OpenMap is optional, so a record can be without a part for it: it was not loaded when
+    -- Map marks was applied here, or the record is older than this part. What stands in for the
+    -- part then says where things are now.
+    local openmap = parts and parts.openmap
+    if parts and not openmap then
+        local store = Store()
+        openmap = { not OpenMapSettings() and "absent" or (store and store.openmap) and "kept" or "later" }
+    end
+
+    -- One line per part: what is set, or what happened instead. The parts that were set from
+    -- another character are named together afterwards; the page has to fit its window.
+    local kept = {}
+    local function Line(name, text, part)
+        part = part or (parts and parts[name])
         local kind, remark = part and part[1], part and part[2]
         if kind == "failed" then
             text = "couldn't be set (" .. tostring(remark) .. "). /lt mapmarks tries again."
         elseif kind == "absent" then
             text = name == "tracking" and "this client has none that can be set, so it is left alone."
                 or "not loaded, so it is left alone. /lt mapmarks sets it once it is."
+        elseif kind == "later" then
+            text = "not set yet, because it came after Map marks was applied here. /lt mapmarks sets it."
         elseif kind == "waiting" then
             text = text .. " This follows as soon as the game has loaded its tracking."
         elseif kind == "kept" then
-            text = text .. " This was set from another character and is left here as it is now."
+            kept[#kept + 1] = Capital(NAMES[name])
         elseif remark then
             text = text .. " (" .. Capital(remark) .. ".)"
         end
@@ -719,8 +840,13 @@ function M:Describe(state)
     Line("tracking", ("%s on; %s off."):format(List(data.tracking, true), List(data.tracking, false)))
     Line("questie", ("its pins for %s off. Its quest marks are not touched."):format(List(data.questie, false)))
     Line("oneforall", ("its landmarks for %s off."):format(List(data.oneForAll, false)))
+    Line("openmap", ("its icons for %s off. It still shows friends and coordinates."):format(List(data.openMap, false)), openmap)
 
     lines[#lines + 1] = ""
+    if #kept > 0 then
+        lines[#lines + 1] = ("%s set from another character and left here as %s now."):format(
+            Join(kept) .. (#kept > 1 and " were" or " was"), #kept > 1 and "they are" or "it is")
+    end
     local missing = self:Missing()
     if missing and parts then
         lines[#lines + 1] = ("This %s, and that is not loaded right now, so the town marks are missing. Enable it again, or switch Map marks off to get the other marks back."):format(missing)

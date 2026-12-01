@@ -8,7 +8,9 @@
 -- feature leaves as the player has it.
 --
 -- The lists belong together. A kind switched off under shortestPath should lose its "off" line
--- under tracking (and under questie), or nobody draws it.
+-- under tracking (and under questie), or nobody draws it. A line taken out of openMap leaves that
+-- icon of OpenMap's on: the addon that draws the kind today then has to stop drawing it (an "off"
+-- line of its own), or the mark shows twice.
 local _, ns = ...
 
 ns.mapMarks = {
@@ -69,5 +71,24 @@ ns.mapMarks = {
     oneForAll = {
         { "lmFlight", false, "flight masters" },
         { "lmTransport", false, "boats, zeppelins and the tram" },
+    },
+
+    -- OpenMap's own icons (OpenMapDB.worldmap, the "On the map" tab of its menu). OpenMap is
+    -- there for the map itself: every zone stitched into one map that zooms. Its icons for what
+    -- the addons above already draw go off. The first three matter most: wherever OpenMap shows
+    -- a flight master, a boat or a zeppelin, Shortest Path Forever hides its own pin for it, so
+    -- these are what keeps Shortest Path's on the map. OpenMap's level ranges under the dungeon
+    -- entrances and its boat and zeppelin routes go with their icons.
+    -- Not listed, and so left as the player has them: friends on the map, party and raid
+    -- members, your own arrow, the coordinates and its map pins (nobody else draws those), the
+    -- zone levels in its hover text (OneForAll's own stand back for them by themselves), the
+    -- quest-log badges from every zone (the game's own, under the game's own setting), and its
+    -- townsfolk and rare mobs (off until the player switches them on).
+    openMap = {
+        { "flight", false, "flight masters" },
+        { "boats", false, "boats" },
+        { "zeppelins", false, "zeppelins" },
+        { "icons", false, "dungeon entrances" }, -- "Dungeons and raids": OneForAll draws the entrances
+        { "guild", false, "guild members" },     -- its zone badges and dots: OneForAll draws the dots
     },
 }

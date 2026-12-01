@@ -5,7 +5,8 @@
 
 The mock keeps a "world": what the game holds on to between sessions (saved bindings, settings
 per account and per character, Edit Mode layouts, OneForAll's data, the other addons Map marks
-works with and their settings, the minimap tracking, LittleTurtle's saved variables). login(name)
+works with (Shortest Path Forever, QuestieDB, Questie, OpenMap) and their settings, the minimap
+tracking, LittleTurtle's saved variables). login(name)
 starts a new session on a character: everything unsaved is dropped, the
 saved variables go through a plain-data copy as they would through their file, and the addon is
 loaded again from the .toc. That is what lets "the next login" and "a second character" be tested.
@@ -253,6 +254,12 @@ spfDefaults = { townServices = "off", minimapPins = true, mapFlightMasters = tru
   townServiceBooks = false, townServiceGear = false }
 questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false, Banker = false, ["Spirit Healer"] = false, ["Flight Master"] = true,
   Battlemaster = false, ["Weapon Master"] = false, Mailbox = true, Auctioneer = false, ["Meeting Stones"] = true }
+-- OpenMap 0.8.15: the settings of its one module, "worldmap", as it fills them in when it loads.
+-- Only some of its many settings are here: the icons Map marks switches off, and a few it must
+-- leave alone.
+openMapDefaults = { enabled = true, icons = true, boats = true, zeppelins = true, flight = true, routes = false, foundOnly = false,
+  guild = true, friends = true, friendsShare = false, group = true, playerArrow = true, coords = true, zoneLevels = true,
+  dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false } }
 -- The tracking list in the game's order, with the names it shows (not the filters' names, and not
 -- in the filters' order: a kind is only known by its filter). The first one is a tracking spell.
 trackingTypes = { { name = "Erzsuche", spell = 2580 }, { name = "Bankier", filter = "Banker" }, { name = "Briefkasten", filter = "Mailbox" },
@@ -268,8 +275,9 @@ function newWorld()
     cvars = copy(accountDefaults),
     layouts = {},                                                       -- Edit Mode's saved layouts
     ofa = { profiles = { Default = ofaDefault() }, qol = ofaDefault().qol, nearbyAlertsEnabled = false, window = { alpha = 1 }, dungeonBrowse = { onlyFit = true } },
-    addons = {},                                                        -- which of ShortestPathForever, QuestieDB, Questie are installed
+    addons = {},                                                        -- which of ShortestPathForever, QuestieDB, Questie, OpenMap are installed
     spf = nil, questie = nil,                                           -- Shortest Path's table and Questie's profile, once they have run
+    openmap = nil,                                                      -- OpenMap's saved variables (OpenMapDB), once it has run
     chars = {},
   }
   LittleTurtleDB = nil
@@ -279,6 +287,7 @@ function newWorld()
   Enum.BindingSet, DEFAULT_BINDINGS, defaultSet, refused, bareBindings = { Default = 0, Account = 1, Character = 2 }, nil, 0, {}, false
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
+  openMapBuilt, openMapError = true, nil
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
@@ -321,8 +330,22 @@ function login(name, o)
     Questie = { started = questieStarted, db = { profile = world.questie } }
     QuestieLoader = { ImportModule = function(self, name) assert(self == QuestieLoader and name == "QuestieMenu") return questieMenu end }
   end
+  -- OpenMap, where installed: one table of settings for the account, in which it fills in what
+  -- is missing when it loads. Its namespace is the global OpenMap; its one module's `db` is that
+  -- table. With openMapBuilt = false it has not built its map yet in this session.
+  OpenMapDB, OpenMap, openMapModule = nil, nil, nil
+  if world.addons.OpenMap then
+    world.openmap = plain(world.openmap or {})
+    world.openmap.worldmap = world.openmap.worldmap or {}
+    for k, v in pairs(openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
+    OpenMapDB = world.openmap
+    openMapModule = { db = OpenMapDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
+    OpenMap = { GetModule = function(self, key) assert(self == OpenMap and key == "worldmap", 'OpenMap:GetModule("worldmap")') return openMapModule end,
+      MapStitch = { IsBuilt = function() return openMapBuilt end } }
+  end
   trackingReady = o.tracking ~= false
   painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
+  openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
   overrides, registered, timers, frames, chat, errors, panel = {}, {}, {}, {}, {}, {}, {}
@@ -439,6 +462,17 @@ questieMenu = { OnLogin = function(self, forceRemove)
   if questieError then error(questieError) end
   questieRefreshes = questieRefreshes + 1; questieDrawn = copy(Questie.db.profile.townsfolkConfig)
 end }
+-- OpenMap's own way of showing its settings again, which its menu runs after a change
+-- (OpenMap:GetModule("worldmap"):Refresh()); not a public function. `openMapDrawn` is what its
+-- map shows: a copy of the settings as they were when it last drew.
+function openMapRefresh(self)
+  assert(self == openMapModule and openMapBuilt, "mod:Refresh(), on a map that is built")
+  if openMapError then error(openMapError) end
+  if combat then openMapInCombat = true end
+  openMapRefreshes = openMapRefreshes + 1; openMapDrawn = copy(self.db)
+end
+-- what OpenMap does by itself a little after login: it builds its map and draws it with its settings
+function openMapBuilds() openMapBuilt = true; openMapDrawn = copy(openMapModule.db) end
 -- OneForAll's getter and setter for its quality-of-life settings (its QoL.lua, 6.5.0): a setting
 -- that is not saved has its default, which for the map landmarks is on; the setter applies at once
 realOneForAll = { QoL = {
@@ -2007,6 +2041,226 @@ do
   -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
   logout(); world.addons.ShortestPathForever = nil; login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
   assert(status("mapmarks") == "applied" and w.body._text:find("This needs Shortest Path Forever, and that is not loaded right now", 1, true))
+
+  -- OpenMap ---------------------------------------------------------------------------------------
+  -- It is there for the seamless map. Its own icons for what the other addons draw go off, which
+  -- for flight masters, boats and zeppelins is also what keeps Shortest Path's pins on the map.
+  -- Everything above ran without OpenMap: the feature is as it was then, with no part for it.
+  local withOpenMap = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true }
+  local function icons() return world.openmap.worldmap end
+  local function iconsSet() for _, icon in ipairs(data().openMap) do assert(icons()[icon[1]] == icon[2], "OpenMap's "..icon[1].." is "..tostring(icons()[icon[1]])) end return true end
+  local fiveParts = copy(allParts); fiveParts.openmap = { "applied" }
+  local openMapBackup = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
+  want = {}; for _, icon in ipairs(data().openMap) do want[icon[1]] = icon[2] end
+  identical(want, { flight = false, boats = false, zeppelins = false, icons = false, guild = false }, "OpenMap's icons")
+
+  -- the first login: its targets are set, each saved first; OpenMap is told through its own
+  -- refresh, so no reload is wanted. The player had already switched its zeppelins off.
+  marksWorld(withOpenMap); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+  login("Aly", { wait = false })
+  assert(untouchedMarks() and equal(icons(), openMapDefaults) and openMapRefreshes == 0, "nothing before the first pass")
+  icons().zeppelins = false
+  local openMapBefore = copy(icons())
+  runTimers()
+  assert(st("mapmarks").status == "applied" and select(2, status("mapmarks")) == "Applied" and st("mapmarks").note == nil and #errors == 0)
+  assert(marksSet() and iconsSet(), "every target, OpenMap's among them")
+  identical(st("mapmarks").parts, fiveParts, "what each part did")
+  identical(store().openmap, { flight = true, boats = true, icons = true, guild = true }, "OpenMap's backup: only what had another value")
+  local expectedIcons = copy(openMapDefaults); expectedIcons.flight, expectedIcons.boats, expectedIcons.zeppelins, expectedIcons.icons, expectedIcons.guild = false, false, false, false, false
+  identical(icons(), expectedIcons, "nothing else of OpenMap's: friends, the group, the coordinates, zone levels, its townsfolk")
+  assert(openMapRefreshes == 1 and equal(openMapDrawn, expectedIcons), "OpenMap drew again, once, after every value was written")
+  assert(ns.reloadNeeded == false and frames.LittleTurtleIntroReload == nil, "it was told: no reload")
+  assert(said("town marks now come from Shortest Path Forever") and not said("Except"))
+  identical(store(), plain(store()), "the backup is plain data")
+  identical(store().shortestpath, spfBackup); identical(store().questie, questieBackup); identical(st("mapmarks").backup, { tracking = trackingBackup })
+
+  -- asked for again after the player switched two icons back on: off again, and the backup is as it was
+  backups = plain({ account = store(), char = st("mapmarks").backup })
+  icons().flight = true; icons().guild = true; openMapRefreshes = 0
+  lt("mapmarks")
+  assert(iconsSet() and openMapRefreshes == 1 and openMapDrawn.flight == false and st("mapmarks").status == "applied")
+  identical(plain({ account = store(), char = st("mapmarks").backup }), backups, "a second apply does not touch the backups")
+  -- nothing to change: nothing to tell
+  openMapRefreshes = 0; lt("mapmarks"); assert(openMapRefreshes == 0 and equal(plain(store()), backups.account))
+
+  -- a later login sets nothing again: an icon the player switched back on stays on
+  icons().boats = true
+  logout(); kept = plain(LittleTurtleDB)
+  login("Aly")
+  assert(icons().boats == true and icons().flight == false and openMapRefreshes == 0 and #chat == 0 and #errors == 0, "nothing is set again at a later login")
+  identical(LittleTurtleDB, kept, "the record is as it was")
+  icons().boats = false
+
+  -- switched off: OpenMap's values are back exactly, OpenMap is told, and the backup is gone
+  tick("LittleTurtle_MapMarks_enabled", false)
+  identical(icons(), openMapBefore, "OpenMap as it was: its zeppelins still off, as the player had them")
+  assert(openMapRefreshes == 1 and openMapDrawn.flight == true and openMapDrawn.zeppelins == false and openMapDrawn.guild == true, "and OpenMap drew again")
+  assert(st("mapmarks") == nil and store() == nil and equal(world.spf, spfDefaults) and equal(pins(), questieDefaults) and #errors == 0 and ns.reloadNeeded == false)
+  -- on again: a fresh backup of what is there now
+  icons().icons = false
+  tick("LittleTurtle_MapMarks_enabled", true)
+  assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, guild = true }, "a fresh backup")
+  lt("restore mapmarks"); assert(icons().icons == false and icons().zeppelins == false and icons().flight == true and icons().boats == true and icons().guild == true and store() == nil)
+
+  -- with every feature on, as on a real first login
+  marksWorld(withOpenMap); login("Aly")
+  assert(allApplied() and marksSet() and iconsSet() and #errors == 0); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
+  lt("restore all"); assert(equal(icons(), openMapDefaults)); identical(LittleTurtleDB.account, {})
+
+  -- a second character: OpenMap's settings are the account's, so they are neither backed up
+  -- nor set a second time, and what the player made of them since stays
+  marksWorld(withOpenMap); login("Aly")
+  icons().flight = true                                           -- switched back on by hand after the setup
+  logout(); account = plain(store()); aly = plain(LittleTurtleDB.chars["Aly-Realm"])
+  login("Bo", { class = "HUNTER" })
+  assert(st("mapmarks").status == "applied" and icons().flight == true and icons().boats == false and openMapRefreshes == 0, "not set again from the second character")
+  identical(store(), account, "no second backup of what the account shares")
+  identical(LittleTurtleDB.chars["Aly-Realm"], aly, "the first character's record is untouched")
+  identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
+  -- switched off from the second character: back at once, for the account
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and store() == nil)
+  logout(); login("Aly"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks") == nil and #errors == 0, "nothing of OpenMap's is touched when the first character puts its own things back")
+
+  -- OpenMap absent: no part for it, nothing said, nothing recorded, no error; the rest is as it always was
+  marksWorld(); login("Aly")
+  assert(OpenMapDB == nil and st("mapmarks").status == "applied" and marksSet() and #errors == 0 and st("mapmarks").note == nil and select(2, status("mapmarks")) == "Applied")
+  identical(st("mapmarks").parts, allParts, "the four parts, as before OpenMap")
+  assert(store().openmap == nil and not said("OpenMap") and not said("Except") and world.openmap == nil)
+  w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("- OpenMap: not loaded, so it is left alone. /lt mapmarks sets it once it is.", 1, true), "its line on the help page")
+  -- its saved table is not there although it counts as loaded: the same
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB = nil; runTimers()
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0)
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap = nil; runTimers()
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and #errors == 0)
+  -- a table of that name without the addon being loaded is not OpenMap's
+  marksWorld(withOpenMap); login("Aly", { wait = false }); world.addons.OpenMap = nil; runTimers()
+  assert(st("mapmarks").status == "applied" and st("mapmarks").parts.openmap == nil and store().openmap == nil and equal(icons(), openMapDefaults) and openMapRefreshes == 0 and #errors == 0)
+  -- installed after the setup: not by itself on a character that is set up (the help page says so);
+  -- /lt mapmarks sets it
+  marksWorld(); login("Aly"); world.addons.OpenMap = true
+  logout(); login("Aly")
+  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0)
+  lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("- OpenMap: not set yet, because it came after Map marks was applied here. /lt mapmarks sets it.", 1, true))
+  lt("mapmarks"); assert(iconsSet() and marksSet()); identical(st("mapmarks").parts, fiveParts); identical(store().openmap, openMapBackup)
+  assert(w.body._text:find("- OpenMap: its icons for flight masters", 1, true), "and the open page follows")
+  -- or the next character's first login does, for the account
+  marksWorld(); login("Aly"); world.addons.OpenMap = true
+  logout(); login("Bo")
+  assert(iconsSet() and openMapRefreshes == 1 and equal(store().openmap, openMapBackup) and equal(st("mapmarks").parts.openmap, { "applied" }) and st("mapmarks").parts.questie[1] == "kept")
+  logout(); login("Aly"); lt("help"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("guild members off. It still shows friends and coordinates.\n", 1, true)
+    and w.body._text:find("\nOpenMap was set from another character and left here as it is now.\n", 1, true), "set from the other character: said once, below the list")
+
+  -- telling OpenMap. Only Map marks is on in these, so nothing else asks for a reload.
+  local function onlyOpenMap(prepare, after)
+    marksWorld(withOpenMap); LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+    if prepare then prepare() end
+    login("Aly", { wait = false })
+    if after then after() end
+    runTimers()
+    assert(st("mapmarks").status == "applied" and marksSet() and iconsSet() and #errors == 0, "applied all the same")
+    identical(store().openmap, openMapBackup); identical(st("mapmarks").parts, fiveParts)
+    return ns.reloadNeeded
+  end
+  assert(onlyOpenMap() == false and openMapRefreshes == 1)
+  -- its map is not built yet (it builds it a few seconds after login): nothing to tell, because
+  -- it reads its settings when it does
+  assert(onlyOpenMap(function() openMapBuilt = false end) == false and openMapRefreshes == 0 and openMapDrawn == nil, "not called before its map is built")
+  openMapBuilds(); assert(openMapDrawn.flight == false and openMapDrawn.icons == false and openMapDrawn.guild == false, "and it builds its map with the icons off")
+  -- its own map switched off in its options: nothing is drawn, nothing to tell
+  assert(onlyOpenMap(function() world.openmap = { worldmap = { enabled = false } } end) == false and openMapRefreshes == 0 and openMapModule.enabled == nil)
+  -- running in another way (it stands back for the Gamepad UI): no knowing what it shows
+  assert(onlyOpenMap(nil, function() openMapModule.enabled = false end) == true and openMapRefreshes == 0 and frames.LittleTurtleIntroReload._shown, "a reload is offered")
+  -- its refresh raises an error: trapped, and not LittleTurtle's error
+  assert(onlyOpenMap(function() openMapError = "openmap exploded" end) == true and openMapRefreshes == 0)
+  -- no way to reach it: its namespace, its module, its settings table or its refresh are not what they were in 0.8.15
+  assert(onlyOpenMap(nil, function() OpenMap = nil end) == true)
+  assert(onlyOpenMap(nil, function() OpenMap = {} end) == true)
+  assert(onlyOpenMap(nil, function() OpenMap.GetModule = function() error("no such module") end end) == true)
+  assert(onlyOpenMap(nil, function() openMapModule.Refresh = nil end) == true)
+  assert(onlyOpenMap(nil, function() openMapModule.db = copy(OpenMapDB.worldmap) end) == true and openMapRefreshes == 0, "its code reads another table than the saved one")
+  assert(onlyOpenMap(nil, function() OpenMap.MapStitch = nil end) == true and openMapRefreshes == 0)
+  assert(onlyOpenMap(nil, function() OpenMap.MapStitch.IsBuilt = function() error("stitch exploded") end end) == true and openMapRefreshes == 0)
+  -- and the same when it is put back
+  assert(onlyOpenMap() == false); OpenMap = nil; lt("restore mapmarks"); assert(ns.reloadNeeded == true and equal(icons(), openMapDefaults) and store() == nil)
+
+  -- a setting this version of OpenMap does not have: the others are set, and the remark names it
+  marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.guild = nil; runTimers()
+  assert(icons().guild == nil and icons().flight == false and icons().icons == false and #errors == 0)
+  identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = true })
+  assert(select(2, status("mapmarks")) == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
+  lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and store() == nil)
+
+  -- an error in OpenMap's part is reported and recorded, and the other parts still apply
+  -- (here its settings can't even be read)
+  marksWorld(withOpenMap); login("Aly", { wait = false })
+  local realIcons = OpenMapDB.worldmap
+  OpenMapDB.worldmap = setmetatable({}, { __index = function() error("openmap is unreadable") end })
+  runTimers()
+  assert(#errors == 1 and errors[1]:find("openmap is unreadable", 1, true) and st("mapmarks").status == "applied" and marksSet() and equal(realIcons, openMapDefaults))
+  identical(st("mapmarks").parts.openmap, { "failed", "openmap is unreadable" })
+  assert(store().openmap == nil, "it failed before it changed anything: not set for the account")
+  assert(select(2, status("mapmarks")) == "Applied (OpenMap couldn't be set: openmap is unreadable)" and said("Except: OpenMap couldn't be set") and allApplied())
+  OpenMapDB.worldmap = realIcons; lt("mapmarks")
+  assert(iconsSet() and st("mapmarks").note == nil and equal(store().openmap, openMapBackup), "/lt mapmarks tries again")
+  -- (and here they can be read but not written: what was saved before the write that failed stays saved)
+  marksWorld(withOpenMap); login("Aly", { wait = false })
+  realIcons = OpenMapDB.worldmap
+  OpenMapDB.worldmap = setmetatable({}, { __index = realIcons, __newindex = function() error("openmap is read only") end })
+  runTimers()
+  assert(#errors == 1 and st("mapmarks").status == "applied" and marksSet() and equal(realIcons, openMapDefaults) and openMapRefreshes == 0)
+  identical(st("mapmarks").parts.openmap, { "failed", "openmap is read only" }); identical(store().openmap, { flight = true })
+  OpenMapDB.worldmap = realIcons; lt("mapmarks"); assert(iconsSet() and equal(store().openmap, openMapBackup))
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil)
+  -- when Shortest Path's own part fails, OpenMap is left alone like the other sources
+  marksWorld(withOpenMap); login("Aly", { wait = false })
+  exploded = false
+  ShortestPathForeverDB = setmetatable({}, { __index = world.spf, __newindex = function(_, k, v)
+    if not exploded then exploded = true error("shortest path exploded") end
+    world.spf[k] = v
+  end })
+  runTimers()
+  assert(exploded and st("mapmarks").status == "failed" and equal(icons(), openMapDefaults) and openMapRefreshes == 0 and store() == nil, "its icons stay: there would be none in their place")
+
+  -- combat: OpenMap is neither written nor told until it ends
+  marksWorld(withOpenMap); login("Aly", { combat = true })
+  assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and status("mapmarks") == "waiting")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(iconsSet() and openMapRefreshes == 1 and not openMapInCombat)
+  combat = true; openMapRefreshes = 0; lt("disable mapmarks"); assert(iconsSet() and openMapRefreshes == 0 and store().openmap ~= nil)
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(equal(icons(), openMapDefaults) and openMapRefreshes == 1 and not openMapInCombat and store() == nil)
+
+  -- putting back when OpenMap is gone: reported, its backup kept, the rest put back
+  marksWorld(withOpenMap); login("Aly"); world.addons.OpenMap = nil
+  logout(); login("Aly"); chat = {}
+  lt("restore mapmarks")
+  assert(st("mapmarks").restoreError == "these could not be set back: OpenMap (it is not loaded)" and said("couldn't put back what was there before"))
+  assert(equal(world.spf, spfDefaults) and equal(me.tracking, trackingDefaults) and equal(pins(), questieDefaults) and landmark("lmFlight") == true and icons().flight == false, "the other four are back")
+  identical(store(), { openmap = openMapBackup }, "only OpenMap's backup is kept")
+  world.addons.OpenMap = true; logout(); login("Aly"); assert(icons().flight == false and st("mapmarks").restoreError, "not tried again by itself")
+  lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and store() == nil and st("mapmarks") == nil, "/lt restore tries again")
+
+  -- the help window and the options: OpenMap for the map itself, its icons off in favour of the others
+  marksWorld(withOpenMap); login("Aly")
+  w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
+  assert(w.heading._text == "Map marks" and t:find("^|cff40ff40Applied|r"))
+  assert(t:find("- The seamless map: OpenMap, with its own icons off in favour of these.", 1, true))
+  assert(t:find("- OpenMap: its icons for flight masters, boats, zeppelins, dungeon entrances and guild members off. It still shows friends and coordinates.", 1, true))
+  assert(t:find("Dungeon entrances and the rest: OneForAll.", 1, true) and t:find("Switching Map marks off puts each of these back", 1, true))
+  local function fits(what) assert(w.heading._text == "Map marks" and w._height <= 768 - 120 and w.body:GetStringHeight() + 176 <= w._height, what..": the page is too long for its window, "..tostring(w.body:GetStringHeight())) end
+  fits("everything applied")
+  -- a second character: the parts set from the first are named once, below the list
+  logout(); login("Bo"); w = intro(); for _ = 1, 5 do w.next:Click() end; t = w.body._text
+  assert(t:find("\nShortest Path Forever, Questie, OneForAll and OpenMap were set from another character and left here as they are now.\n", 1, true)
+    and t:find("- Shortest Path Forever: town service icons in every town.\n", 1, true) and t:find("- The game's minimap tracking: flight masters on;", 1, true))
+  fits("a second character")
+  marksWorld({ Questie = true, OpenMap = true }); login("Aly"); w = intro(); for _ = 1, 5 do w.next:Click() end
+  assert(w.body._text:find("^|cffffd100Needs Shortest Path Forever and QuestieDB|r") and w.body._text:find("- OpenMap: its icons for flight masters", 1, true) and equal(icons(), openMapDefaults))
+  fits("what it needs is missing")
+  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false }); w = intro(); for _ = 1, 5 do w.next:Click() end; fits("parts skipped and waiting")
+  marksWorld(withOpenMap); login("Aly")
+  assert(box("LittleTurtle_MapMarks_enabled").tooltip:find("OpenMap provides the seamless map, with its own icons switched off in favour of these.", 1, true), "the switch's tooltip")
   say("MARKS OK")
 end
 ''')
