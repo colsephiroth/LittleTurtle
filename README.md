@@ -5,6 +5,8 @@ should have shipped with.
 
 - On a character's first login it sets up the interface layout, the keybindings, game settings and
   a OneForAll profile, and makes each kind of mark on the map come from one addon.
+- It answers the first-time questions of the addons it installs, so a new player is not met by a
+  row of windows.
 - Everything is on by default and always reversible. What was there before is saved first, and
   each step has a switch that puts it back.
 - Updates need no action. A new version, or an addon that is installed or removed, is followed by
@@ -21,22 +23,24 @@ should have shipped with.
 - Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap and Forever Fishing.
   They are installed alongside, and LittleTurtle still loads without them. They stay on their own
   settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and
-  OpenMap.
+  OpenMap, and the first-time answers and fishing sound levels that the Other addons step sets.
 
 ## Install
 
 - Use the CurseForge app. It installs the addons above automatically.
 - A manual zip download does not. Install them yourself (LittleTurtle needs the first two to load)
   and copy this folder to `World of Warcraft\_forever_\Interface\AddOns\LittleTurtle`.
-- OpenMap is the large one: about 230 MB to download and 600 MB on disk, nearly all of it map art.
-- When you update a copy by hand, restart the game completely. This version added a file
-  (`Modules\BaselineData.lua`), and the game only picks up new files when it starts. `/reload` is
-  not enough.
+- It is a big download. OpenMap is about 230 MB (600 MB on disk, nearly all of it map art).
+  Spoken: English brings the English voice packs: about 3.1 GB for places, readables and quests,
+  not counting the bosses pack.
+- When you update a copy by hand, restart the game completely. This version added files
+  (`Modules\BaselineData.lua`, `Modules\OtherAddons.lua`, `Modules\OtherAddonsData.lua`), and the
+  game only picks up new files when it starts. `/reload` is not enough.
 
 ## What happens on first login
 
 A few seconds after a character's first login, once the world has loaded and you are out of combat
-(otherwise when combat ends), LittleTurtle applies these five steps in order:
+(otherwise when combat ends), LittleTurtle applies these six steps in order:
 
 | Step | What it does | What is saved first |
 | --- | --- | --- |
@@ -45,7 +49,10 @@ A few seconds after a character's first login, once the world has loaded and you
 | Game settings | Shows action bars 2 and 3 and sets the game options listed under Game settings | The old value of every option it changes, and whether the bars were shown |
 | OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
 | Map marks | Gives each kind of mark one addon (see Map marks) | The old value of every setting it changes |
+| Other addons | Answers the other addons' first-time questions and sets Forever Fishing's sound levels (see Other addons) | What each of those settings held |
 
+- Other addons also acts earlier than that: while the game loads LittleTurtle and at login, which
+  is when the other addons decide whether to show their first-time windows.
 - Then the help window opens, once per character.
 - A step that could not be applied says why. It is not tried again at every login. It is tried
   again when LittleTurtle is updated, when what it was missing has arrived, and with `/lt <step>`.
@@ -113,6 +120,9 @@ For each step that means:
   - Questie or OpenMap arrives after the setup: its part is set.
   - OpenMap goes away, or you switch its dungeon entrances off: OneForAll draws the entrances again.
   - OneForAll's quest marks on nameplates go off: Questie's come back.
+- **Other addons:** each answer on its own. An addon that arrives later has its questions answered
+  at your next login. Forever Fishing's levels are written again when Forever Fishing has reset
+  them.
 
 ### Coming from v1 or v2
 
@@ -129,6 +139,8 @@ judges each thing against that:
 - Nothing is applied again as a whole.
 - So what is new since v2 arrives by itself: the power bars on party frames, Questie's nameplate
   icons going off, and OpenMap's part for a character that was set up before OpenMap was installed.
+- The Other addons step is new as a whole. It is applied at your first login with it, and only
+  answers what you have not answered yourself.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
   `/lt keybinds`.
 
@@ -136,7 +148,8 @@ judges each thing against that:
 
 - Every step is a switch under Setup in the options (Options > AddOns > LittleTurtle, or `/lt`).
 - Switching one off puts back what was there before: the layout that was active, every key
-  LittleTurtle changed, the old value of each option, the OneForAll profile, who drew which mark.
+  LittleTurtle changed, the old value of each option, the OneForAll profile, who drew which mark,
+  and the other addons' questions unanswered again.
 - Switching it on again saves what is there at that moment and applies the step again.
 - `/lt restore <step>` and `/lt restore all` do the same as switching off.
 - The switches are for the whole account. A character you are not logged in on puts its own things
@@ -151,12 +164,13 @@ judges each thing against that:
 | --- | --- |
 | `/lt` | Open the options panel |
 | `/lt help` | Open the help window |
-| `/lt restore <layout\|keybinds\|settings\|oneforall\|mapmarks\|all>` | Switch a step off and put back what was there before |
+| `/lt restore <layout\|keybinds\|settings\|oneforall\|mapmarks\|addons\|all>` | Switch a step off and put back what was there before |
 | `/lt layout` | Switch the step on and apply it again now: the layout is put back to the bundled version and activated |
 | `/lt keybinds` | The same for the keybindings. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
 | `/lt settings` | The same for the game settings and the extra action bars |
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt mapmarks` | The same for the map marks |
+| `/lt addons` | Switch Other addons on, answer what is still open, and set its settings again (see Other addons) |
 | `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
@@ -170,7 +184,7 @@ the help window. Below it the panel is split into sections, each under a header:
 
 | Section | What is in it |
 | --- | --- |
-| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. On means applied and kept up to date. Off puts back what was there before |
+| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings, Map marks and Other addons. On means applied and kept up to date. Off puts back what was there before |
 | Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
 | Party quest sharing | Enable (sharing on or off, the same switch as the minimap button's right-click), Share button when you accept a quest, Minimap button |
 | Advanced | Debug messages |
@@ -355,7 +369,8 @@ Several of the addons draw the same marks. The Map marks step gives each kind on
 | --- | --- |
 | Town services: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
 | Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
-| Quest givers, turn-ins and objectives, on the map and the minimap | Questie |
+| Quest givers and turn-ins, on the map and the minimap | Questie |
+| Quest objectives on the map | The game, after the "Blizzard Objectives" answer that the Other addons step gives to Questie's first question. Questie, where you picked its own |
 | Quest progress on nameplates | OneForAll |
 | Dungeon and raid entrances | OpenMap when it is installed, otherwise OneForAll |
 | Zone transitions, library books, guild members | OneForAll |
@@ -434,12 +449,18 @@ Good to know:
   all again.
 - Which kinds are on is a list in `Modules\MapMarksData.lua`.
 
-OpenMap's first question:
+Quest objectives:
 
-- The first time you open the map, OpenMap asks you to choose between "Classic" and "OpenMap".
-  Choose "OpenMap": it changes nothing.
-- "Classic" switches OpenMap's dungeon entrances off again. With OneForAll's off as well, none are
-  drawn for the rest of that session.
+- The help window's Map marks page reads who draws them, from Questie's settings and the game's:
+  the game, Questie, both or neither.
+- You can change it at any time under Icons in Questie's options.
+
+OpenMap's first question ("Choose your map"):
+
+- The Other addons step answers it for you with "OpenMap", which changes nothing. You only see
+  the question when that step is off.
+- Its other answer, "Classic", switches OpenMap's dungeon entrances off again. With OneForAll's off
+  as well, none are drawn for the rest of that session.
 - At your next login LittleTurtle takes OpenMap's switch as your choice and lets OneForAll draw the
   entrances. `/lt mapmarks` switches OpenMap's back on instead.
 - "Classic" also hides the zone levels and the level ranges under the entrances.
@@ -451,6 +472,70 @@ you switch them on in Questie's own menu:
 - hunter pet and warlock demon trainers
 - spirit healers
 - profession stations (anvil, forge, alchemy lab)
+
+## Other addons
+
+The addons LittleTurtle installs each greet a new player with a window, a question or a line in
+chat. The Other addons step answers them before they are asked, and sets one thing in Forever
+Fishing:
+
+| Addon | What it would show or do | What LittleTurtle sets |
+| --- | --- | --- |
+| OneForAll | Its setup window, a few seconds after login | The window is marked as seen, and nothing in it is switched on. Its "Recommended settings" button would undo parts of LittleTurtle's setup. `/ofa setup` opens it |
+| OneForAll | "Noteworthy changes", after an update | It does not open by itself. `/ofa news` opens it |
+| Questie | "Welcome to Questie": how to show quest objectives | "Blizzard Objectives": the game draws the objective areas, Questie the quest givers and turn-ins |
+| QuestieTrace, which comes with Questie | A question: may it collect gameplay data? | data collection: no. `/qlt consent` asks again |
+| OpenMap | "Choose your map", the first time the map opens | "OpenMap", which changes nothing |
+| OpenMap | "Share where you are", the next time | Yes. See below |
+| OpenMap | "What's new" in chat and a pulsing button, after an update | Marked as seen |
+| Spoken | "Welcome to Spoken" | Marked as seen. Its settings stay on their defaults |
+| Spoken | An invitation in chat to rate voices, at every login | Hidden |
+| Shortest Path Forever | A notice on screen after its updates | Off |
+| Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
+
+Location sharing:
+
+- "Share where you are" is answered with yes. OpenMap then sends your position, class and level to
+  your guild and to friends who use OpenMap. They see you as a dot on their map.
+- It sends every 10 seconds while you move and once a minute while you stand still, and never
+  from inside a dungeon, raid or battleground.
+- To switch it off: OpenMap's menu > More > Sharing > "Share where you are". OpenMap's menu is its
+  button on the map, or `/openmap`. LittleTurtle leaves it off after that.
+
+Left alone:
+
+- Baganator's welcome is left alone. It asks once which bag view you want.
+- The "a newer version is available" notices of OneForAll and OpenMap.
+- QuestieTrace says in chat at every login that data collection is disabled. It has no setting
+  that hides that line.
+
+Good to know:
+
+- Only an open question is answered. If you, or an earlier install, already answered one, it is
+  left as it is and nothing is saved for it.
+- The other addons decide while the game logs you in, so these answers are given earlier than
+  LittleTurtle's other steps: when the game loads LittleTurtle, and at login. Forever Fishing's
+  levels are set with the other steps, a few seconds after the world has loaded.
+- What each setting held is saved first. Switching Other addons off puts it back, but only where
+  it still holds what LittleTurtle wrote. The addons then ask again: OpenMap on its map, the others
+  at your next login.
+- An answer made of several settings goes back as a whole or not at all. If you switched OpenMap's
+  sharing off yourself, its question stays answered.
+- An answer you change later is yours. LittleTurtle leaves it, and the help window names the addon
+  under "Left as you have it".
+- `/lt addons` answers what is still open and sets the three settings again, also where you
+  changed them: Forever Fishing's levels, Spoken's invitation and Shortest Path's notice. A
+  question you answered yourself is never answered again.
+- The answers are for the whole account. Spoken's invitation is the exception: Spoken keeps it per
+  profile, so each character gets it at its first login.
+- Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your
+  own level. Its boost of the sound effects and the master volume are not touched. A level you
+  choose in Forever Fishing is left alone.
+- Forever Fishing drops the levels when its author changes the format of its settings.
+  LittleTurtle writes them again at your next login.
+- If an addon changes so that LittleTurtle no longer finds what it needs, that one answer is
+  skipped. The help window lists it under "Not set", and nothing else is affected.
+- Which answers are given is a list in `Modules\OtherAddonsData.lua`.
 
 ## Party quest sharing
 

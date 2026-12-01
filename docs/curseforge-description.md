@@ -15,6 +15,7 @@ Once per character, on first login:
 | **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, power bars on party frames, combined bags and more. |
 | **OneForAll settings** | Switches OneForAll to a tuned profile. |
 | **Map marks** | Each kind of mark from one addon: town marks from Shortest Path Forever, quest marks on the map from Questie, quest progress on nameplates from OneForAll, nothing twice, on OpenMap's seamless map. |
+| **Other addons** | Answers the other addons' first-time questions for you, so you are not met by a row of windows. |
 
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had. For keybindings that is every key LittleTurtle changed.
 - **Help window:** `/lt help` shows what was applied and what each step does.
@@ -28,18 +29,19 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
-- **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map.
+- **Questie** (with QuestieDB): quest givers and turn-ins on the map. LittleTurtle picks Blizzard objectives, so the game draws the objective areas.
 - **Baganator:** one bag window with search and an optional category view.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
-- **Forever Fishing:** one-button fishing, lure and gear handling, and a catch journal.
+- **Forever Fishing:** one-button fishing, lure and gear handling, and a catch journal. It mutes music, ambience and dialogue while you fish. LittleTurtle sets them to 20% instead.
 
 Use the CurseForge app so these are installed automatically.
 
 ## Good to know
 
-- **OpenMap's first question:** the first time you open the map, OpenMap asks you to choose your map. Pick **OpenMap**. "Classic" hides the dungeon entrances; `/lt mapmarks` brings them back.
-- **Download size:** this is a big install. OpenMap's map art is about 230 MB, and Spoken: English brings the English voice packs for quests, places, books and bosses, which are large too.
+- **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie shows Blizzard objectives, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator still asks once which bag view you want.
+- **Location sharing:** one of those answers switches OpenMap's sharing on. OpenMap shares your position, class and level with your guild and with friends who use OpenMap. To switch it off: OpenMap's menu > More > Sharing > "Share where you are".
+- **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
 - **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is.
 
 ## Commands
@@ -48,11 +50,12 @@ Use the CurseForge app so these are installed automatically.
 | --- | --- |
 | `/lt` | Open the options |
 | `/lt help` | Open the help window |
-| `/lt restore all` | Undo everything. Use `layout`, `keybinds`, `settings`, `oneforall` or `mapmarks` in place of `all` to undo one step. |
+| `/lt restore all` | Undo everything. Use `layout`, `keybinds`, `settings`, `oneforall`, `mapmarks` or `addons` in place of `all` to undo one step. |
 | `/lt layout` | Apply the layout again |
 | `/lt keybinds` | Apply the keybindings again |
 | `/lt settings` | Apply the game settings again |
 | `/lt oneforall` | Apply the OneForAll profile again |
 | `/lt mapmarks` | Apply the map marks again |
+| `/lt addons` | Answer the other addons' open questions and set their settings again |
 | `/lt share` | Offer all your quests to the party |
 | `/lt list` | Show which parts are switched on |

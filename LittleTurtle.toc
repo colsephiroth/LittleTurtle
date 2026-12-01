@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/colsephiroth/LittleTurtle
 ## SavedVariables: LittleTurtleDB
 ## Dependencies: OneForAll, SpokenAll
-## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap
+## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap, QuestieTrace
 ## IconTexture: Interface\AddOns\LittleTurtle\Media\Logo
 
 # Core (order matters)
@@ -34,6 +34,8 @@ Modules\OneForAllData.lua
 Modules\OneForAllSetup.lua
 Modules\MapMarksData.lua
 Modules\MapMarks.lua
+Modules\OtherAddonsData.lua
+Modules\OtherAddons.lua
 Modules\PartyQuests.lua
 
 # Must be last: starts everything once all files above are loaded

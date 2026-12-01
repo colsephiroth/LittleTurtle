@@ -1,0 +1,1070 @@
+-- LittleTurtle setup feature: the other addons' first-time questions are answered for the player,
+-- and Forever Fishing keeps the other sounds audible while fishing. What the answers are is in
+-- OtherAddonsData.lua (the owner's decisions, 2026-12-01); how each addon asks, and where that
+-- was read in its source, is in docs\notes\first-run-windows.md.
+--
+-- A new player was met by a row of windows from the addons LittleTurtle installs: OneForAll's
+-- setup, Questie's objective chooser, QuestieTrace's consent, Spoken's welcome, two questions on
+-- OpenMap's map. This feature writes the answer into each addon's saved settings before the
+-- addon decides whether to ask. Baganator's welcome is left alone (the owner: "for baganator
+-- just leave it's popup for now"), and so are the "a newer version is available" notices.
+--
+-- Every question or setting is a "prompt" below. Each names the moment it has to be answered at:
+--   "loaded"  LittleTurtle's ADDON_LOADED: the addon decides in its PLAYER_LOGIN handler
+--   "login"   PLAYER_LOGIN: it decides later than that (Questie at the end of its start-up,
+--             Spoken when the world has loaded)
+--   "pass"    the normal pass after login (Core\Setup.lua): Forever Fishing, whose settings are
+--             only built at its own login and would be wiped if written earlier
+-- The first two are the feature's `early` (Core\Setup.lua); the pass runs every prompt again, so
+-- that switching the feature on in the middle of a session answers what is still open.
+--
+-- The rules, for every thing a prompt writes:
+--   Only while it is open. A question is open while the addon's own flag says it was not
+--   answered; a setting while LittleTurtle has not set it and it is on the addon's default
+--   (Forever Fishing's levels: while none is saved). What the player, or an earlier install,
+--   answered is left, and nothing is recorded for it.
+--   Recorded first. What the thing held goes into the backup (first write wins, nil included):
+--   LittleTurtleDB.account.addons[id] = { was = ... } for what the account shares, the
+--   character's record (backup[id]) for Spoken's invitation, which Spoken keeps per profile.
+--   What LittleTurtle wrote goes into the feature's ledger ("ofa.welcomeSeen", "q.iconTheme",
+--   "om.friendsShare", "ff.Sound_MusicVolume", ...), like every other feature's.
+--   Changed by the player since: left, and remembered as theirs.
+--   Switched off: a thing gets back what it held, but only where it still holds what
+--   LittleTurtle wrote. The keys of one answer go back together or not at all.
+--   /lt addons sets the settings again (the sound levels, Spoken's invitation, the notices),
+--   also over the player's own. A question the player answered is never answered again.
+--
+-- Nothing here may break another addon, or raise an error because one changed: every table is
+-- looked at before it is used, every prompt runs in an error trap, and a prompt whose addon,
+-- table or function is not there does nothing and says so on the help page.
+local _, ns = ...
+
+local KEY = "addons"
+local NEWS_QUIET = 10 -- seconds after login in which OneForAll's news do not open (it asks for them after 6)
+
+local M = ns:NewModule("OtherAddons", {
+    title = "Other addons",
+    desc = "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before.",
+    defaultEnabled = true,
+    section = "Setup",
+    order = 47,
+})
+
+local function InCombat()
+    return InCombatLockdown and InCombatLockdown()
+end
+
+local function AddOnLoaded(name)
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return true end -- can't ask: its globals decide
+    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
+    return not ok or loaded == true
+end
+
+-- True when the game says the addon is loaded; false when it is not, or the game can't be asked.
+local function Installed(name)
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
+    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
+    return ok and loaded == true
+end
+
+-- A game setting as text, or nil when this client has none of that name.
+local function GetVar(name)
+    local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
+    if not getter then return nil end
+    local ok, value = pcall(getter, name)
+    if ok and value ~= nil then return tostring(value) end
+end
+
+local function SetVar(name, value)
+    local setter = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if not setter then return false end
+    local ok, result = pcall(setter, name, value)
+    return ok and result ~= false
+end
+
+-- What the data file says for one addon, read each time: a later version says something else.
+local function Data(group)
+    local data = ns.otherAddons
+    local lines = type(data) == "table" and data[group]
+    return type(lines) == "table" and lines or {}
+end
+
+-- A line of the data file as a thing's target: whether there is such a line, and its value.
+local function Line(group, name)
+    local value = Data(group)[name]
+    return value ~= nil, value
+end
+
+-- True while the data file has anything for the addon.
+local function Has(group)
+    return next(Data(group)) ~= nil
+end
+
+-- An addon that could not be told about a change shows it after a reload; the help window then
+-- offers one.
+local function WantReload()
+    ns.reloadNeeded = true
+end
+
+------------------------------------------------------------------------------------------------
+-- OneForAll: its setup window, and its news
+--
+-- The setup window opens 4 seconds after login while OneForAllDB.welcomeSeen is not the id of
+-- the current window; OneForAll.WelcomeDue() says whether it is due. Marked as seen with that
+-- id, and checked with its own function: if a later OneForAll has another window, the write is
+-- taken back and the window shows itself.
+--
+-- The news ("Noteworthy changes") have no setting. At its PLAYER_LOGIN OneForAll hands
+-- OneForAll.ShowNews to a 6 second timer when there are news the player has not seen. So while
+-- the feature is on, that function is replaced at every load by one that does nothing, and put
+-- back NEWS_QUIET seconds after login: the timer finds the quiet one, and /ofa news, which
+-- looks the function up when it is typed, finds OneForAll's own again. Nothing of OneForAll's
+-- is saved or changed by this, so the news are simply waiting when the feature is switched off.
+
+local function OneForAllSaved()
+    if type(OneForAllDB) == "table" and type(OneForAll) == "table" then return OneForAllDB end
+end
+
+local function WelcomeDue()
+    local ok, due = pcall(OneForAll.WelcomeDue)
+    return ok and due == true
+end
+
+local news -- this session's stand-in for OneForAll.ShowNews: { original, quiet, stand }
+
+local function QuietNews()
+    if news or Data("oneForAll").quietNews ~= true then return end
+    local addon = OneForAll
+    if type(addon) ~= "table" or type(addon.ShowNews) ~= "function" then return end
+    local original = addon.ShowNews
+    local wrap = { original = original, quiet = true }
+    wrap.stand = function(...)
+        if wrap.quiet then return end -- asked for by OneForAll itself, after login
+        return original(...)
+    end
+    news = wrap
+    addon.ShowNews = wrap.stand
+end
+
+-- Ends the quiet time. OneForAll's own function is put back where the stand-in still is; where
+-- another addon has put its own on top, the stand-in stays and passes every call on.
+local function LoudNews()
+    if not (news and news.quiet) then return end
+    news.quiet = false
+    local addon = OneForAll
+    if type(addon) == "table" and addon.ShowNews == news.stand then addon.ShowNews = news.original end
+end
+
+------------------------------------------------------------------------------------------------
+-- Questie: its objective chooser
+--
+-- "Welcome to Questie" is shown at the end of Questie's start-up (which begins at PLAYER_LOGIN
+-- and runs over many frames) while Questie.db.global.tutorialObjectiveTypeChosen is false and
+-- the game has the setting questPOI. The "Blizzard Objectives" button sets the icon theme,
+-- switches Questie's own objective icons off and the game's objectives on, and redraws
+-- (QuestieOptionsUtils.ExecuteTheme(nil, "blizzard")). Written at PLAYER_LOGIN, Questie reads all
+-- of it as it starts and nothing has to be redrawn. Written once Questie has started (the
+-- feature switched on in the middle of a session), its own function does the redrawing. Written
+-- while it is still starting, half of Questie would have read the old values: that waits for
+-- the next login.
+
+local function QuestieModule(name)
+    local loader = QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
+    local ok, module = pcall(loader.ImportModule, loader, name)
+    return ok and type(module) == "table" and module or nil
+end
+
+-- Questie's own way of applying an icon theme, which is not a public function. False when it
+-- could not be run: the change then shows after a reload.
+local function QuestieTheme(theme)
+    local utils = QuestieModule("QuestieOptionsUtils")
+    if not utils or type(utils.ExecuteTheme) ~= "function" then return false end
+    return (pcall(utils.ExecuteTheme, nil, theme))
+end
+
+-- Its own way of drawing every quest mark again, for values that were put back.
+local function QuestieRedraw()
+    local quest = QuestieModule("QuestieQuest")
+    if not quest or type(quest.SmoothReset) ~= "function" then return false end
+    return (pcall(quest.SmoothReset, quest))
+end
+
+------------------------------------------------------------------------------------------------
+-- OpenMap: its two questions on the map, and its news
+--
+-- One table of settings for the account (OpenMapDB.worldmap). "Choose your map" is asked the
+-- first time the map opens on a new install: presetAsked is nil until OpenMap's PLAYER_LOGIN,
+-- which makes it false on a new install (its module's `fresh`) and true on any other. "Share
+-- where you are" is asked 0.2 seconds after a map opening while neither shareAsked nor
+-- friendsShare is set. Its sender looks at friendsShare every 2 seconds, so the value alone
+-- starts and stops the sharing. After an update it says so in chat and pulses its button while
+-- newsSeen is a version other than its newest notes'.
+
+local function OpenMapSaved()
+    local saved = OpenMapDB
+    local db = type(saved) == "table" and saved.worldmap
+    if type(db) == "table" and AddOnLoaded("OpenMap") then return db end
+end
+
+local function OpenMapModule()
+    local addon = OpenMap
+    if type(addon) ~= "table" or type(addon.GetModule) ~= "function" then return nil end
+    local ok, module = pcall(addon.GetModule, addon, "worldmap")
+    return ok and type(module) == "table" and module or nil
+end
+
+-- The version of OpenMap's newest notes, as it writes it into newsSeen.
+local function OpenMapNewest()
+    local addon = OpenMap
+    local log = type(addon) == "table" and addon.MapChangelog
+    local first = type(log) == "table" and log[1]
+    local version = type(first) == "table" and first.version
+    if type(version) == "string" and version ~= "" then return version end
+end
+
+------------------------------------------------------------------------------------------------
+-- Spoken: its welcome, and its invitation in chat
+--
+-- Spoken's settings are reached through the environment its files run in (the global
+-- SpokenEnv): SpokenEnv.Addon.db, an AceDB object made at its own ADDON_LOADED. The welcome is
+-- decided at the first PLAYER_ENTERING_WORLD (global.Welcomed, one for the account); the
+-- invitation is read 10 seconds after that (profile.Contribute.HideFeedback, in the profile in
+-- use, which is the character's own unless the player chose a shared one).
+
+local function SpokenSaved()
+    local env = SpokenEnv
+    if type(env) ~= "table" then return nil, "absent" end
+    local addon = rawget(env, "Addon")
+    local db = type(addon) == "table" and addon.db
+    if type(db) ~= "table" or type(db.global) ~= "table" or type(db.profile) ~= "table" then return nil, "unknown" end
+    return db
+end
+
+------------------------------------------------------------------------------------------------
+-- Forever Fishing: the other sounds while fishing
+--
+-- While its fishing bar is open, Forever Fishing sets music, ambience and dialogue to the level
+-- saved in ForeverFishingDB.soundFocusVolumes[<the game's variable>] (0 to 1), or to nothing
+-- when none is saved. It reads the levels each time the bar opens, so saving one is all it
+-- takes. Its settings are built at its own PLAYER_LOGIN, and a table that exists before that
+-- looks like an old save and is reset: nothing is written before the pass, and only into a
+-- table that its login has been through (uiSchemaVersion). The same reset empties the levels
+-- whenever its author changes the settings' format: a level that is gone is written again.
+--
+-- The level is the data file's, or the player's own where that is lower, so that nobody's music
+-- gets louder while fishing. While Forever Fishing's own mix is in force the game's variables
+-- hold its values, not the player's: then its record of what to put back (soundRestore, `old`)
+-- is used, and where that does not have the channel, the level waits for the next login.
+
+local function ForeverFishingSaved()
+    local addon = ForeverFishing
+    if type(addon) ~= "table" then return nil, "absent" end
+    local db = addon.db
+    if type(db) ~= "table" or db ~= ForeverFishingDB or type(db.uiSchemaVersion) ~= "number" then return nil, "unknown" end
+    return db
+end
+
+-- True while Forever Fishing has changed a sound variable and not put it back.
+local function FishingMix(db)
+    local record = db.soundRestore
+    if type(record) == "table" and next(record) ~= nil then return true end
+    local addon = ForeverFishing
+    return type(addon) == "table" and addon.soundFocusSession and true or false
+end
+
+local function Level(value)
+    value = tonumber(value)
+    if value and value >= 0 and value <= 1 then return value end
+end
+
+-- The player's own level of a channel, 0 to 1; nil when it can't be told right now.
+local function PlayerLevel(db, name)
+    if FishingMix(db) then
+        local record = db.soundRestore
+        local entry = type(record) == "table" and record[name]
+        return type(entry) == "table" and Level(entry.old) or nil
+    end
+    return Level(GetVar(name))
+end
+
+-- What a channel gets: the data file's level, or the player's own where that is lower, in
+-- whole percent and never rounded up.
+local function FishingLevel(db, name)
+    local wanted = Level(Data("foreverFishing").level)
+    if not wanted then return false end
+    local own = PlayerLevel(db, name)
+    if not own then return true, nil end
+    return true, math.floor(math.min(wanted, own) * 100 + 0.0001) / 100
+end
+
+local function FishingChannels()
+    local channels = Data("foreverFishing").channels
+    return type(channels) == "table" and channels or {}
+end
+
+------------------------------------------------------------------------------------------------
+-- The prompts
+--
+-- A prompt:
+--   key, addon, label, said   its name in the surroundings, the addon as players are told of
+--                             it, what the help page calls it, and how the page says it was
+--                             answered
+--   at                        "loaded", "login" or "pass", see the header
+--   shared                    true for what the account shares, false for the character's
+--   find()                    the addon's table, or nil and "absent" (not installed) or
+--                             "unknown" (installed, but what the prompt needs is not there)
+--   open(found)               true while the question is unanswered
+--   things                    what is written (a list, or a function that returns one):
+--       id                    its name in the ledger and in the backup
+--       read(found)           what it holds now
+--       write(found, value)   sets it; false when that failed
+--       target(found)         whether the data file has a line for it, and the value it gets
+--                             (nil when that can't be worked out right now)
+--       open(found, live, claimed)  for a setting: true while it is LittleTurtle's to set
+--   setting                   not a question: /lt addons sets it again over the player's own
+--   together                  its things are one answer: put back together or not at all
+--   quiet                     housekeeping at every load: not said in chat
+--   can(found, moment, plan)  false while it can't be written now: it waits for the next login
+--   check(found)              false when the addon did not take the answer: the write is undone
+--   after(found, moment)      tells the addon (moment "restore": the values were put back)
+--   shown(where)              the state the help page shows for it (see StateOf)
+
+local PROMPTS = {
+    {
+        key = "ofa.welcome", addon = "OneForAll", label = "OneForAll's setup window", said = "setup window skipped",
+        at = "loaded", shared = true,
+        find = function()
+            local db = OneForAllSaved()
+            if not db then return nil, "absent" end
+            if type(OneForAll.WelcomeDue) ~= "function" then return nil, "unknown" end
+            return db
+        end,
+        open = function() return WelcomeDue() end,
+        check = function() return not WelcomeDue() end,
+        things = {
+            { id = "ofa.welcomeSeen",
+              read = function(db) return db.welcomeSeen end,
+              write = function(db, value) db.welcomeSeen = value end,
+              target = function() return Line("oneForAll", "welcomeSeen") end },
+        },
+    },
+    {
+        -- (nothing is written for this one: see QuietNews)
+        key = "ofa.news", addon = "OneForAll", label = "OneForAll's news popup", said = "news popup off",
+        at = "loaded", shared = true, quiet = true, things = {},
+        find = function()
+            if not OneForAllSaved() or Data("oneForAll").quietNews ~= true then return nil, "absent" end
+            if not news and type(OneForAll.ShowNews) ~= "function" then return nil, "unknown" end
+            return true
+        end,
+        shown = function() return "ours" end,
+    },
+    {
+        key = "questie", addon = "Questie", label = "Questie's objective question", said = "Blizzard objectives",
+        at = "login", shared = true, together = true,
+        find = function()
+            local questie = Questie
+            if type(questie) ~= "table" then return nil, "absent" end
+            local db = questie.db
+            local global, profile = type(db) == "table" and db.global, type(db) == "table" and db.profile
+            -- (before Questie's own ADDON_LOADED its db is a placeholder without these)
+            if type(global) ~= "table" or type(profile) ~= "table" then return nil, "unknown" end
+            return { global = global, profile = profile }
+        end,
+        -- (Questie only asks on a client that has the game's own quest objectives)
+        open = function(found) return not found.global.tutorialObjectiveTypeChosen and GetVar("questPOI") ~= nil end,
+        can = function(_, moment, plan)
+            if moment == "pass" and Questie.started ~= true then return false end -- still starting
+            for _, step in ipairs(plan) do
+                -- a game setting is not changed in combat
+                if step.thing.id == "q.questPOI" and step.verdict == "set" and InCombat() then return false end
+            end
+            return true
+        end,
+        after = function(found, moment)
+            if Questie.started ~= true then return end -- it reads these as it starts
+            local told
+            if moment == "restore" then told = QuestieRedraw() else told = QuestieTheme(found.profile.iconTheme) end
+            if not told then WantReload() end
+        end,
+        things = {
+            { id = "q.chosen",
+              read = function(found) return found.global.tutorialObjectiveTypeChosen and true or false end,
+              write = function(found, value) found.global.tutorialObjectiveTypeChosen = value end,
+              target = function() return Has("questie"), true end },
+            { id = "q.iconTheme",
+              read = function(found) return found.profile.iconTheme end,
+              write = function(found, value) found.profile.iconTheme = value end,
+              target = function() return Line("questie", "iconTheme") end },
+            { id = "q.enableObjectives",
+              read = function(found) return found.profile.enableObjectives ~= false end,
+              write = function(found, value) found.profile.enableObjectives = value end,
+              target = function() return Line("questie", "enableObjectives") end },
+            { id = "q.questPOI",
+              read = function() return GetVar("questPOI") end,
+              write = function(_, value) return SetVar("questPOI", value) end,
+              target = function() return Line("questie", "questPOI") end },
+        },
+    },
+    {
+        -- QuestieTrace asks in its PLAYER_LOGIN handler while its consent is nil. Its saved
+        -- table is the global QuestieTrace, which does not exist on a new install; the handler
+        -- keeps the consent of a table it finds (EnsureSavedVariables in its QuestieTrace.lua).
+        key = "trace", addon = "QuestieTrace", label = "QuestieTrace's question", said = "no data collection",
+        at = "loaded", shared = true,
+        find = function()
+            -- (QuestieTraceCore is its code's own table: there once its files have run)
+            if type(QuestieTraceCore) ~= "table" or not AddOnLoaded("QuestieTrace") then return nil, "absent" end
+            return true
+        end,
+        open = function()
+            local saved = QuestieTrace
+            local settings = type(saved) == "table" and saved.settings
+            return not (type(settings) == "table" and settings.dataCollectionConsent ~= nil)
+        end,
+        things = {
+            { id = "qt.consent",
+              read = function()
+                  local saved = QuestieTrace
+                  local settings = type(saved) == "table" and saved.settings
+                  if type(settings) == "table" then return settings.dataCollectionConsent end
+              end,
+              write = function(_, value)
+                  if type(QuestieTrace) ~= "table" then
+                      if value == nil then return end
+                      QuestieTrace = {}
+                  end
+                  if type(QuestieTrace.settings) ~= "table" then
+                      if value == nil then return end
+                      QuestieTrace.settings = {}
+                  end
+                  QuestieTrace.settings.dataCollectionConsent = value
+              end,
+              target = function() return Line("questieTrace", "consent") end },
+        },
+    },
+    {
+        key = "om.preset", addon = "OpenMap", label = "OpenMap's map question", said = "its own map style",
+        at = "loaded", shared = true,
+        find = function()
+            local db = OpenMapSaved()
+            if not db then return nil, "absent" end
+            return db
+        end,
+        open = function(db)
+            if db.presetAsked == false then return true end
+            local module = OpenMapModule()
+            return db.presetAsked == nil and module ~= nil and module.fresh == true
+        end,
+        things = {
+            { id = "om.presetAsked",
+              -- (on a new install it is nil until OpenMap's login makes it false: "not asked
+              -- yet" is what it stands for, and what it gets back)
+              read = function(db)
+                  if db.presetAsked == nil then
+                      local module = OpenMapModule()
+                      if module and module.fresh == true then return false end
+                  end
+                  return db.presetAsked
+              end,
+              write = function(db, value) db.presetAsked = value end,
+              target = function() return Line("openMap", "presetAsked") end },
+        },
+    },
+    {
+        key = "om.share", addon = "OpenMap", label = "OpenMap's sharing question", said = "sharing on",
+        at = "loaded", shared = true, together = true,
+        find = function()
+            local db = OpenMapSaved()
+            if not db then return nil, "absent" end
+            if db.friendsShare == nil then return nil, "unknown" end -- a version without sharing
+            return db
+        end,
+        open = function(db) return not db.shareAsked and not db.friendsShare end,
+        things = {
+            { id = "om.friendsShare",
+              read = function(db) return db.friendsShare end,
+              write = function(db, value) db.friendsShare = value end,
+              target = function() return Line("openMap", "friendsShare") end },
+            { id = "om.shareAsked",
+              read = function(db) return db.shareAsked end,
+              write = function(db, value) db.shareAsked = value end,
+              target = function() return Data("openMap").friendsShare ~= nil, true end },
+        },
+    },
+    {
+        key = "om.news", addon = "OpenMap", label = "OpenMap's what's new", said = "what's new quiet",
+        at = "loaded", shared = true, setting = true, quiet = true,
+        find = function()
+            local db = OpenMapSaved()
+            if not db or Data("openMap").quietNews ~= true then return nil, "absent" end
+            if db.newsSeen == nil or not OpenMapNewest() then return nil, "unknown" end
+            return db
+        end,
+        -- (with nothing to tell right now it is kept quiet all the same)
+        shown = function(where) return where == "own" and "ours" or where end,
+        things = {
+            { id = "om.newsSeen",
+              read = function(db) return db.newsSeen end,
+              write = function(db, value) db.newsSeen = value end,
+              target = function() return true, OpenMapNewest() end,
+              -- (false is a new install: OpenMap sets the version itself and says nothing)
+              open = function(_, live) return live ~= false end },
+        },
+    },
+    {
+        key = "spoken.welcome", addon = "Spoken", label = "Spoken's welcome", said = "welcome skipped",
+        at = "login", shared = true,
+        find = SpokenSaved,
+        open = function(db) return not db.global.Welcomed end,
+        things = {
+            { id = "spoken.Welcomed",
+              read = function(db) return db.global.Welcomed end,
+              write = function(db, value) db.global.Welcomed = value end,
+              target = function() return Line("spoken", "welcomed") end },
+        },
+    },
+    {
+        key = "spoken.feedback", addon = "Spoken", label = "Spoken's feedback invitation", said = "feedback invitation hidden",
+        at = "login", shared = false, setting = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if not db then return nil, why end
+            if type(db.profile.Contribute) ~= "table" then return nil, "unknown" end
+            return db.profile.Contribute
+        end,
+        things = {
+            { id = "spoken.HideFeedback",
+              read = function(contribute) return contribute.HideFeedback and true or false end,
+              write = function(contribute, value) contribute.HideFeedback = value end,
+              target = function() return Line("spoken", "hideFeedback") end,
+              open = function(_, live, claimed) return not claimed and live == false end },
+        },
+    },
+    {
+        -- Shortest Path fills in its defaults at its own ADDON_LOADED and decides at its
+        -- PLAYER_LOGIN whether to say what is new.
+        key = "sp.news", addon = "Shortest Path", label = "Shortest Path's what's new", said = "what's new off",
+        at = "loaded", shared = true, setting = true,
+        find = function()
+            local db = ShortestPathForeverDB
+            if type(db) ~= "table" or not AddOnLoaded("ShortestPathForever") then return nil, "absent" end
+            if db.whatsNew == nil then return nil, "unknown" end -- a version without the setting
+            return db
+        end,
+        things = {
+            { id = "sp.whatsNew",
+              read = function(db) return db.whatsNew end,
+              write = function(db, value) db.whatsNew = value end,
+              target = function() return Line("shortestPath", "whatsNew") end,
+              open = function(_, live, claimed) return not claimed and live == true end },
+        },
+    },
+    {
+        key = "ff", addon = "Forever Fishing", label = "Forever Fishing's sound levels",
+        at = "pass", shared = true, setting = true,
+        find = ForeverFishingSaved,
+        -- "other sounds at 20% while fishing, not muted", or each channel where they differ
+        said = function(db)
+            local levels, same = {}, true
+            for i, name in ipairs(FishingChannels()) do
+                local saved = type(db.soundFocusVolumes) == "table" and Level(db.soundFocusVolumes[name])
+                if not saved then
+                    local _, target = FishingLevel(db, name)
+                    saved = target or Level(Data("foreverFishing").level) or 0
+                end
+                levels[i] = math.floor(saved * 100 + 0.5)
+                if levels[i] ~= levels[1] then same = false end
+            end
+            if same then return ("other sounds at %d%% while fishing, not muted"):format(levels[1] or 0) end
+            local words = {}
+            for i, name in ipairs(FishingChannels()) do
+                words[i] = ("%s %d%%"):format((name:match("^Sound_(%a-)Volume$") or name):lower():gsub("^dialog$", "dialogue"), levels[i])
+            end
+            return table.concat(words, ", ") .. " while fishing"
+        end,
+        -- One thing per channel of the data file, and one for each that an earlier version set
+        -- and this one no longer names: those are given back.
+        things = function()
+            local things, listed = {}, {}
+            local function Thing(name, wanted)
+                listed["ff." .. name] = true
+                things[#things + 1] = { id = "ff." .. name,
+                    read = function(db)
+                        return type(db.soundFocusVolumes) == "table" and Level(db.soundFocusVolumes[name]) or nil
+                    end,
+                    write = function(db, value)
+                        if type(db.soundFocusVolumes) ~= "table" then
+                            if value == nil then return end
+                            db.soundFocusVolumes = {}
+                        end
+                        db.soundFocusVolumes[name] = value
+                        if next(db.soundFocusVolumes) == nil then db.soundFocusVolumes = nil end
+                    end,
+                    target = function(db)
+                        if not wanted then return false end
+                        return FishingLevel(db, name)
+                    end,
+                    -- (no level saved: its default, which mutes, or its reset of the settings)
+                    open = function(_, live) return live == nil end }
+            end
+            for _, name in ipairs(FishingChannels()) do
+                if type(name) == "string" and not listed["ff." .. name] then Thing(name, true) end
+            end
+            local store = ns.db.account.addons
+            for _, known in ipairs({ type(store) == "table" and store or {}, ns:Ours(KEY, true), ns:Kept(KEY, true) }) do
+                for id in pairs(known) do
+                    local name = type(id) == "string" and id:match("^ff%.(.+)$")
+                    if name and not listed[id] then Thing(name, false) end
+                end
+            end
+            table.sort(things, function(a, b) return a.id < b.id end)
+            return things
+        end,
+    },
+}
+
+local ADDONS = { "OneForAll", "Questie", "QuestieTrace", "OpenMap", "Spoken", "Shortest Path", "Forever Fishing" } -- the order of the help page
+
+------------------------------------------------------------------------------------------------
+-- Judging and answering
+
+local fresh = {}  -- fresh[prompt key] = { ids = { [id] = value }, early = true }: answered in this session
+local broken = {} -- broken[prompt key] = true: it raised an error, or its addon did not take the answer
+
+local function Things(prompt)
+    if type(prompt.things) == "function" then return prompt.things() end
+    return prompt.things
+end
+
+-- Two values of a setting are the same; numbers within half a thousandth (a sound level that
+-- went through the game's variables and came back).
+local function Same(a, b)
+    if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0005 end
+    return a == b
+end
+
+-- What LittleTurtle set and what the player has taken over, for the account or the character,
+-- to read. (The account's are read before the character is known.)
+local function View(shared)
+    return ns:Ours(KEY, shared), ns:Kept(KEY, shared)
+end
+
+-- The backup: for the account, or in this character's record. `create` makes it (for the
+-- character, the record too: see ns:EarlyState).
+local function Store(shared, create, state)
+    if shared then
+        local account = ns.db.account
+        if create and type(account.addons) ~= "table" then account.addons = {} end
+        return type(account.addons) == "table" and account.addons or nil
+    end
+    state = state or ns:FeatureState(KEY) or (create and ns:EarlyState(KEY)) or nil
+    if not state then return nil end
+    if type(state.backup) ~= "table" then
+        if not create then return nil end
+        state.backup = {}
+    end
+    return state.backup
+end
+
+local function Tidy()
+    local account = ns.db.account
+    if type(account.addons) == "table" and next(account.addons) == nil then account.addons = nil end
+end
+
+-- The feature's ledger (Core\Setup.lua). The character's needs its record, which the pass has
+-- not made yet at PLAYER_LOGIN.
+local function Ledger(shared)
+    if not shared and not ns:FeatureState(KEY) then ns:EarlyState(KEY) end
+    return ns:Ledger(KEY, shared)
+end
+
+-- What is to be done with each thing of a prompt. Nothing is written by this. Returns a list of
+-- { thing, live, target, verdict }:
+--   "set"      write the target: the question is open, or the setting is LittleTurtle's to
+--              set, or it still holds what LittleTurtle wrote and the data file says another
+--              value by now, or the player asked for the settings again (`force`)
+--   "same"     it holds the target, and LittleTurtle has written it before
+--   "keep"     LittleTurtle wrote it and the player changed it since: left
+--   "own"      answered or set before LittleTurtle got to it: left, and nothing recorded
+--   "wait"     what to write can't be worked out right now
+--   "release"  the data file no longer has a line for it, and LittleTurtle had written it
+--   "none"     the data file has no line for it
+local function Judge(prompt, found, ours, theirs, store, force)
+    local plan = {}
+    local open = prompt.open ~= nil and prompt.open(found) and true or false
+    for _, thing in ipairs(Things(prompt)) do
+        local id = thing.id
+        local live = thing.read(found)
+        local wanted, target = thing.target(found)
+        local mine = ours[id]
+        local claimed = mine ~= nil or theirs[id] ~= nil or store[id] ~= nil
+        local verdict
+        if not wanted then
+            verdict = claimed and "release" or "none"
+        elseif target == nil then
+            verdict = "wait"
+        elseif Same(live, target) then
+            verdict = claimed and "same" or "own"
+        elseif open or (thing.open ~= nil and thing.open(found, live, claimed)) or (force and prompt.setting) then
+            verdict = "set"
+        elseif mine ~= nil and Same(ns.Fingerprint(live), mine) then
+            verdict = "set"
+        elseif claimed then
+            verdict = "keep"
+        else
+            verdict = "own"
+        end
+        plan[#plan + 1] = { thing = thing, live = live, target = target, verdict = verdict }
+    end
+    return plan
+end
+
+-- Answers one prompt: judges its things, writes what is to be written (what it held saved
+-- first), and writes down in the ledger how each was left. Returns "answered" when something
+-- was written, "later" when it has to wait for the next login, "failed" when the addon did not
+-- take it (everything this call wrote is then undone), the reason when the addon is not there,
+-- and nil when there was nothing to do.
+local function Answer(prompt, moment, force, state)
+    local found, why = prompt.find()
+    if not found then return why or "absent" end
+    local shared = prompt.shared
+    local ours, theirs = View(shared)
+    local plan = Judge(prompt, found, ours, theirs, Store(shared, false, state) or {}, force)
+
+    local writes, notes = false, false
+    for _, step in ipairs(plan) do
+        local verdict, mine = step.verdict, ours[step.thing.id]
+        if verdict == "set" or verdict == "release" then
+            writes = true
+        elseif verdict == "keep" and mine ~= nil then
+            notes = true -- newly the player's
+        elseif verdict == "same" and (mine == nil or not Same(mine, ns.Fingerprint(step.target))) then
+            notes = true -- LittleTurtle's again
+        end
+    end
+    if not (writes or notes) then return nil end
+    if writes and prompt.can and not prompt.can(found, moment, plan) then return "later" end
+
+    local ledger = Ledger(shared)
+    local store = Store(shared, true, state)
+    local done, made, failed = {}, {}, false
+    for _, step in ipairs(plan) do
+        if step.verdict == "set" then
+            local id = step.thing.id
+            if store[id] == nil then
+                store[id] = { was = step.live } -- first write wins
+                made[id] = true
+            end
+            done[#done + 1] = step
+            if step.thing.write(found, step.target) == false then failed = true break end
+        end
+    end
+    if not failed and #done > 0 and prompt.check and not prompt.check(found) then failed = true end
+    if failed then
+        for _, step in ipairs(done) do step.thing.write(found, step.live) end
+        for id in pairs(made) do store[id] = nil end
+        Tidy()
+        return "failed"
+    end
+
+    -- What the data file no longer names goes back to what it was, if it is still as
+    -- LittleTurtle left it; the things of one answer together or not at all.
+    local function Untouched(step)
+        local mine = ours[step.thing.id]
+        return store[step.thing.id] ~= nil and mine ~= nil and Same(ns.Fingerprint(step.live), mine)
+    end
+    local together = true
+    for _, step in ipairs(plan) do
+        if step.verdict == "release" and prompt.together and not Untouched(step) then together = false end
+    end
+
+    local changed = #done > 0
+    for _, step in ipairs(plan) do
+        local id, verdict = step.thing.id, step.verdict
+        if verdict == "set" or verdict == "same" then
+            ledger:Settle(id, verdict, step.target)
+        elseif verdict == "keep" then
+            ledger:Settle(id, "keep")
+        elseif verdict == "release" then
+            if together and Untouched(step) then
+                step.thing.write(found, store[id].was)
+                ledger:Settle(id, "back")
+                changed = true
+            else
+                ledger:Settle(id, "drop")
+            end
+            store[id] = nil
+        end
+    end
+    Tidy()
+    if changed and prompt.after then prompt.after(found, moment) end
+    if #done == 0 then return nil end
+
+    if not prompt.quiet then
+        local told = fresh[prompt.key]
+        if not told or told.told then
+            told = { ids = {}, early = moment ~= "pass" }
+            fresh[prompt.key] = told
+        end
+        for _, step in ipairs(done) do told.ids[step.thing.id] = step.target end
+    end
+    return "answered"
+end
+
+-- Answers a prompt with its errors trapped: an addon that has changed makes its prompt do
+-- nothing, and never raises an error at login.
+local function Run(prompt, moment, force, state)
+    local ok, result = pcall(Answer, prompt, moment, force, state)
+    if not ok then
+        broken[prompt.key] = true
+        ns:Debug("Other addons:", prompt.key, tostring(result))
+        return "failed"
+    end
+    if result == "failed" then broken[prompt.key] = true end
+    return result
+end
+
+-- Where a prompt stands, without writing anything; the second value is what `find` gave.
+--   "absent"   its addon is not installed
+--   "unknown"  the addon is there, but not what the prompt needs
+--   "open"     it would be answered now
+--   "later"    it waits: what to write can't be worked out right now
+--   "ours"     answered by LittleTurtle, and still so
+--   "theirs"   answered by LittleTurtle and changed by the player since
+--   "own"      answered before LittleTurtle got to it
+local function StateOf(prompt, state)
+    local ok, where, found = pcall(function()
+        local found, why = prompt.find()
+        if not found then return why or "absent" end
+        if broken[prompt.key] then return "unknown", found end
+        local ours, theirs = View(prompt.shared)
+        local plan = Judge(prompt, found, ours, theirs, Store(prompt.shared, false, state) or {}, false)
+        local has = {}
+        for _, step in ipairs(plan) do has[step.verdict] = true end
+        local where = has.keep and "theirs" or has.set and "open" or has.wait and "later" or has.same and "ours" or "own"
+        if prompt.shown then where = prompt.shown(where) end
+        return where, found
+    end)
+    if not ok then return "unknown" end
+    return where, found
+end
+
+------------------------------------------------------------------------------------------------
+-- The feature
+
+-- The early phase (Core\Setup.lua): before the other addons decide what to show.
+function M:Early(moment)
+    if moment == "loaded" then QuietNews() end
+    for _, prompt in ipairs(PROMPTS) do
+        if prompt.at == moment then Run(prompt, moment) end
+    end
+    if moment == "login" then
+        if news and news.quiet then
+            if C_Timer and C_Timer.After then C_Timer.After(NEWS_QUIET, LoudNews) else LoudNews() end
+        end
+        -- What is set for the account is put back by the character's record being there when
+        -- the feature is switched off, so there has to be one from now on.
+        if Store(true) then ns:EarlyState(KEY) end
+    end
+end
+
+-- "a", "a and b", "a, b and c"
+local function Join(words)
+    if #words < 2 then return words[1] or "nothing" end
+    return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
+end
+
+function M:Apply(state, force)
+    for _, prompt in ipairs(PROMPTS) do Run(prompt, "pass", force, state) end
+
+    -- What this session answered and has not said yet, by addon. What was answered before the
+    -- pass is counted for it here, so that a pass that brings the feature up to date says so.
+    local names, seen, sharing = {}, {}, false
+    for _, prompt in ipairs(PROMPTS) do
+        local told = fresh[prompt.key]
+        if told and not told.told then
+            told.told = true
+            if not seen[prompt.addon] then
+                seen[prompt.addon] = true
+                names[#names + 1] = prompt.addon
+            end
+            if told.ids["om.friendsShare"] == true then sharing = true end
+            if told.early then
+                local ledger = Ledger(prompt.shared)
+                for id, value in pairs(told.ids) do
+                    if ledger:Value(id) == ns.Fingerprint(value) then ledger:Settle(id, "set", value) end
+                end
+            end
+        end
+    end
+    if #names == 0 then return true end
+    local message = ("set up for you: %s."):format(Join(names))
+    if sharing then
+        message = message .. " OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off."
+    end
+    return true, message
+end
+
+-- Puts back what the feature wrote, where the thing still holds it. Returns false and why when
+-- an addon whose things are waiting to go back is not loaded: its backup then stays.
+function M:Restore(state)
+    LoudNews()
+    local stuck = {}
+    for _, prompt in ipairs(PROMPTS) do
+        local ok, why = pcall(function()
+            local shared = prompt.shared
+            local store = Store(shared, false, state)
+            if not store then return end
+            local things, any = Things(prompt), false
+            for _, thing in ipairs(things) do
+                if store[thing.id] ~= nil then any = true end
+            end
+            if not any then return end
+            local found = prompt.find()
+            if not found then return "it is not loaded" end
+
+            local ours, theirs = View(shared)
+            local steps, all = {}, true
+            for _, thing in ipairs(things) do
+                local entry = store[thing.id]
+                if entry ~= nil then
+                    local live, mine = thing.read(found), ours[thing.id]
+                    local _, target = thing.target(found)
+                    -- still what LittleTurtle wrote: as the ledger has it, or, for a thing the
+                    -- player had changed and has changed back, the value the data file names
+                    local still = (mine ~= nil and Same(ns.Fingerprint(live), mine))
+                        or (mine == nil and theirs[thing.id] and target ~= nil and Same(live, target))
+                    if not still then all = false end
+                    steps[#steps + 1] = { thing = thing, entry = entry, still = still and true or false }
+                end
+            end
+            local ledger, changed = Ledger(shared), false
+            for _, step in ipairs(steps) do
+                if step.still and (all or not prompt.together) then
+                    if step.thing.write(found, step.entry.was) == false then return "the game did not take it" end
+                    changed = true
+                end
+                store[step.thing.id] = nil
+                ledger:Settle(step.thing.id, "drop")
+            end
+            if changed and prompt.after then prompt.after(found, "restore") end
+        end)
+        if not ok or why then
+            stuck[#stuck + 1] = ("%s (%s)"):format(prompt.label, ok and why or "an error")
+        end
+    end
+    fresh, broken = {}, {}
+    Tidy()
+    if #stuck > 0 then
+        return false, "these could not be set back: " .. table.concat(stuck, ", ")
+    end
+    ns:Forget(KEY) -- the account's answers are no longer LittleTurtle's
+    return true, "the other addons have back what LittleTurtle had answered for you."
+end
+
+-- What the feature works with that can come and go: which prompts find their addon, and for
+-- Forever Fishing whether a level is waiting to be written and whether its own mix is in force
+-- (a level that could not be worked out for that is written at the next login that finds it
+-- released). The pass after login looks at the feature again when this is not what it was.
+function M:Surroundings()
+    local around = {}
+    for _, prompt in ipairs(PROMPTS) do
+        local ok, found = pcall(prompt.find)
+        if ok and found then
+            local token = prompt.key
+            if prompt.key == "ff" then
+                local okThings, things = pcall(Things, prompt)
+                for _, thing in ipairs(okThings and things or {}) do
+                    local okRead, live = pcall(thing.read, found)
+                    if okRead and live == nil and thing.target(found) then token = "ff:unset" break end
+                end
+                if token == "ff:unset" then
+                    local okMix, mix = pcall(FishingMix, found)
+                    if okMix and mix then token = token .. ":mix" end
+                end
+            end
+            around[#around + 1] = token
+        end
+    end
+    return table.concat(around, " ")
+end
+
+-- Its page in the help window (how the pages are written: Core\IntroWindow.lua): what was
+-- answered, addon by addon; that OpenMap shares the player's position, and where to switch
+-- that off; what is left to the player; then what could not be set, what waits, and what the
+-- player has changed since. What each answer writes is in the README.
+function M:Describe(state)
+    local applied = state ~= nil and state.status == "applied" and self.enabled
+    local phrases, unset, later, own, ownSeen = {}, {}, {}, {}, {}
+    local shares = false
+    for _, prompt in ipairs(PROMPTS) do
+        local where, found = StateOf(prompt, state)
+        -- Applied, something still open was not answerable now: it follows. Otherwise it is
+        -- what the feature answers when it is switched on.
+        local waits = where == "later" or (where == "open" and applied)
+        if where == "ours" or ((where == "open" or where == "later") and not applied) then
+            local said = prompt.said
+            if type(said) == "function" then
+                local ok, words = pcall(said, found)
+                said = ok and words or nil
+            end
+            if said then
+                phrases[prompt.addon] = phrases[prompt.addon] or {}
+                table.insert(phrases[prompt.addon], said)
+            end
+        elseif waits then
+            later[#later + 1] = prompt.label
+        elseif where == "unknown" then
+            unset[#unset + 1] = prompt.label .. ": not in this version of it."
+        elseif where == "theirs" and not ownSeen[prompt.addon] then
+            ownSeen[prompt.addon] = true
+            own[#own + 1] = prompt.addon
+        end
+        if prompt.key == "om.share" and (where == "open" or where == "later") then shares = "then" end
+    end
+    local map = OpenMapSaved()
+    local okShare, sharing = pcall(function() return map ~= nil and map.friendsShare == true end)
+    if okShare and sharing then shares = "now" end
+
+    local lines = { applied and "Set for you in the other addons, so they don't ask:" or "Sets these in the other addons, so they don't ask:" }
+    for _, addon in ipairs(ADDONS) do
+        if phrases[addon] then lines[#lines + 1] = ("- %s: %s"):format(addon, table.concat(phrases[addon], ", ")) end
+    end
+    if #lines == 1 then
+        lines[2] = applied and "- Nothing was waiting for an answer." or "- Nothing is waiting for an answer."
+    end
+    local blocks = { table.concat(lines, "\n") }
+
+    -- The one answer that sends something to other players: said in full, with the way out.
+    if shares then
+        blocks[#blocks + 1] = (shares == "now" and "OpenMap shares" or "With this on, OpenMap shares")
+            .. " your position, class and level with your guild and with friends who use OpenMap.\n"
+            .. "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\"."
+    end
+    if Installed("Baganator") then
+        blocks[#blocks + 1] = "Left to you:\n- Baganator asks once which bag view you want."
+    end
+    blocks[#blocks + 1] = ns.Listed("Not set:", unset)
+    blocks[#blocks + 1] = ns.Listed("Follows at your next login:", later)
+    local left = {}
+    if #own > 0 then left[1] = "Your changes in " .. Join(own) .. "." end
+    blocks[#blocks + 1] = ns.Listed("Left as you have it:", left)
+    return table.concat(blocks, "\n\n")
+end
+
+ns:RegisterFeature({
+    key = KEY, order = 6,
+    module = M,
+    title = M.title,
+    help = "answer the other addons' first-time questions that are still open, and set their settings again",
+    revision = 1,
+    targets = function() return ns.otherAddons end,
+    baseline = function() return {} end, -- the release v2 had no such feature: it set none of this
+    surroundings = function() return M:Surroundings() end,
+    early = function(moment) M:Early(moment) end,
+    apply = function(state, force) return M:Apply(state, force) end,
+    restore = function(state) return M:Restore(state) end,
+    describe = function(state) return M:Describe(state) end,
+})
