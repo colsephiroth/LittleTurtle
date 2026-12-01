@@ -1,0 +1,1 @@
+A better out-of-the-box setup for WoW: Forever. One install brings recommended addons and sets up layout, keybindings and settings on first login, with a switch to undo each.
