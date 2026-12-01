@@ -40,6 +40,7 @@
 --                                                     --   first login that has it
 --       changed = function() end,                     -- called after every apply and restore,
 --                                                     --   also one that failed
+--       early = function(moment) end,                 -- called before the pass, see "Early" below
 --       arguments = function(text) return true end,   -- /lt layout <text>; false stops the command
 --   })
 --
@@ -108,6 +109,20 @@
 -- back like any other (Release), if it is still as v2 left it. A feature without a `baseline`
 -- takes everything that differs as the player's. What was never applied (a part whose addon
 -- was missing) is applied as new in that same pass.
+--
+-- Early. The pass above runs a few seconds after the world has loaded. A feature that has to act
+-- before that (another addon decides at login whether to show its first-time window) names an
+-- `early` function. Boot calls it twice at every login while the feature's switch is on, whatever
+-- its record says:
+--   early("loaded")  at LittleTurtle's own ADDON_LOADED. LittleTurtleDB and the switches are
+--                    there. The character is not known yet: only what the account shares may be
+--                    read or recorded (ns:Ledger(key, true), LittleTurtleDB.account).
+--   early("login")   at PLAYER_LOGIN, before the world has loaded. The character is known:
+--                    ns:EarlyState(key) is its record, made if there is none.
+-- What it sets it records itself, the same way apply does (a backup, the ledger), so that restore
+-- can put it back; a record made early has no status and counts as not applied yet, and the pass
+-- then applies the feature as on any first login. An error in it is trapped. It is not kept out
+-- of combat: it may only write tables, never something the game protects.
 --
 -- apply and restore return false and a reason when they can't. An error counts the same, and
 -- still reaches the game's error handler.
@@ -321,7 +336,9 @@ function ns:Ledger(key, shared)
     local id = key .. (shared and "/account" or "/character")
     if open and open[id] then return open[id] end
 
-    local state = self:FeatureState(key)
+    -- (the account's ledger does not look at the character: it is asked for before the
+    -- character is known, by a feature's `early`)
+    local state = not shared and self:FeatureState(key) or nil
     local home, slot = state or {}, nil
     if shared then home, slot = self.db.account, key end
     local ledger = setmetatable({ home = home, slot = slot, feature = key, shared = shared and true or false }, Ledger)
@@ -513,11 +530,11 @@ end
 -- and this character together, or for one of them (`shared` true or false). For the help window.
 function ns:Kept(key, shared)
     local kept = {}
-    local state = self:FeatureState(key)
     if shared ~= false then
         for id in pairs(Slot(self.db.account, "theirs", key) or {}) do kept[id] = true end
     end
     if shared ~= true then
+        local state = self:FeatureState(key)
         for id in pairs(state and Slot(state, "theirs") or {}) do kept[id] = true end
     end
     return kept
@@ -882,6 +899,30 @@ function ns:RunSetup()
     end
 end
 
+-- The early phase (see the header): every feature that has an `early` and is switched on, in
+-- order. `moment` is "loaded" (LittleTurtle's ADDON_LOADED) or "login" (PLAYER_LOGIN). The
+-- switch is read from the saved data: the modules themselves are only enabled at PLAYER_LOGIN.
+function ns:RunEarly(moment)
+    for _, feature in ipairs(self.featureOrder) do
+        if feature.early and self.db.enabled[feature.module.name] then
+            Trap(feature.early, moment)
+        end
+    end
+end
+
+-- This character's record of a feature, made if there is none: for what a feature's `early`
+-- sets for the character before the pass has applied it. Only from PLAYER_LOGIN on, when the
+-- character is known. A record made here has no status: it counts as not applied yet, the pass
+-- applies the feature as usual, and switching the feature off before that still puts back what
+-- the record holds.
+function ns:EarlyState(key)
+    local features = self:CharState().features
+    if type(features[key]) ~= "table" then features[key] = {} end
+    local state = features[key]
+    if type(state.backup) ~= "table" then state.backup = {} end
+    return state
+end
+
 -- Called at PLAYER_LOGIN. The first pass waits until the world has loaded.
 function ns:StartSetup()
     self:RegisterEvent(watcher, "PLAYER_ENTERING_WORLD", function()
@@ -952,7 +993,8 @@ function ns:FeatureStatus(feature)
         end
         return "off", "Off", { "Off. Switch it on in the options." }
     end
-    if not state then
+    if not state or state.status == nil then
+        -- (no record, or one that only holds what the feature's `early` set before the pass)
         local missing = Missing(feature)
         if missing then
             local words = missing:gsub("^%l", string.upper)

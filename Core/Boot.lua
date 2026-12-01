@@ -1,4 +1,6 @@
 -- LittleTurtle: startup sequence. Listed last in the .toc so every module is registered.
+--   ADDON_LOADED  the saved data, the modules, the early phase ("loaded"), the options panel
+--   PLAYER_LOGIN  the modules switch on, the early phase ("login"), the setup pass is started
 local addonName, ns = ...
 
 local boot = {}
@@ -9,6 +11,9 @@ ns:RegisterEvent(boot, "ADDON_LOADED", function(_, _, loadedName)
     ns:UnregisterEvent(boot, "ADDON_LOADED")
     ns:InitDatabase()
     ns:InitModules()
+    -- What a setup feature has to do before the other addons decide what to show at login
+    -- (Core\Setup.lua, "Early"). The saved data and the switches are there from here on.
+    ns:RunEarly("loaded")
     ns:InitSettings()
 end)
 
@@ -18,6 +23,7 @@ end)
 ns:RegisterEvent(boot, "PLAYER_LOGIN", function()
     ns:UnregisterEvent(boot, "PLAYER_LOGIN")
     ns:EnableSavedModules()
+    ns:RunEarly("login")
     ns:StartSetup()
     ns:Debug("loaded version", ns.version)
 end)
