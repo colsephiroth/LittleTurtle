@@ -1,0 +1,245 @@
+# Map marks
+
+- What is here: the owner's rule (one source per kind of mark), who draws what, what the
+  feature sets in each addon, when and for whom, the game's minimap tracking, what is lost,
+  the feature's record, and what is easy to break.
+- Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
+- Code: `Modules/MapMarks.lua`, data in `Modules/MapMarksData.lua`.
+- The facts about each addon it sets:
+  - Shortest Path's town-services layer, and how it reacts to OpenMap: `shortest-path.md`.
+  - Questie's townsfolk pins and nameplate icons: `questie.md`.
+  - OneForAll's landmarks: `oneforall.md`.
+  - OpenMap, and the two decisions about entrances and unexplored areas: `openmap.md`.
+- Unverified in the game: `unverified.md`, under `Modules/MapMarks.lua`.
+- Still to do in game, and the decisions left with the owner: `open-items.md`, item 6.
+- Tests: `MARKS OK` and the Map marks part of `UPDATE OK` (`testing.md`).
+
+## The rule, and who draws what
+
+- **Map and minimap marks** (owner's rule, 2026-11-30: each kind of mark on the world map and the
+  minimap comes from one source, managed by LittleTurtle's apply step).
+  - Built on 2026-11-30 as the fifth setup feature, "Map marks": `Modules/MapMarks.lua`, with what
+    it sets in `Modules/MapMarksData.lua`, the command `/lt mapmarks`, a switch under Setup and a
+    page in the help window.
+  - Harness only, not seen in game (see `unverified.md`).
+  - No single addon covers everything: only Questie draws quest marks, only Shortest Path draws
+    routes and the arrow, only OneForAll draws zone transitions and library books.
+  - At their defaults, flight masters are drawn by all three on the world map, and boats and
+    zeppelins by Shortest Path and OneForAll; town marks can come from Shortest Path's town-services
+    layer (off by default), from Questie's townsfolk pins (innkeepers and mailboxes on by default)
+    and from the game's minimap tracking.
+  - OpenMap (added the same day) draws flight masters, boats, zeppelins, dungeon entrances and guild
+    members as well, all on by default.
+- The split, as the owner chose it:
+
+| Mark | Source |
+| --- | --- |
+| Town marks (innkeepers, repair, banks, mailboxes, auction house, class and profession trainers, weapon masters) | Shortest Path's town-services layer, on the map and the minimap |
+| Flight masters | Shortest Path on the world map (`mapFlightMasters`, its default); the game's own tracking on the minimap, because Shortest Path draws them on the world map only |
+| Quest marks (givers, turn-ins, objectives), on the map and the minimap | Questie |
+| Quest marks on nameplates | OneForAll (`qol.questMarks`: a sword or a bag with the progress), with Questie's nameplate icons off. Questie where OneForAll's are off (the owner, 2026-12-01: "yeah i like oneforall's nameplate marks better") |
+| Routes and the arrow, boats and zeppelins | Shortest Path |
+| Dungeon and raid entrances | OpenMap when it is loaded (its `icons` on, OneForAll's `lmDungeons` off); OneForAll otherwise |
+| Zone transitions, library books, guild dots | OneForAll |
+| The map itself (every zone joined into one map that zooms) | OpenMap, with its duplicate icons off and unexplored areas hidden |
+
+- The owner's reason for addon-drawn town marks instead of the game's tracking: one Shortest Path
+  setting covers both the world map and the minimap.
+- The owner had liked the first, smaller split (2026-11-30) and then asked about the remaining town
+  marks (class and profession trainers, vendors, repair, bank, auction house, stables), which
+  nothing showed: they are off by default both in Shortest Path's layer and in Questie's pins, and
+  OneForAll draws none of them (its windows only drop a temporary pin on request).
+
+## What the feature sets
+
+- What the feature sets (each line is in the data file, where the owner can change which kinds are
+  on; a line taken out is left as the player has it):
+  - Shortest Path: `townServiceRepair = true`; `townServiceBattlemaster`, `townServiceTransmog`,
+    `townServiceStable` = false; the other kinds that are on by default kept on (Innkeeper, Bank,
+    Mailbox, Auction, Class, Professions, Weapon); the six vendor kinds kept off; an entry of
+    `townServiceKinds` that says the opposite of its kind is cleared (only those: one that agrees,
+    or one for a group not in the data, stays); then `townServices = "all"` (`"important"` would be
+    the quieter map).
+    - `mapFlightMasters` and `minimapPins` are not set: both are on by default, and a player who has
+      switched one off in Shortest Path keeps that.
+  - The game's minimap tracking: off for Repair, Innkeeper, TrainerClass, TrainerProfession,
+    Auctioneer, Banker and Mailbox (the kinds Shortest Path now draws), on for TaxiNode.
+    Stablemaster, Battlemaster, TrivialQuests and the tracking spells are not touched.
+  - Questie: `townsfolkConfig["Flight Master"]`, `["Innkeeper"]`, `["Mailbox"]` = false.
+    - No other Questie setting; `global.tutorialObjectiveTypeChosen` in particular is left alone (an
+      earlier note here feared the chooser could undo the three keys; it does not write
+      `townsfolkConfig`).
+    - Since 2026-12-01 also `nameplateEnabled = false`, only while OneForAll's quest marks are on
+      for the character (the `questieWithOneForAll` list); `nameplateTargetFrameEnabled`, its icon
+      on the target frame, is left alone.
+  - OneForAll: `OneForAll.QoL.Set("lmFlight", false)` and `("lmTransport", false)`. While OpenMap
+    draws the entrances, also `("lmDungeons", false)`: the `oneForAllWithOpenMap` list in the data
+    file, whose one line names OpenMap's switch (`openMap = "icons"`). Without OpenMap that key is
+    never touched.
+  - OpenMap, when it is loaded: `OpenMapDB.worldmap.flight`, `.boats`, `.zeppelins` and `.guild` =
+    false, `.icons` (dungeon and raid entrances, one switch for both) = true, `.unexplored` =
+    `"hide"`, then `OpenMap:GetModule("worldmap"):Refresh()` once if anything changed.
+    - Its boat and zeppelin routes go with their icons; `dungeonLevels` and `routes` are not
+      written.
+    - A key that is nil is not written and is named in a remark ("not in this version of it"):
+      OpenMap fills in every setting it has, so nil means that version has no such setting.
+    - Only the account's `unexplored` is written.
+    - A character with its own choice keeps it, and where that is in force and is not "hide" the
+      part's remark says so ("this character's own choice keeps unexplored areas shown" or
+      "darkened"), which puts it in the status, the chat line and the help page.
+
+## When, and for whom
+
+- When: nothing at all unless Shortest Path Forever and QuestieDB are both loaded (the feature's
+  `needs`), because switching the other sources off with nothing in their place would only remove
+  marks.
+  - Then the status is "Needs Shortest Path and QuestieDB" (or the one that is missing) and it is
+    applied at the first login that has both.
+  - With those there, Questie's part needs Questie, the tracking part needs the `C_Minimap`
+    functions and the enum, OneForAll's part needs `OneForAllDB`, OpenMap's part needs OpenMap
+    loaded with `OpenMapDB.worldmap`; a part whose addon or API is missing is skipped with a remark
+    (OpenMap's without one: it is optional, and its absence leaves the feature exactly as it was
+    before the part existed).
+  - Since 2026-12-01 such a part follows by itself: which of them are there is the feature's
+    surroundings, and the pass after the next login sets a part whose addon has arrived
+    (`/lt mapmarks` does it at once).
+  - That matters most for OpenMap, which arrived as a new dependency on accounts whose characters
+    were already set up: each of those gets OpenMap's part, and OneForAll's entrances switched off
+    with it, at its first login with this version.
+  - If Shortest Path is switched off in the addon list after the setup, the town marks are gone
+    until it is back or Map marks is switched off; the help page says so, and nothing is put back by
+    itself.
+- Scope: Shortest Path's table, Questie's profile and OpenMap's table are one for the account, so
+  they are set and backed up once (`LittleTurtleDB.account.mapmarks`), and switching the feature off
+  puts them back at once from whichever character does it.
+  - The minimap tracking is per character: each character's own values are saved in its record and
+    put back by that character, the others at their next login.
+  - OneForAll's switches (two, or three with the entrances) are saved per OneForAll profile (see
+    "Easy to break" below).
+
+## The game's minimap tracking
+
+- The game's minimap tracking (from the game's own UI code for Forever, `Minimap.lua`,
+  `MinimapUtil.lua`, `Camelot_MinimapConstants.lua`): `C_Minimap.GetNumTrackingTypes()`,
+  `C_Minimap.GetTrackingInfo(i)` (a table with `name`, `active`, `type`, ...),
+  `C_Minimap.GetTrackingFilter(i)` (a table with `filterID`, an `Enum.MinimapTrackingFilter` value,
+  and `spellID` for a tracking spell), `C_Minimap.SetTracking(i, bool)`.
+  - A kind is identified by `filterID`, never by name or position.
+  - Forever's optional filters (the ones on the tracking menu): Repair, Innkeeper, TaxiNode,
+    Stablemaster, Battlemaster, TrainerClass, TrainerProfession, Auctioneer, Banker, TrivialQuests,
+    Mailbox.
+  - TrivialQuests and AccountCompletedQuests have game Settings of their own and are not ours to
+    set.
+  - The values are unavailable until one of `VARIABLES_LOADED`, `SPELLS_CHANGED`,
+    `MINIMAP_UPDATE_TRACKING` has fired (the game's tracking button listens to those and to
+    `CVAR_UPDATE` for `minimapTrackedInfov4`); the state is saved per character.
+  - When the feature finds no list (`GetNumTrackingTypes()` is 0, or none of its kinds is listed),
+    it applies the other parts, records the tracking as `waiting`, and finishes it at
+    `MINIMAP_UPDATE_TRACKING`, out of combat; a later session keeps waiting for the same event.
+
+## Lost under the rule
+
+- Lost under the rule, because only Questie can draw them and its pins for them stay off: riding
+  trainers, hunter pet and warlock demon trainers, spirit healers, profession stations (anvil,
+  forge, alchemy lab). A player can switch those on in Questie's menu; LittleTurtle does not.
+
+## The record
+
+- A map marks record has `parts`: for each of `shortestpath`, `tracking`, `questie` and `oneforall`
+  a pair `{ kind, remark }`, the kind being `applied`, `kept` (set from another character and left
+  as it is now), `absent` (addon or API not there), `waiting` (the game had no tracking list yet) or
+  `failed`.
+- `parts.nameplates` (Questie's quest icons on nameplates) is the same kind of pair, and is only
+  there when Questie was loaded at the time.
+- `parts.openmap` is the same kind of pair, and is only there when OpenMap was loaded at the time:
+  OpenMap is optional, and without it nothing is recorded or said about it.
+- Its remark can also come with `kept`: a character's own choice for unexplored areas in OpenMap is
+  mentioned on every character that has one.
+- A part that was there already when the feature was applied or looked at is `kept` only when
+  another character set it: one this character set itself stays `applied`, and `made[part] = true`
+  in the record remembers that while the part is away (its addon disabled, or an error).
+
+## Easy to break
+
+- Map marks: a part's table in `account.mapmarks` (empty when nothing had to change) is also the
+  mark that the part was set for the account; such a part is looked over through the ledger instead
+  of set in full (`was`), which is what makes a second character's first apply leave Shortest Path,
+  Questie, the OneForAll profile and OpenMap as the player has them by now, with the kind `kept`
+  (one exception, further down: the entrances' switch in OneForAll when OpenMap's part is new).
+  - Restoring removes the tables, and `account.mapmarks` with the last one.
+- Map marks: Shortest Path's part runs first, and the other four only after it worked.
+  - If it raises an error the feature counts as failed and the other sources are left alone, because
+    switching them off with no replacement would only remove marks.
+  - On a first try, what it had already changed in Shortest Path is put back; when it fails while
+    being applied again, the layer that is on and the backup of the first time are left as they are.
+  - An error in one of the other parts is recorded in `parts` and the rest still runs.
+- Map marks has no `reload = true`.
+  - It sets `ns.reloadNeeded` itself, and only when an addon could not be told about a change
+    (Shortest Path's level not found as a game Setting, or unchanged while kinds changed; Questie
+    not started or its redraw failing; OneForAll without its setter; OpenMap with its map built but
+    its refresh out of reach or raising an error, or running in a way the feature does not know).
+  - An OpenMap that has not built its map yet, or whose map is switched off, needs no telling.
+  - Questie's nameplate icons never ask for one: Questie reads that setting each time a nameplate
+    appears.
+- Map marks: OneForAll's landmark switches (two always, a third for the entrances while OpenMap
+  draws them) live in OneForAll's live settings, which belong to the profile in use, so their backup
+  is kept per profile name.
+  - `Modules/OneForAllSetup.lua` calls `MapMarks:OneForAllReplaced()` right after each `SetLive`
+    (apply, `/lt oneforall`, and going back to the earlier profile): while Map marks is on and
+    applied on the character, the switches are set again on top of the profile that just came in,
+    and that profile's own values are saved under its name.
+  - Switching Map marks off puts every saved profile back at once: the one in use through
+    `OneForAll.QoL.Set`, the others where OneForAll stores them (`OneForAllDB.profiles[name].qol`).
+  - Take the call out of `OneForAllSetup.lua` and `/lt oneforall` switches the landmarks back on.
+- Map marks: every value it saves is a boolean except Shortest Path's level and OpenMap's
+  `unexplored` (a text: "show", "dim" or "hide"), so "the backup is never overwritten" can only be
+  seen going wrong on those two.
+  - OpenMap's part reads a switch as on or off whatever is stored for it and a text as it is
+    (`OpenMapValue`, by the type of the value it is compared with), both when it applies and when it
+    puts back: read the text as a switch and "show" is saved as `true`.
+- Map marks: dungeon and raid entrances are the one kind with two lines in the data file,
+  `{ "icons", true }` under `openMap` and `{ "lmDungeons", false, openMap = "icons" }` under
+  `oneForAllWithOpenMap`.
+  - OneForAll's switch is only set while OpenMap draws the entrances (`OpenMapDraws`: OpenMap
+    loaded, its part set for the account and not failed, its map not switched off in its own
+    options, `icons` on).
+  - So: OpenMap's part runs before OneForAll's in `M:Apply`; without OpenMap `lmDungeons` is never
+    read or written (the whole block of tests without OpenMap asserts that); a part of OpenMap's
+    that failed switches nothing off in OneForAll; and when the feature is applied again while
+    OpenMap does not draw them (disabled, removed, its map or its `icons` switched off),
+    `lmDungeons` goes back to what the profile had and its backup entry is dropped.
+  - That last step happens whenever the feature is applied or looked at: with `/lt mapmarks` or
+    `/lt oneforall`, and since 2026-12-01 in the pass after the next login, because whether OpenMap
+    draws the entrances is part of the feature's surroundings.
+  - Until then nobody draws them, and the help page says so (`NobodyDraws`).
+  - When it is the player who switched OpenMap's entrances off, that switch counts as theirs and
+    stays off: OneForAll draws the entrances from the next login on, and `/lt mapmarks` hands them
+    back to OpenMap.
+- Map marks: the entrances' switch follows OpenMap's part, not OneForAll's.
+  - When OpenMap's part is set for the account for the first time by a character whose OneForAll
+    profile is otherwise left as it is ("kept"), `lmDungeons` is still switched off in that profile,
+    saved first (`fresh` in `ApplyOneForAll`); the profile's other two landmarks are not set again.
+- Map marks: OpenMap's part is the one optional part.
+  - `ApplyOpenMap` answers "absent" while OpenMap is not loaded and `M:Apply` then leaves
+    `parts.openmap` out, which is what keeps the feature exactly as it was for players without
+    OpenMap (status, chat line, record, and OneForAll's entrances untouched).
+  - Like Questie's part it follows by itself since 2026-12-01: OpenMap being there is part of the
+    feature's surroundings, so a character that was set up before OpenMap gets the part in the pass
+    after its next login (as `applied` when it is the first on the account, as `kept` when another
+    character was).
+  - Until that pass has run, the help page says "OpenMap: follows at your next login, or with /lt
+    mapmarks."
+- Map marks: a choice on Shortest Path's filter menu is only cleared when its part is set in full
+  (new to the account, or `/lt mapmarks`), never when it is brought up to date: made after the
+  setup, it is the player's.
+- Map marks: Questie's nameplate icons (the `nameplates` part, the `questieWithOneForAll` list in
+  the data file) follow OneForAll's quest marks the way OneForAll's entrances follow OpenMap.
+  - Set only while `OneForAll.QoL.Get("questMarks")` is on for the character; given back, and the
+    backup entry dropped, when the feature is next applied or looked at while it is not; judged
+    again, not forced, from `OneForAllReplaced` after a profile switch; and whether OneForAll draws
+    them is part of the surroundings (`ofa:questMarks`).
+  - No part is recorded while Questie is not loaded.
+  - Questie's setting is one for the account and OneForAll's is per profile: a character whose
+    OneForAll draws none gives Questie's icons back for everyone, and another character then shows
+    both until `/lt mapmarks`.
+  - Not handled, like the entrances on a shared profile.

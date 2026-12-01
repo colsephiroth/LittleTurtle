@@ -1,0 +1,51 @@
+# Notes
+
+- The detail behind `CLAUDE.md`. That file holds the short form of each subject and points here.
+- The `docs` folder is not packaged into the addon (`.pkgmeta`).
+- Most of these files were moved out of `CLAUDE.md` on 2026-12-01, in its wording.
+- When a note changes, check that its line in `CLAUDE.md` is still true.
+
+## How LittleTurtle works
+
+- `setup-framework.md`: the on-by-default rule, records, the pass after login, signature, revision
+  and surroundings, the ledgers, the v2 baseline, adoption of v1 and v2 records, the early phase,
+  backups.
+- `keybindings.md`: the keybinding rule, the scheme, the snapshot and `touched`, the kept default
+  keys, the two older kinds of backup.
+- `map-marks.md`: one source per kind of mark, who draws what, what is set in each addon, the game's
+  minimap tracking.
+- `other-addons.md`: the Other addons feature: the owner's answer to each first-time question, and
+  how it is built.
+- `first-run-windows.md`: the research behind it: each addon's first-run window, when it decides,
+  what is written, and Forever Fishing's sound mix.
+- `help-window-and-options.md`: the rule for player-facing text, the options panel, the limits that
+  keep a help page in its window.
+- `party-quest-sharing.md`: the minimap button's right-click.
+- `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from.
+
+## The dependencies
+
+- `oneforall.md`: its namespace and profiles, its look left alone, its landmarks and welcome setup.
+- `questie.md`: Questie and QuestieDB: what is written, the townsfolk pins, quest marks on
+  nameplates.
+- `shortest-path.md`: Shortest Path Forever: weight, settings, risks, the town-services layer, how
+  it reacts to OpenMap.
+- `openmap.md`: OpenMap: licence, weight, settings, what it draws, its part of Map marks.
+- `baganator-auctionator.md`: why each was added; nothing is set in either.
+- `spoken.md`: what Spoken: English installs, and the two flags that are set.
+- `forever-fishing.md`: why it was added, and the three levels that are written.
+
+## Party frames
+
+- `party-power-bars.md`: power bars on raid-style party frames (research, 2026-12-01).
+- `raid-frame-addons.md`: survey of raid-frame addons for Forever (2026-12-01).
+- `raid-frame-skin.md`: research and spec for a light skin inside LittleTurtle (2026-12-01, not
+  built).
+
+## Working here
+
+- `testing.md`: the harness, its mock, the ten `OK` lines, the mutation checks, CI.
+- `releases.md`: the pipeline, versioning, the history of v1, v2 and v3-beta1, the CurseForge page
+  text.
+- `unverified.md`: everything that only the live client can confirm, by source file.
+- `open-items.md`: what is left to do in game, and every decision left with the owner.

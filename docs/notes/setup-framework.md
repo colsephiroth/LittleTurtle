@@ -1,0 +1,347 @@
+# The setup framework (`Core/Setup.lua`)
+
+- What is here: the on-by-default rule in full, a feature's record, the pass after login,
+  keeping up to date (signature, revision, surroundings), the ledgers, records of v1 and v2
+  with the frozen v2 baseline, the early phase, what is saved, and what is easy to break.
+- Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
+- All of it is harness only. What only the game can confirm is in `unverified.md`.
+- Per feature: `keybindings.md`, `map-marks.md`, `other-addons.md`, `bundled-data.md`.
+
+## The rule: on by default, always reversible
+
+- **On by default, always reversible** (the owner's decision, 2026-11-30).
+  - It replaces the earlier "nothing silent" rule, under which nothing was applied until the player
+    clicked Apply selected in a setup window.
+  - The owner's words: "rather than having a setup page let's just make sure we save off whatever
+    was there before where applicable and just enable everything by default", and "rather than the
+    setup window that opens, we have a help/intro window (open with /help or in the options page)
+    that explains what has been setup".
+  - What follows from it:
+    - The six setup features (Edit Mode layout, keybindings, game settings with action bars 2 and 3,
+      OneForAll profile, map marks, the other addons' first-time answers) are on by default and
+      apply themselves once per character, shortly after its first login, out of combat.
+      - The sixth also acts earlier at every login (see `other-addons.md`).
+    - Before a feature changes anything it saves what was there, once. A later apply never
+      overwrites that backup: otherwise "before" would become LittleTurtle's own setup.
+    - Each feature's module switch is the feature. Off puts the saved state back and drops the
+      backup; on takes a fresh backup and applies.
+    - **Applied once, then kept up to date** (the owner, 2026-12-01: "people also shouldn't have to
+      do anything on new updates, the addon should just take care of that").
+      - It replaces "applied once", under which nothing was set again at later logins, so that a new
+        version of LittleTurtle, or an addon that was installed later, needed `/lt mapmarks` and the
+        like.
+      - Now the pass after login looks at every feature that is switched on and applied, and brings
+        it up to date by itself when LittleTurtle's own setup for it has changed or when what it
+        works with has come or gone (how: "Kept up to date" below).
+      - What the player changed by hand still stays: a thing is only moved while it is as
+        LittleTurtle left it, and what is the player's by now is shown in the help window, not set
+        again.
+      - A feature that is switched off is never touched.
+      - `/lt layout`, `/lt keybinds`, `/lt settings`, `/lt oneforall` and `/lt mapmarks` are still
+        "apply all of this again now", also over what the player changed in that feature.
+      - `/lt addons` is the exception: it sets that feature's settings again and never answers a
+        question the player answered.
+    - One more thing is done at every login, approved by the owner on 2026-11-30 and kept: while the
+      keybinding feature is on, the Keybinds module re-points the "extra bar" keys at the bar the
+      character's class uses (pet, stance or totem) at each login, with override bindings that are
+      never saved.
+      - A key can hold only one binding, and this is what lets one set of keys work on every
+        character.
+      - Switching the feature off clears them.
+    - A failure is recorded and shown, and never stops the other features.
+      - It is not tried again at every login: it is tried once more when the feature's setup or its
+        surroundings have changed (a new version of LittleTurtle, the addon it was missing), and
+        whenever the player asks (`/lt <feature>`, or the switch).
+      - The same goes for a feature that is applied and could not be brought up to date: it stays
+        applied, says so once, and waits for the next change or the command.
+    - The help window is `/lt help` and a button on the options page. `/help` is the game's own
+      command and is not registered.
+
+## Records and the pass after login
+
+- `Core/Setup.lua` keeps each feature in line with its module's switch, for the character that is
+  logged in.
+- Its record is `LittleTurtleDB.chars["Name-Realm"].features[key]`: no record and switched on means
+  apply; a record and switched off means restore, then drop the record; a record that is applied and
+  no longer current means bring it up to date (below).
+- A record holds `status` ("applied" or "failed"), `reason`, `note`, `backup`, `restoreError` after
+  a restore that failed, and since 2026-12-01 `sig`, `rev` and `around` (what it was made against),
+  `ours` and `theirs` (the character's ledger), `updateError` (why it could not be brought up to
+  date) and `unready` (it gave up waiting for the game).
+- The pass that runs after login does not try a failure again unless something has changed; the
+  player can at any time (`/lt <feature>`, `/lt restore <feature>`, or the switch).
+- `introShown` beside `features` is what opens the help window once per character.
+- In combat the feature is marked as waiting and the pass runs again at `PLAYER_REGEN_ENABLED`.
+- A feature can name what it can't do without (`needs`, a function that returns words such as "needs
+  Shortest Path", or nil).
+- While that returns something, the feature is not applied and no record is made, whoever asks: the
+  status is "Needs ..." (kind `needs`), the pass after login says nothing, and `/lt <feature>` or
+  the switch print the reason.
+- With no record it counts as never applied, so it is applied at the first login that has what it
+  needs.
+- Putting back is never held up by it.
+- Only Map marks uses this.
+
+## Kept up to date (2026-12-01)
+
+- The rule is at the top of this file.
+- Every record is made against three things, written into it after every try, whether the try worked
+  or not:
+  - `sig`, the feature's signature: twelve hex digits worked out from the data its `targets`
+    function returns (`ns.Signature`: the values written out with table keys in order, then two sums
+    that stay below 2^24, so the result is the same on every client).
+    - The layout's is of the bundled text, the settings' of `ns.gameSettings` and the list of bars,
+      OneForAll's of the profile's name and table, Map marks' of `ns.mapMarks`, the keybindings' of
+      the scheme's tables together with the modifiers the player chose.
+    - A change in a data file changes it.
+  - `rev`, the `revision` in the feature's `RegisterFeature` call (1 for all six today).
+  - `around`, its surroundings: a short text from its `surroundings` function, naming what it works
+    with that can come and go.
+    - Layout: whether Edit Mode's functions are there.
+    - Keybindings: the binding set the feature was applied to, whether the backup for that set still
+      exists (it is gone when the account's bindings were put back from another character), and the
+      function an apply lacks, if any.
+    - Game settings: the names of the settings this client does not have.
+    - OneForAll: whether its saved data is there and has profiles.
+    - Map marks: which of Questie, the game's tracking functions, OneForAll (with the name of the
+      profile in use) and OpenMap are there, and whether OpenMap draws the entrances
+      (`OpenMapDraws`).
+    - Other addons: which of its prompts find their addon, and whether a Forever Fishing level is
+      waiting to be written.
+- At login, for a feature that is switched on: when one of the three is not what its record has, a
+  record that is `applied` is brought up to date (`Update`: the feature's `apply(state, false)`,
+  quietly) and one that `failed` is applied again (`Apply`, with its usual chat line).
+- Otherwise nothing of the feature is looked at, read or written, as before.
+- The record then holds the new three, so each change is acted on once: a feature that keeps failing
+  is not tried at every login.
+- A feature whose `ready` stayed false (Edit Mode's layouts) is marked `unready` instead, and is
+  done at the first login that finds the game ready when the pass runs, without waiting for it
+  again.
+- A feature that is switched off is never looked at; one that is missing what it `needs` is left
+  until that is back.
+
+### What a developer has to do
+
+- **What a developer has to do when a feature changes.**
+  - For a change in its data file (another value, a line added or taken out): nothing.
+  - The signature notices it, and every player's next login brings the feature up to date.
+  - For a change in what the code does with the same data (another function called, another order, a
+    new rule): bump the feature's `revision`.
+  - A new kind of thing needs an id in the feature's ledger that nothing else has, and an id is
+    never reused for something else: players' saved ledgers hold it.
+  - Something outside LittleTurtle that the feature depends on (an addon, a function of the game)
+    belongs in its `surroundings`.
+  - And see the note on skipped versions under "Records from before the ledgers".
+
+### The ledgers
+
+- **The ledgers** are what "is it still as LittleTurtle left it?" is answered from.
+- A ledger is two flat tables of id to value: `ours`, what LittleTurtle set each thing to, and
+  `theirs`, the ids the player has taken over (each `true`).
+- For what the account shares they are `LittleTurtleDB.account.ours[key]` and
+  `LittleTurtleDB.account.theirs[key]`, for the character `state.ours` and `state.theirs` in the
+  feature's record.
+- A value is kept as it is when it is a switch, a number or a text of at most 40 characters, and as
+  `"#"` with its twelve-digit signature when it is a table or a longer text (`ns.Fingerprint`).
+- That keeps the saved data small: a whole layout, or a list in the OneForAll profile, is thirteen
+  characters.
+- An empty `theirs` is not saved, and a feature's tables go when it is switched off.
+- The ids:
+
+| Feature | With the account (`account.ours[key]`) | With the character (`state.ours`) |
+| --- | --- | --- |
+| layout | `layout` = the signature of the installed layout as the game gave it back right after the install; `bundle` = the signature of the bundled text it came from | `active = true` |
+| keybinds | every key the scheme or the default pass sets = what it held right after the last apply, `false` for nothing (`Z = "ACTIONBUTTON1"`, `["5"] = false`), and `["click:SELFCAST"]`; about 150 entries, for the account's bindings | the same, for a character with its own bindings |
+| settings | each setting the account shares, by name = its value as text | each per-character setting; `bar2 = true`, `bar3 = true` |
+| oneforall | each value of the bundled profile by where it sits: `["qol.autoAccept"]`, `["browse.hiddenBrackets"]`, `windowAlpha` (about 70; `qol` and `browse` are taken apart, every other value is one thing) | `profile = true` |
+| mapmarks | `["sp.level"]`, `["sp.townServiceRepair"]`, `["q.Innkeeper"]`, `["qn.nameplateEnabled"]`, `["ofa.<profile>.lmFlight"]`, `["om.icons"]` (about 35) | `["t.Repair"]` and the other tracking kinds |
+| addons | only what it wrote: `["ofa.welcomeSeen"]`, `["q.chosen"]`, `["q.iconTheme"]`, `["q.enableObjectives"]`, `["q.questPOI"]`, `["qt.consent"]`, `["om.presetAsked"]`, `["om.friendsShare"]`, `["om.shareAsked"]`, `["om.newsSeen"]`, `["spoken.Welcomed"]`, `["sp.whatsNew"]`, `["ff.Sound_MusicVolume"]` and the other two channels | `["spoken.HideFeedback"]` |
+
+- A feature gets its ledger with `ns:Ledger(key, shared)` (the template is in the header of
+  `Core/Setup.lua`) and runs every thing it sets through
+  `ledger:Manage(how, id, live, target, write, backup, backupKey)`, and every thing it no longer
+  sets through `ledger:Release(id, live, write, backup, backupKey)`.
+- Where the writing has to be apart from the judging it uses `Judge` and `Settle` (the keybindings,
+  which write down nothing before the keys are saved; the layout).
+- `how` comes from `ledger:How(force, was)`.
+- Per thing:
+
+| What is found | What happens |
+| --- | --- |
+| It has the target | Nothing; it counts as LittleTurtle's (`ours`) |
+| It holds what `ours` has for it | It gets the new target |
+| It holds something else | Left alone, and moved from `ours` to `theirs`; counted once, for the chat line |
+| It is in `theirs` | Left alone, until it has the target again or the player asks for the feature |
+| It is in neither: new to LittleTurtle | What it holds goes into the feature's backup (first write wins), then it gets the target |
+| The feature no longer sets it (`Release`) | It gets its backup again if it still holds what `ours` has; either way its backup entry and its place in the ledger go |
+| The player asked (`force`) | It gets the target whatever it holds, and it leaves `theirs` |
+
+- Switching a feature off is as before: every backup is put back, also for a thing the player
+  changed since, and the ledgers go (`ns:Forget(key)` for the account's, the character's with its
+  record).
+
+### Records from before the ledgers (v1 and v2)
+
+- **Records from before the ledgers** (the releases v1 and v2) have no `sig` and no `ours`.
+- They are not applied again.
+- Having no `sig` they count as not current, so their first login with this version looks at them;
+  and a ledger that does not exist yet, for something that was applied before, makes `How` answer
+  "adopt".
+- Each thing is then judged against what v2 had set it to (the owner's rule, built 2026-12-01:
+  "people also shouldn't have to do anything on new updates"; before that, everything that differed
+  from the target was taken as the player's, which was only right while the data files were v2's):
+
+| What is found | What happens |
+| --- | --- |
+| It has the target | It becomes `ours` |
+| It is as v2 left it | It is LittleTurtle's: it gets the target the data files have now |
+| v2 did not set it | New to LittleTurtle: saved first, then set |
+| It differs from what v2 set | It becomes `theirs`, without a word: it is not counted for the chat line |
+| v2 set it and the data files no longer have it | Given back like any released thing, if it is still as v2 left it |
+
+- **What v2 set** is kept frozen in `Modules/BaselineData.lua` (`ns.baseline`): v2's data files as
+  they were, written by a script from `git show v2:Modules/<name>Data.lua` (the tables without their
+  comments, the layout text byte for byte).
+- Never edit it: the harness holds its signature.
+- It holds data and not a list of ids, because some ids and values are only known at run time: each
+  feature works them out with the code it uses for today's data (its `baseline(shared)` in
+  `RegisterFeature`, which `Ledger:Before(id)` asks once).
+- The layout: the print of v2's layout as the game converts it.
+- The keys: v2's scheme with the modifiers the keys were last saved with, on the default keys of the
+  last lookup.
+- The landmarks: under the OneForAll profile in use.
+- Where the baseline can't be worked out (no Edit Mode, no looked-up defaults, a feature without a
+  `baseline`), everything that differs is the player's, as before.
+- It is asked about only where v1 or v2 left a record (`legacy` and `was`): a feature that was
+  switched off and on again with a later version has no ledger either, and there an installed layout
+  or stored profile is the player's own, not replaced on sight.
+- v1 set what v2 set, except in two places the features handle themselves: it had no part for
+  OpenMap (a part without a backup table is not adopted but applied as new, and OneForAll's
+  entrances with it), and its keybindings were the scheme alone (a `keys` backup: the baseline is
+  then the scheme without the default keys).
+- "Applied before" is, for the character's ledger, a record that is applied and has no `sig`; for
+  the account's, that some character has such a record, or what the feature itself knows (`was`: a
+  Map marks part has its backup table, the keybindings have a backup with `modifiers`, the installed
+  layout or the stored OneForAll profile exists).
+- What was never applied is not adopted but applied as new, in the same pass: a Map marks part
+  without a backup table (OpenMap's, for everyone who was set up before OpenMap), OneForAll's
+  entrances with it, and a value the stored OneForAll profile does not have at all.
+- A ledger that is new is kept aside while the feature's apply runs and only saved when that went
+  through (`Ledger:Commit`), and no feature saves another's while that one still has to be adopted
+  (Map marks' landmarks are set from the OneForAll feature too): half a ledger would make the rest
+  look new to LittleTurtle, and it would be set over what the player changed.
+- A step that had failed under an earlier version is tried again once, since its record has no `sig`
+  either.
+- What the two releases end up with at their first login with this version:
+  - **v1** (set up before OpenMap was a dependency; keybindings bound over the player's own, with a
+    backup of only the keys that were touched).
+    - Layout, game settings, OneForAll profile and the four Map marks parts are taken as they are.
+    - Where OpenMap is loaded, its part is applied: its six settings, each saved first, and
+      OneForAll's entrances off; that is the one chat line.
+    - The keybindings stay exactly as v1 left them, and from then on are kept up to date in v1's own
+      way (the scheme's keys only, no default key put back and no lookup of the defaults, each key's
+      earlier command added to the `keys` backup the first time it is changed) until `/lt keybinds`
+      turns the backup into a snapshot, as before.
+    - The power bars and Questie's nameplate icons come in as for v2.
+  - **v2**.
+    - What v2 set is left as it is, and what the player had changed by hand shows in the help window
+      as left to them.
+    - What is new since v2 comes in, each thing saved first, with the one chat line: the power bars
+      on party and raid frames (Game settings), and Questie's nameplate icons off where OneForAll
+      draws its quest marks (Map marks).
+    - A character that was set up before OpenMap or Questie was installed gets that part, like a v1
+      one.
+  - A jump from v1 or v2 straight to any later version is judged the same way, against the frozen
+    baseline: a target that changed in between is followed, and a hand change is still told apart.
+    - What it can't tell: a setting this client did not have when v2 ran and has now, and a key the
+      game refused under v2, read as changed by the player and are left until `/lt <feature>`.
+  - A snapshot of the full-reset keybinding version (never released) is left as it is until
+    `/lt keybinds` or the switch: what that version changed is only worked out then.
+
+### What is said
+
+- **What is said.**
+  - A pass that brought something up to date prints one line: which features ("brought up to date:
+    Game settings and Map marks."), then any that could not be, with the reason, then that what was
+    changed by hand was left as it is; nothing at all when nothing was done.
+  - What turned out to be the player's own is only mentioned when LittleTurtle had something new for
+    the feature (its signature or revision changed) or changed something in it: when only the
+    surroundings changed and nothing had to be done, it is the player who changed things.
+  - The help window does not open (`applied` in `RunSetup` counts first applies only).
+  - `ns:FeatureStatus` returns a kind, a word or two for page 1 and the lines for the feature's own
+    page (nil when it is simply applied); the kind `stale`, in yellow, is "Applied, not up to date".
+  - Under "Left as you have it:" each feature's page lists what is left to the player
+    (`ns:Kept(key)`): the settings by name and the keys on one line (both cut short with "and N
+    more", because the pages have to fit their window), the OneForAll values as a number, the Map
+    marks sources by addon, an edited layout with "/lt layout installs the newer one" when the
+    bundled one has changed since.
+
+## The early phase
+
+- Built on 2026-12-01 for the Other addons feature (`other-addons.md`). "These" in the
+  first line are that feature's prompts.
+- **The early phase.**
+  - Most of these are decided before the pass.
+  - A feature can name `early` in `RegisterFeature`; `Core/Boot.lua` calls `ns:RunEarly("loaded")`
+    at LittleTurtle's ADDON_LOADED and `ns:RunEarly("login")` at PLAYER_LOGIN, for every feature
+    whose switch is on.
+  - At "loaded" the character is not known (the realm's name can be nil): only the account's ledger
+    and backup may be touched, which is why `ns:Ledger(key, true)` and `ns:Kept(key, true)` no
+    longer look at the character.
+  - At "login" `ns:EarlyState(key)` makes the character's record.
+  - A record made early has no status: it counts as not applied yet, the pass applies the feature as
+    usual, and switching off before the pass still puts everything back.
+
+## What is saved
+
+- The backups, which hold what was there before LittleTurtle (the ledgers above hold what
+  LittleTurtle set):
+
+| Feature | With the character (`...features[key].backup`) | With the account (`LittleTurtleDB.account`) |
+| --- | --- | --- |
+| layout | `index`, `name`, `layoutType` of the layout that was active | nothing; the installed layout stays |
+| keybinds | `snapshot`, `touched`, `clicks`, `modifiers`, when the character has its own bindings | `keybinds = { snapshot, touched, clicks, modifiers }` for the account's bindings |
+| settings | `cvars` for per-character CVars; `bars[n] = false` for a bar that was hidden | `cvars` for the others |
+| oneforall | `profile` (its name) and `live` (the live settings at the time, used if that profile is gone) | nothing; the stored profile stays |
+| mapmarks | `tracking[filter name]` = whether the game tracked that kind on the minimap | `mapmarks = { shortestpath = { level, switches, kinds }, questie = { key = value }, nameplates = { nameplateEnabled = value }, oneforall = { [profile name] = { lmFlight, lmTransport, lmDungeons } }, openmap = { key = value } }` |
+| addons | `["spoken.HideFeedback"] = { was = value }` | `addons = { [ledger id] = { was = value } }`: what each thing held before it was written, an empty table when it held nothing |
+
+- The keybinding backup in detail (`snapshot`, `touched`, the two older kinds), and the kept
+  default keys: `keybindings.md`.
+- A map marks record's `parts`: `map-marks.md`.
+
+## Easy to break
+
+- The keybinding points are in `keybindings.md`, the Map marks points in `map-marks.md`, the
+  help window's in `help-window-and-options.md`, the Other addons feature's in
+  `other-addons.md`, party quest sharing's in `party-quest-sharing.md`.
+- Everything LittleTurtle does by itself goes through the ledger and only moves what is still
+  LittleTurtle's (`force` false: the first apply on a character, a try again after a failure,
+  bringing up to date).
+  - So the first apply on another character only adds what is missing: it switches to an installed
+    layout and a stored profile instead of replacing them (they may hold the player's tweaks), and
+    leaves alone what the player has made of the account's bindings, settings and addons since
+    another character set them.
+  - `force` (the command, or the switch after a restore that could not be finished) replaces and
+    sets.
+- A setting that already has the bundled value is neither saved nor put back.
+- Restore leaves alone what the player has moved on from: another active layout, another OneForAll
+  profile, another binding set.
+- The switches are for the account, the records per character: a character that is not logged in
+  puts its things back at its next login.
+- The ledger: a new one is only saved when the apply that filled it went through, and a mode that
+  can be `false` (`how`) must not be chosen with `a and false or b`, which is `b` in Lua. The second
+  is not theory: OneForAll's entrances were taken as they are on a v1 record for exactly that
+  reason, until a test said so.
+- Layout: an installed layout LittleTurtle has no note of (from v1 or v2, or after the feature was
+  switched off and on) is compared with the bundled one and never replaced on sight.
+- Restoring drops the account's ledger of the feature, also where the installed layout or the stored
+  profile stays: switched on again, the feature looks at what is there afresh.
+- `Modules/BaselineData.lua` is never edited. A new release does not add to it: it is what v2 set,
+  and only v1 and v2 left records without a ledger.
+- Upgrading from the setup-window version (`LittleTurtleDB.version` 1 to 2, `Core/Database.lua`):
+  `setupShown` and `modules.Keybinds.applied` are dropped, the chosen modifiers and switched-off
+  modules are kept, every character counts as not set up, and the flow runs once on each.
+  - For someone who had applied LittleTurtle by hand before (the owner), what gets saved as "before"
+    is LittleTurtle's earlier setup, so switching a step off returns to that and not to the game's
+    defaults.
