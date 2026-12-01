@@ -38,7 +38,7 @@ A few seconds after a character's first login, once the world has loaded and you
 | Step | What it does | What is saved first |
 | --- | --- | --- |
 | Interface layout | Adds a "LittleTurtle" layout to Edit Mode and switches to it | Which layout was active |
-| Keybindings | Resets the keybindings to the game's defaults, then applies the key scheme described under Keybindings below | Every keybinding you have, including keys bound in other addons, and the self-cast modifier |
+| Keybindings | Puts the keys the game binds by default back to their defaults, then applies the key scheme described under Keybindings below. Keys you or other addons have bound elsewhere are left alone | Every keybinding you have, including keys bound in other addons, and the self-cast modifier |
 | Game settings | Shows action bars 2 and 3 and sets the bundled game options | The old value of every option it changes, and whether the bars were shown |
 | OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
 | Map marks | Switches Shortest Path Forever's town marks on, the same marks off in the game's minimap tracking, Questie and OneForAll, and OpenMap's own icons off (see Map marks below) | The old value of every setting it changes |
@@ -58,8 +58,8 @@ and OpenMap) is set up and backed up once, not again for each character. What it
 ## Undoing it
 
 Every step is a switch under Setup in the options (Options > AddOns > LittleTurtle, or `/lt`).
-Switching one off puts back what was there before: the layout that was active, every keybinding
-as it was, the old value of each option, the OneForAll profile, who drew which mark. Switching it on
+Switching one off puts back what was there before: the layout that was active, every key
+LittleTurtle changed, the old value of each option, the OneForAll profile, who drew which mark. Switching it on
 again saves what is there at that moment and applies the step again. `/lt restore <step>` and
 `/lt restore all` do the same as switching off.
 
@@ -76,7 +76,7 @@ changed back. Nothing is changed in combat: it waits until combat ends and says 
 | `/lt help` | Open the help window: what has been set up on this character, and how to undo it |
 | `/lt restore <layout\|keybinds\|settings\|oneforall\|mapmarks\|all>` | Switch a step off and put back what was there before |
 | `/lt layout` | Switch the step on and apply it again now: the layout is put back to the bundled version and activated |
-| `/lt keybinds` | The same for the keybindings: reset to the game's defaults, then LittleTurtle's keys. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
+| `/lt keybinds` | The same for the keybindings: the keys the game binds by default back to their defaults, then LittleTurtle's keys. `/lt keybinds bar1=none bar2=ctrl bar3=shift extra=alt` also sets the modifiers (any of the four) |
 | `/lt settings` | The same for the game settings and the extra action bars |
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt mapmarks` | The same for the map marks: Shortest Path Forever's town marks on, the same marks off elsewhere, OpenMap's own icons off |
@@ -100,23 +100,38 @@ the help window. Below it the panel is split into sections, each under a header:
 
 ## Keybindings
 
-The step works in three parts, every time it is applied:
+The step works the same way every time it is applied:
 
 1. The first time only, it saves every keybinding you have: each key and what it does, also keys
    bound to a macro, a spell, an item or a button of another addon, and the self-cast modifier.
-2. It resets all keybindings to the game's defaults. That clears the keys you had bound yourself,
-   including the ones bound in other addons.
-3. It binds LittleTurtle's keys on top and saves the result.
+2. Every key the game itself binds by default is put back to its default action.
+3. LittleTurtle's keys are bound on top, and the result is saved.
 
-Keys bound to a macro, a spell, an item or another addon's button are looked for on the keyboard,
-the numpad and the mouse, bare and with Ctrl, Shift and Alt. One on a gamepad button, or with the
-Mac's Command key, is not found, so it is not saved and the reset clears it.
+Nothing else is changed. A key you have bound to a command, a spell, a macro or an item, and a
+key another addon has bound, stays as it is, unless it is a key the game binds by default or
+LittleTurtle uses that key. One thing counts as "LittleTurtle uses that key": the commands it
+moves to other keys or leaves without one (the six in the table further down, the keys that flip
+action bar pages and the pet bar's default keys) lose every key they had, also one you gave them
+yourself.
 
-So the result is always the game's defaults with LittleTurtle's keys, whatever was bound before.
-Switching Keybindings off puts back exactly what was saved in part 1: every key you had bound is
-bound again, every default key you had unbound is unbound again, and the self-cast modifier is as
-it was. A key you bind by hand after the setup stays until the keys are applied again (a modifier
-change, or `/lt keybinds`), and is not part of what switching off puts back.
+The owner decided this on 2026-11-30, in place of resetting every keybinding to the game's
+defaults first (a version that was never released): only the keys the game binds by default are
+put back, so that LittleTurtle does not get in the way of other addons or of the rest of your
+keybindings.
+
+To know the game's defaults, LittleTurtle loads them once, reads them and loads your own
+keybindings again straight away, without saving in between. It remembers them until the game is
+patched. If your keybindings do not come back exactly as they were, it stops there with an
+error: your saved keybindings are in force, and nothing is bound or saved.
+
+Switching Keybindings off puts back the keys LittleTurtle changed: each one is bound to what it
+had in part 1, or unbound if it had nothing, so a default key you had unbound is unbound again.
+The self-cast modifier is as it was. Every other key stays as it is at that moment, also the keys
+you or an addon have bound since the setup.
+
+A key you bind by hand after the setup stays, unless you put it on a key the game binds by
+default or on one of LittleTurtle's keys: those are overwritten the next time the keys are applied
+(a modifier change, or `/lt keybinds`), and switching off gives them what they had in part 1.
 
 Every action bar uses the same twelve keys, and each bar has its own modifier. With the LittleTurtle
 layout an action bar is four buttons wide and three rows tall, and the keys sit on it the way they
@@ -141,9 +156,10 @@ You choose the modifiers under Keybinding modifiers in the options, or with `/lt
 | Pet, stance or totem bar (first eight buttons) | Alt |
 
 Each modifier is used by one bar, so choosing one that is taken swaps the two. While Keybindings is
-switched on, a change binds the keys again straight away, the same way: reset to the game's
-defaults, then LittleTurtle's keys with the new modifiers. The keybindings saved the first time are
-kept, so switching Keybindings off later still returns the keys you had before LittleTurtle.
+switched on, a change binds the keys again straight away: the keys of the old modifiers go back to
+what they were before LittleTurtle, then the keys are bound with the new ones. The keybindings
+saved the first time are kept, so switching Keybindings off later still returns the keys you had
+before LittleTurtle.
 
 The last row follows your class. Those bars are a single row, so their first eight buttons take
 `1 2 3 4 Q E R F` from left to right. A key can only hold one binding, so on hunters and warlocks
