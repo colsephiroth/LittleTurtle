@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/colsephiroth/LittleTurtle
 ## SavedVariables: LittleTurtleDB
 ## Dependencies: OneForAll, SpokenAll
-## OptionalDeps: ShortestPathForever, Questie, QuestieDB
+## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap
 ## IconTexture: Interface\AddOns\LittleTurtle\Media\Logo
 
 # Core (order matters)

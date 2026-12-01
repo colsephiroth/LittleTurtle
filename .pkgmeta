@@ -9,6 +9,7 @@ required-dependencies:
   - questiedb
   - baganator
   - shortest-path-forever
+  - openmap
 
 ignore:
   - README.md
