@@ -115,34 +115,56 @@ local function Bundle()
     return ns.Signature(ns.layoutString)
 end
 
+------------------------------------------------------------------------------------------------
+-- Group loot rolls
+--
+-- The owner (2026-12-02): "better loot roll placement (currently on top of action bars)". The
+-- roll frames are not an Edit Mode system, so the layout text can't move them: the game stacks
+-- them upward from the bottom centre (GroupLootContainer_Update), above the first bar it finds
+-- in its default place, and the bundled layout has moved those bars. So a hook after that
+-- function puts each roll frame in a column above the player frame instead (ns.layoutLootRolls
+-- in LayoutData.lua: the player frame's place in the layout, ten units higher, a hundred apart).
+--
+-- Only while the feature is on and the layout in use is the LittleTurtle one: with any other
+-- layout the bars are where the game expects them, and the frames are left where it puts
+-- them. The hook goes in once and stays; switched off, it does nothing, and the game's own
+-- function is asked to place the frames again. The frames are plain ones, so the hook also
+-- moves them in combat; LittleTurtle's own call of the game's function waits for combat to
+-- end. Nothing is saved. See docs\notes\bundled-data.md.
+
 local lootHooked = false
+
+-- True while the LittleTurtle layout LittleTurtle installed is the one in use.
+local function OwnLayoutActive()
+    if not (C_EditMode and C_EditMode.GetLayouts) or ns:Ours(KEY, true).layout == nil then return false end
+    local data = ReadLayouts()
+    local active = data and data.layouts[data.activeLayout - NumPresets()]
+    return type(active) == "table" and active.layoutName == LAYOUT_NAME
+end
 
 local function PositionLootRolls(container)
     local position = ns.layoutLootRolls
-    if not M.enabled or not position or not UIParent or container ~= GroupLootContainer
-        or type(container.rollFrames) ~= "table" or (InCombatLockdown and InCombatLockdown())
-        or (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()) then return end
-    local ledger = ns:Ours(KEY, true)
-    if ledger.bundle ~= Bundle() or not (C_EditMode and C_EditMode.GetLayouts) then return end
-    local data = ReadLayouts()
-    local active = data and data.layouts[data.activeLayout - NumPresets()]
-    if not active or active.layoutName ~= LAYOUT_NAME or Print(active) ~= ledger.layout then return end
+    if not M.enabled or type(position) ~= "table" or not UIParent or container == nil or container ~= GroupLootContainer
+        or type(container.rollFrames) ~= "table" or not OwnLayoutActive() then return end
+    -- (the game keeps them by slot number, with gaps)
     for index, frame in pairs(container.rollFrames) do
-        if type(index) == "number" and type(frame.ClearAllPoints) == "function" and type(frame.SetPoint) == "function" then
+        if type(index) == "number" and type(frame) == "table" and type(frame.ClearAllPoints) == "function" and type(frame.SetPoint) == "function" then
             frame:ClearAllPoints()
             frame:SetPoint("BOTTOM", UIParent, "TOP", position.x, position.y + position.spacing * (index - 1))
         end
     end
 end
 
+-- Puts the hook in (once, while the feature is on) and has the game place the roll frames that
+-- are up right now again, which runs the hook.
 function M:RefreshLootRolls()
-    if type(GroupLootContainer_Update) ~= "function" or not GroupLootContainer
-        or (InCombatLockdown and InCombatLockdown()) then return end
+    if type(GroupLootContainer_Update) ~= "function" or type(GroupLootContainer) ~= "table" then return end
     if not lootHooked and self.enabled and type(hooksecurefunc) == "function" then
         lootHooked = pcall(hooksecurefunc, "GroupLootContainer_Update", function(container)
             pcall(PositionLootRolls, container)
         end)
     end
+    if InCombatLockdown and InCombatLockdown() then return end -- the game's function is not called in combat
     if lootHooked and type(GroupLootContainer.rollFrames) == "table" and next(GroupLootContainer.rollFrames) then
         pcall(GroupLootContainer_Update, GroupLootContainer)
     end
