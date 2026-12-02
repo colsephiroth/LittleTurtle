@@ -418,5 +418,5 @@
     read at 12.17.0 and 1.51.4.
   - (g) **The help page says nothing of Spoken's four new settings** (the page has no room;
     the README has them).
-  - (h) **Sound.** Music and ambience at 100% are set for the machine, for every character and
-    every other game mode's account on it that shares those settings.
+  - (h) **Sound.** Music and ambience at 100%, 128 channels and sound in the background are
+    kept for the machine by the settings dump: they hold for every character on it.
