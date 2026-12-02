@@ -155,7 +155,7 @@
 | settings | each setting the account shares, by name = its value as text | each per-character setting; `bar2 = true`, `bar3 = true` |
 | oneforall | each value of the bundled profile by where it sits: `["qol.autoAccept"]`, `["browse.hiddenBrackets"]`, `windowAlpha` (about 70; `qol` and `browse` are taken apart, every other value is one thing) | `profile = true` |
 | mapmarks | `["sp.level"]`, `["sp.townServiceRepair"]`, `["q.Innkeeper"]`, `["qn.nameplateEnabled"]`, `["ofa.<profile>.lmFlight"]`, `["om.icons"]` (about 35) | `["t.Repair"]` and the other tracking kinds |
-| addons | only what it wrote: `["ofa.welcomeSeen"]`, `["q.chosen"]`, `["q.iconTheme"]`, `["q.enableObjectives"]`, `["q.questPOI"]`, `["qt.consent"]`, `["om.presetAsked"]`, `["om.friendsShare"]`, `["om.shareAsked"]`, `["om.newsSeen"]`, `["spoken.Welcomed"]`, `["sp.whatsNew"]`, `["ff.Sound_MusicVolume"]` and the other two channels | `["spoken.HideFeedback"]` |
+| addons | only what it wrote: `["ofa.welcomeSeen"]`, `["q.chosen"]`, `["q.iconTheme"]`, `["q.enableObjectives"]`, `["q.questPOI"]`, `["qt.consent"]`, `["om.presetAsked"]`, `["om.friendsShare"]`, `["om.shareAsked"]`, `["om.newsSeen"]`, `["spoken.Welcomed"]`, `["sp.whatsNew"]`, `["ff.Sound_MusicVolume"]` and the other two channels, `["qtk.trackerFontSizeQuest"]` and the other four tracker values | `["spoken.HideFeedback"]` |
 
 - A feature gets its ledger with `ns:Ledger(key, shared)` (the template is in the header of
   `Core/Setup.lua`) and runs every thing it sets through

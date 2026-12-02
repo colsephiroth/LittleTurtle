@@ -29,7 +29,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
-- **Questie** (with QuestieDB): quest givers and turn-ins on the map. LittleTurtle picks Blizzard objectives, so the game draws the objective areas.
+- **Questie** (with QuestieDB): quest givers and turn-ins on the map. LittleTurtle picks Blizzard objectives, so the game draws the objective areas. It also sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it.
 - **Baganator:** one bag window with search and an optional category view.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.

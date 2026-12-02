@@ -1,5 +1,6 @@
 -- LittleTurtle setup feature: the other addons' first-time questions are answered for the player,
--- and Forever Fishing keeps the other sounds audible while fishing. What the answers are is in
+-- Forever Fishing keeps the other sounds audible while fishing, and Questie's tracker gets the
+-- text sizes of the game's own tracker and no play buttons. What the answers are is in
 -- OtherAddonsData.lua (the owner's decisions, 2026-12-01); how each addon asks, and where that
 -- was read in its source, is in docs\notes\first-run-windows.md.
 --
@@ -12,7 +13,8 @@
 -- Every question or setting is a "prompt" below. Each names the moment it has to be answered at:
 --   "loaded"  LittleTurtle's ADDON_LOADED: the addon decides in its PLAYER_LOGIN handler
 --   "login"   PLAYER_LOGIN: it decides later than that (Questie at the end of its start-up,
---             Spoken when the world has loaded)
+--             Spoken when the world has loaded; Questie's tracker is first drawn during that
+--             start-up)
 --   "pass"    the normal pass after login (Core\Setup.lua): Forever Fishing, whose settings are
 --             only built at its own login and would be wiped if written earlier
 -- The first two are the feature's `early` (Core\Setup.lua); the pass runs every prompt again, so
@@ -31,7 +33,8 @@
 --   Changed by the player since: left, and remembered as theirs.
 --   Switched off: a thing gets back what it held, but only where it still holds what
 --   LittleTurtle wrote. The keys of one answer go back together or not at all.
---   /lt addons sets the settings again (the sound levels, Spoken's invitation, the notices),
+--   /lt addons sets the settings again (the sound levels, Spoken's invitation, the notices,
+--   Questie's tracker),
 --   also over the player's own. A question the player answered is never answered again.
 --
 -- Nothing here may break another addon, or raise an error because one changed: every table is
@@ -168,6 +171,17 @@ end
 -- while it is still starting, half of Questie would have read the old values: that waits for
 -- the next login.
 
+-- Questie's settings: the account's and the one profile every character shares. Before
+-- Questie's own ADDON_LOADED its db is a placeholder without these.
+local function QuestieSaved()
+    local questie = Questie
+    if type(questie) ~= "table" then return nil, "absent" end
+    local db = questie.db
+    local global, profile = type(db) == "table" and db.global, type(db) == "table" and db.profile
+    if type(global) ~= "table" or type(profile) ~= "table" then return nil, "unknown" end
+    return { global = global, profile = profile }
+end
+
 local function QuestieModule(name)
     local loader = QuestieLoader
     if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
@@ -188,6 +202,43 @@ local function QuestieRedraw()
     local quest = QuestieModule("QuestieQuest")
     if not quest or type(quest.SmoothReset) ~= "function" then return false end
     return (pcall(quest.SmoothReset, quest))
+end
+
+------------------------------------------------------------------------------------------------
+-- Questie: its tracker
+--
+-- Questie's tracker replaces the game's. It already uses the game's typeface and shadow; only
+-- the sizes differ. The owner (2026-12-01): "font size/style wise can we make the sizing more
+-- like the default tracker?", and of the play button Questie puts before each quest title
+-- while Spoken is loaded: "yeah i want that spoken button on the quests gone". So five values
+-- of Questie's one profile are set (OtherAddonsData.lua); nothing else of the tracker is.
+--
+-- They are settings, not answers. Each is LittleTurtle's to set while it is on Questie's own
+-- default and LittleTurtle has not set it before; a value the player chose is left. The
+-- tracker is first drawn during Questie's start-up, which begins at PLAYER_LOGIN and runs over
+-- many frames: written at PLAYER_LOGIN, the values are simply what it draws with. Written
+-- later, Questie is told through the function its own sliders call, QuestieTracker:Update().
+-- That is not called while Questie is still starting or in combat (it would do nothing), and
+-- it may be missing or fail: the values are read at Questie's next redraw anyway, so nothing
+-- is said and no reload is asked for.
+
+local function QuestieTrackerRedraw()
+    if type(Questie) ~= "table" or Questie.started ~= true or InCombat() then return end
+    local tracker = QuestieModule("QuestieTracker")
+    if tracker and type(tracker.Update) == "function" then pcall(tracker.Update, tracker) end
+end
+
+-- One value of Questie's profile that the tracker draws with. `default` is Questie's own
+-- (QuestieOptionsDefaults.lua, 12.16.0 and 12.17.0).
+local function TrackerThing(name, default)
+    return { id = "qtk." .. name,
+        read = function(found) return found.profile[name] end,
+        write = function(found, value) found.profile[name] = value end,
+        target = function(found)
+            if found.profile[name] == nil then return false end -- a Questie without the setting
+            return Line("questieTracker", name)
+        end,
+        open = function(_, live, claimed) return not claimed and live == default end }
 end
 
 ------------------------------------------------------------------------------------------------
@@ -363,15 +414,7 @@ local PROMPTS = {
     {
         key = "questie", addon = "Questie", label = "Questie's objective question", said = "Blizzard objectives",
         at = "login", shared = true, together = true,
-        find = function()
-            local questie = Questie
-            if type(questie) ~= "table" then return nil, "absent" end
-            local db = questie.db
-            local global, profile = type(db) == "table" and db.global, type(db) == "table" and db.profile
-            -- (before Questie's own ADDON_LOADED its db is a placeholder without these)
-            if type(global) ~= "table" or type(profile) ~= "table" then return nil, "unknown" end
-            return { global = global, profile = profile }
-        end,
+        find = QuestieSaved,
         -- (Questie only asks on a client that has the game's own quest objectives)
         open = function(found) return not found.global.tutorialObjectiveTypeChosen and GetVar("questPOI") ~= nil end,
         can = function(_, moment, plan)
@@ -406,6 +449,25 @@ local PROMPTS = {
               write = function(_, value) return SetVar("questPOI", value) end,
               target = function() return Line("questie", "questPOI") end },
         },
+    },
+    {
+        key = "q.tracker", addon = "Questie", label = "Questie's tracker text", said = "tracker text sized like the game's",
+        at = "login", shared = true, setting = true,
+        find = QuestieSaved,
+        after = QuestieTrackerRedraw,
+        things = {
+            TrackerThing("trackerFontSizeQuest", 10),
+            TrackerThing("trackerFontSizeObjective", 10),
+            TrackerThing("trackerFontSizeHeader", 12),
+            TrackerThing("trackerQuestPadding", 4),
+        },
+    },
+    {
+        key = "q.play", addon = "Questie", label = "Questie's play buttons", said = "no play buttons",
+        at = "login", shared = true, setting = true,
+        find = QuestieSaved,
+        after = QuestieTrackerRedraw,
+        things = { TrackerThing("trackerShowPlayButtons", true) },
     },
     {
         -- QuestieTrace asks in its PLAYER_LOGIN handler while its consent is nil. Its saved
