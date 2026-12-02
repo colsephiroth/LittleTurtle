@@ -135,6 +135,11 @@ If so, the step brings itself up to date, thing by thing:
 - A step that could not be brought up to date says so once. It is tried again at the next change,
   or with `/lt <step>`, not at every login.
 - `/lt <step>` still means "all of it, now". It also sets what you had changed by hand in that step.
+- `/lt defaults` does that for every step that is switched on, as on a first run: everything is
+  set back to LittleTurtle's setup, also the other addons' questions and a profile or layout
+  called "LittleTurtle". What you had before LittleTurtle stays saved, so switching a step off
+  still gives that back. A step that is switched off stays off. The sharing exception holds
+  (see "If you already had some of these addons").
 
 For each step that means:
 
@@ -213,6 +218,7 @@ judges each thing against that:
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt mapmarks` | The same for the map marks |
 | `/lt addons` | Switch Other addons' setup on, answer what is still open, and set its settings again (see Other addons' setup) |
+| `/lt defaults` | Set everything back to LittleTurtle's setup: every step that is switched on is applied again as on a first run (see Updates) |
 | `/lt share` | Offer the quests for the area you are in to the party (or all of them: see Party quest sharing) |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show modules and whether they are on |
@@ -916,7 +922,7 @@ Good to know:
 - `/lt addons` answers what is still open and sets the settings again, also where you changed
   them: Forever Fishing's levels, Spoken's invitation and its four settings, Shortest Path's
   notice, and every value of Questie's profile. Spoken's subtitles stay where you dragged them.
-  A question you answered yourself is never answered again.
+  A question you answered yourself is never answered again. `/lt defaults` does both.
 - The answers are for the whole account. Spoken's invitation, its story panel, places, books and
   lock are the exception: Spoken keeps them per profile, so each character gets them at its
   first login. Which Questie and Baganator profile a character is on is the character's too.

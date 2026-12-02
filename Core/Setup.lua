@@ -165,6 +165,7 @@ local REASON_ROOM = 160 -- how many characters of a reason the help window shows
 local READY_TRIES = 10 -- how often, a second apart, the first pass waits for a feature's `ready`
 
 local pending = {}     -- pending[key] = true | "switch" | "again": waiting for combat to end
+local defaultsWaiting = false -- /lt defaults was typed in combat
 local watcher = {}     -- owns this file's events
 local tries = 0
 
@@ -935,6 +936,11 @@ function ns:RunSetup()
         return
     end
     self:UnregisterEvent(watcher, "PLAYER_REGEN_ENABLED")
+    if defaultsWaiting then
+        -- /lt defaults was typed in combat: it runs now, after what else was waiting.
+        defaultsWaiting = false
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() ns:Defaults() end) else self:Defaults() end
+    end
 
     -- A feature that LittleTurtle is about to apply or bring up to date by itself may have to
     -- wait for the game (Edit Mode's layouts arrive during login). The others wait with it, to
@@ -1039,6 +1045,56 @@ function ns:ApplyFeatureNow(feature, text)
     end
     self:SyncFeature(feature, "again")
 end
+
+-- /lt defaults: everything that is switched on is set up again as on a first run (the owner,
+-- 2026-12-02: "one of our commands should apply everything as if it were a first run"). Each
+-- feature is applied in full, as /lt <feature> does, and with the first-run rule on top
+-- (ns:FirstRun is true for as long): the other addons' questions are answered again and a
+-- profile or layout of LittleTurtle's name is replaced. What the player changed by hand since is
+-- set again, the "left as you have it" marks go, and the ledgers are written anew. A backup
+-- that exists is never written over, so switching a feature off afterwards still gives back
+-- what was there before LittleTurtle. A feature that is switched off stays off and untouched.
+-- The sharing exception holds here too (ns.keepEarlierNo). In combat it waits for the fight to
+-- end, like /lt <feature>. One line in chat.
+function ns:Defaults()
+    if InCombat() then
+        defaultsWaiting = true
+        self:RegisterEvent(watcher, "PLAYER_REGEN_ENABLED", function() ns:RunSetup() end)
+        self:Print("you're in combat. LittleTurtle's setup is put back when combat ends.")
+        return
+    end
+    local done, failed = {}, {}
+    for _, feature in ipairs(self.featureOrder) do
+        if feature.module.enabled then
+            local missing = Missing(feature)
+            if missing then
+                failed[#failed + 1] = ("%s (%s)"):format(feature.title, missing)
+            else
+                pending[feature.key] = nil
+                redo = true
+                local ok, went, reason = pcall(Apply, feature, true, true)
+                redo = false
+                if ok and went then
+                    done[#done + 1] = feature.title
+                else
+                    failed[#failed + 1] = ("%s (%s)"):format(feature.title, tostring(ok and reason or went))
+                end
+            end
+        end
+    end
+    if #done + #failed == 0 then
+        self:Print("every part is switched off, so there is nothing to set up. Switch them on in the options.")
+        return
+    end
+    local said = {}
+    if #done > 0 then said[#said + 1] = ("back on LittleTurtle's setup: %s."):format(Join(done)) end
+    if #failed > 0 then said[#said + 1] = ("Not done: %s."):format(table.concat(failed, ", ")) end
+    if #done > 0 then
+        said[#said + 1] = self.reloadNeeded and "Type /reload to finish." or "No reload is needed."
+    end
+    self:Print(table.concat(said, " "))
+end
+ns:RegisterCommand("defaults", function() ns:Defaults() end, "set everything back to LittleTurtle's setup")
 
 -- /lt restore <feature|all>: the command form of switching a feature off.
 ns:RegisterCommand("restore", function(text)
