@@ -26,6 +26,8 @@
 - Beta: `v3-beta1` (2026-12-01), tagged at 6e96a1c at the owner's request and uploaded to
   CurseForge's beta channel.
   - It holds everything on `main` after `v2`. The list is under item 4 in `open-items.md`.
+  - It still switched the tutorials off, like `v1` and `v2`. That was taken out after it
+    (2026-12-01).
   - Stable `v3` waits for the owner's word, after they have tested the beta in game.
 - Released: `v2` (2026-12-01), at the owner's request.
   - On top of `v1`: OpenMap as the eighth CurseForge dependency, with Map marks switching off

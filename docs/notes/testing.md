@@ -91,7 +91,8 @@ python3 tests/harness.py .
   button only when needed; `/lt help`; the options button; every page fitting its window; and the
   docs: what left the window is in `README.md` (every game setting, a sentence per mechanic), the
   CurseForge description names what players notice, neither uses a long dash, and the window's short
-  lists stand for settings that are really set.
+  lists stand for settings that are really set. Since 2026-12-01 also: the tutorials are not set,
+  neither file says they are off, and the README says they are left as the game has them.
 - `MARKS OK`: Map marks.
   - All four parts with their backups and every target value, a second apply, a later login, the
     switch off and on, Shortest Path or QuestieDB missing (nothing changed, the status, applied at a
@@ -182,6 +183,18 @@ python3 tests/harness.py .
     changed meanwhile; no baseline where v1 and v2 left no record; a feature without a baseline.
   - The power bars and Questie's nameplate icons arriving on v2 and v1 records without a command,
     with one line, also in combat and for a second character.
+  - The tutorials (2026-12-01), which v1, v2 and v3-beta1 switched off and this version leaves
+    alone. `asBeta` is the beta's data, `written(fn)` counts the settings written while `fn` runs.
+    - For a v2 and a beta character: both settings back on after the pass, without a command, one
+      line, the help window shut, once; nothing of them left in a ledger or a backup; afterwards not
+      written by a login, `/lt settings` or the switch either way.
+    - One switched back on by hand: not written, the other given back. Off before LittleTurtle:
+      stays off, also when the feature is switched off.
+    - A beta character with nothing to give back hears nothing. v2 then the beta then this version.
+    - v1, untouched and with a hand change.
+    - A new character first on a v2 account, the beta's second character, a character new to
+      LittleTurtle with tutorials on or off, a feature that is switched off.
+    - One of the two settings kept per character instead of with the account.
   - And the worst case for the help window: every feature not up to date with a long reason, on top
     of a great deal left to the player.
 - `ADDONS OK`: the Other addons feature (2026-12-01).
@@ -289,6 +302,13 @@ python3 tests/harness.py .
   and the five that passed got tests and fail now (Spoken's invitation hidden again after the player
   showed it, no record for the character without Spoken, the news still quiet after a restore, a
   level rounded up, OpenMap's news counted for the chat line).
+
+- And for the tutorials (2026-12-01) with 30 (a tutorial line back in the data, a line taken out of
+  the baseline, a dropped thing always or never given back, the baseline not asked, the backup
+  kept, a give-back without a backup, the account's or the character's things not let go, the
+  tutorials let go only with or only without a ledger, written whatever they hold, a restore or an
+  apply that writes them, a second chat line, the `off` line or the page's sentence back, the
+  README's lines, ...): all 30 failed.
 
 ## CI
 

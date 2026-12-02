@@ -139,6 +139,8 @@ judges each thing against that:
 - Nothing is applied again as a whole.
 - So what is new since v2 arrives by itself: the power bars on party frames, Questie's nameplate
   icons going off, and OpenMap's part for a character that was set up before OpenMap was installed.
+- What v2 set and LittleTurtle no longer sets is given back: the tutorials get the value they had
+  before LittleTurtle, unless you have changed them yourself since.
 - The Other addons step is new as a whole. It is applied at your first login with it, and only
   answers what you have not answered yourself.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
@@ -323,8 +325,6 @@ Shows action bars 2 and 3 (bottom left and bottom right), and sets these options
 - power bars (mana, rage, energy) on party and raid frames
 - power bars for every role, not only healers
 - floating combat text
-- tutorials off
-- new-player tutorials off
 
 Good to know:
 
@@ -335,6 +335,8 @@ Good to know:
 - The power bars are one game setting for party and raid frames alike. The LittleTurtle layout
   uses raid-style party frames, which show no mana, rage or energy bar without it.
 - Some options only show after a reload. The help window offers one.
+- Tutorials are left as the game has them. Earlier versions switched them off. Where one did, they
+  come back at your next login, unless you have changed them yourself since.
 - `/lt settings` sets all of them again, also the ones you changed by hand.
 - Left out on purpose: graphics, sound, frame rate, the profanity filter, Lua error display, and
   what OneForAll manages itself (camera zoom, soft-target interact, loot outline).

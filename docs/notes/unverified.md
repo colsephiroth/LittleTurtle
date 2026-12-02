@@ -183,6 +183,15 @@
     `raidFramesDisplayClassColor`, and redraw the frames at once through `CVAR_UPDATE`.
   - One setting covers party and raid frames.
   - `CompactUnitFrameProfiles_ApplyCurrentSettings` does not exist on Forever and is not called.
+  - The tutorials (2026-12-01, harness only): `showTutorials` and `showNPETutorials` are no longer
+    set, and a character that v1, v2 or v3-beta1 set up gets its saved value back.
+    - Not known: whether both names exist on Forever, and whether the game keeps them with the
+      account or per character. Check with `/dump C_CVar.GetCVarInfo("showTutorials")` and the same
+      for `showNPETutorials` (the fourth value is true for per character).
+    - Not known: whether writing `1` back makes the game show tutorials again. The game may keep
+      its own note of the tutorials a character has closed.
+    - To check after the update on a character v2 set up: both read `1` after the first login, and
+      `/dump LittleTurtleDB.account.cvars` has neither name.
 
 ## `Modules/OneForAllSetup.lua`
 

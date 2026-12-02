@@ -236,6 +236,7 @@
   - **v1** (set up before OpenMap was a dependency; keybindings bound over the player's own, with a
     backup of only the keys that were touched).
     - Layout, game settings, OneForAll profile and the four Map marks parts are taken as they are.
+      The one exception is what today's data no longer has: the tutorials, as for v2.
     - Where OpenMap is loaded, its part is applied: its six settings, each saved first, and
       OneForAll's entrances off; that is the one chat line.
     - The keybindings stay exactly as v1 left them, and from then on are kept up to date in v1's own
@@ -246,6 +247,8 @@
   - **v2**.
     - What v2 set is left as it is, and what the player had changed by hand shows in the help window
       as left to them.
+    - What v2 set and today's data no longer has is given back: the two tutorial settings (the
+      section after this one).
     - What is new since v2 comes in, each thing saved first, with the one chat line: the power bars
       on party and raid frames (Game settings), and Questie's nameplate icons off where OneForAll
       draws its quest marks (Map marks).
@@ -257,6 +260,58 @@
       game refused under v2, read as changed by the player and are left until `/lt <feature>`.
   - A snapshot of the full-reset keybinding version (never released) is left as it is until
     `/lt keybinds` or the switch: what that version changed is only worked out then.
+
+### A dropped setting in practice: the tutorials (2026-12-01)
+
+- v1, v2 and v3-beta1 switched the game's tutorials off: `showTutorials = 0` and
+  `showNPETutorials = 0` in `Modules/GameSettingsData.lua`.
+- The owner took that out on 2026-12-01. The addon is "primarily optimized towards a better out of
+  the box experience for players who will probably never hit level 60", so "we should actually
+  probably not disable the tutorial by default".
+- The two lines are gone from `Modules/GameSettingsData.lua`. LittleTurtle does not read, write,
+  save or write down the two settings any more. `Modules/BaselineData.lua` still has them.
+- Nothing else was built for it. It is the "no longer set" row of the two tables above
+  (`Release`), reached through `LetGo` in `Modules/GameSettings.lua`.
+- What a character gets at its first login with this version, in the pass after login, without a
+  command:
+
+| The character | The tutorials |
+| --- | --- |
+| Set up by v2 or v1 (no ledger) | What v2 set is known from the baseline. A setting that still reads `0` gets its saved value back |
+| Set up by v3-beta1 (a ledger) | The ledger says LittleTurtle set them to `0`. A setting that still reads `0` gets its saved value back |
+| New to LittleTurtle | Left as the game has them. Nothing is saved for them |
+| Any of them, later | They are the player's alone. No apply, no `/lt settings` and no switch writes them |
+
+- "Its saved value" is what the setting was before LittleTurtle. A setting that was already `0`
+  then has nothing saved, and stays `0`. So tutorials that were off before LittleTurtle stay off.
+- A setting the player has switched back on by hand reads `1`, which is not what LittleTurtle
+  wrote. It is left, and its saved value goes.
+- Either way the claim and the backup go. The Game settings switch does not put the tutorials
+  back afterwards.
+- What is said: the usual one line ("brought up to date: Game settings."). A v1 or v2 character
+  gets that line anyway, for the power bars. A beta character with nothing to give back hears
+  nothing. No line names the tutorials.
+- Where the game keeps the two settings is not known for Forever (`unverified.md`). The mock keeps
+  them with the account. Both ways work:
+  - With the account: the first character that logs in gives them back, also one that is new to
+    LittleTurtle.
+  - Per character: each character gets its own back at its own login.
+- What to know about the rule, found while this was built:
+  - It gives back, it does not switch on. A character with no saved value keeps tutorials off.
+    That is every character that was set up after LittleTurtle had been applied by hand before
+    (the owner's own, see the last point of "Easy to break"): there the tutorials were already
+    off when the backup was taken.
+  - It can't tell "left alone" from "wanted". A player who was glad the tutorials were off, and
+    never touched the setting, gets them back on.
+  - A feature that is switched off is not looked at. That is right here: switching Game settings
+    off had already put the tutorials back.
+  - A give-back the game refuses (`SetCVar` returns false for a setting that reads fine) is not
+    said. On a beta record the claim stays, and the next change tries again. On a v1 or v2 record
+    it is not tried again, by itself or by `/lt settings`: the new ledger does not hold the
+    setting. Its saved value stays in the backup, so switching Game settings off still writes it.
+    This holds for every dropped thing of every feature, and was left as it is.
+- Tests: "The tutorials" in `UPDATE OK`, and the page and README checks in `INTRO OK`
+  (`testing.md`).
 
 ### What is said
 

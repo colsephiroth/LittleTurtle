@@ -2039,8 +2039,10 @@ do
     assert(value == nil or value == entry[2], entry[1].." is "..tostring(value))
   end
   identical(LittleTurtleDB.account.cvars, { nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0", statusTextDisplay="NONE", xpBarText="0",
-    countdownForCooldowns="0", displayFreeBagSlots="0", enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1" },
+    countdownForCooldowns="0", displayFreeBagSlots="0", enableFloatingCombatText="0" },
     "the account's settings that changed (not the one that already had the value)")
+  assert(world.cvars.showTutorials == "1" and world.cvars.showNPETutorials == "1" and LittleTurtleDB.account.ours.settings.showTutorials == nil and LittleTurtleDB.account.ours.settings.showNPETutorials == nil,
+    "the tutorials are not LittleTurtle's: left as the game has them, and not written down")
   identical(st("settings").backup, { cvars = { autoLootDefault="0", showTargetOfTarget="0", combinedBags="0", raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0" }, bars = { [3] = false } },
     "this character's settings and the hidden bar; the raid frames' are the character's, and the one that already had the value is not saved")
   assert(me.cvars.raidFramesDisplayPowerBars == "1" and me.cvars.raidFramesDisplayOnlyHealerPowerBars == "0", "power bars on the party and raid frames, for every role")
@@ -2444,7 +2446,6 @@ do
     "Shows action bars 2 and 3 and turns on:",
     "- Auto-loot", "- Class-coloured nameplates", "- Health and mana numbers", "- Experience bar text", "- Target of target", "- Cooldown numbers", "- Combined bags",
     "- Party power bars", "- Floating combat text",
-    "Tutorials are off.",
     "",
     "Not on this client:",          -- real information: two of the settings do not exist here
     "- swing timer",
@@ -2622,7 +2623,12 @@ do
   local set = {}
   for _, entry in ipairs(ns.gameSettings) do set[entry[1]] = true end
   for _, line in ipairs(ns.gameSettingsHelp) do for i = 2, #line do assert(set[line[i]], line[1].." names a setting that is not set: "..line[i]) end end
-  for i = 2, #ns.gameSettingsHelp.off do assert(set[ns.gameSettingsHelp.off[i]]) end
+  -- the tutorials are not set, and nothing a player reads says they are (the owner, 2026-12-01)
+  assert(not set.showTutorials and not set.showNPETutorials and ns.gameSettingsHelp.off == nil, "LittleTurtle no longer manages the tutorials")
+  for name, text in pairs({ ["the README"] = readme, ["the CurseForge description"] = curseforge }) do
+    assert(not text:lower():find("tutorials off", 1, true) and not text:lower():find("tutorials are off", 1, true), name.." still says that the tutorials are switched off")
+  end
+  assert(readme:find("Tutorials are left as the game has them", 1, true), "the README says that the tutorials are left alone")
   for _, line in ipairs(ns.oneForAllHelp) do for i = 2, #line do assert(ns.oneForAllProfile.qol[line[i]] == true, line[1].." names a value that is not on in the profile: "..line[i]) end end
   local help = ns.keybindData.help
   for _, entry in ipairs(ns.keybindData.fixed) do assert(not entry[2] or help.commands[entry[2]], "no word for "..tostring(entry[2])) end
@@ -4921,6 +4927,181 @@ do
   assert(world.cvars.statusTextDisplay == "BOTH" and world.cvars.chatBubbles == "1" and line() == "" and LittleTurtleDB.account.theirs.settings.chatBubbles == true, "nothing is set without knowing what v2 set")
 
 
+  -- The tutorials ---------------------------------------------------------------------------------
+  -- v1, v2 and v3-beta1 switched the game's tutorials off (showTutorials and showNPETutorials).
+  -- The owner took that out on 2026-12-01, because the addon is for new players: "we should
+  -- actually probably not disable the tutorial by default". Today's data files no longer have
+  -- the two settings, and the frozen baseline still does. So a character that an earlier version
+  -- set up gets them back at its first login with this one, without a command: the value from
+  -- before LittleTurtle, and only where they are still as LittleTurtle left them.
+  do
+    -- v3-beta1's data files: today's, with the two lines they still had
+    local function asBeta(ns)
+      table.insert(ns.gameSettings, { "showTutorials", "0", "tutorials off" })
+      table.insert(ns.gameSettings, { "showNPETutorials", "0", "new-player tutorials off" })
+    end
+    -- Game settings as an earlier version set them up on Aly. `before` changes the world first:
+    -- what the player had before LittleTurtle.
+    local function setUpBy(version, before)
+      newWorld(); if before then before() end
+      LittleTurtleDB = copy(settingsOnly)
+      if version == "v2" then newVersion = asV2 else newVersion = asBeta end
+      login("Aly"); logout()
+      if version == "v2" then legacy() end
+      newVersion = nil
+    end
+    -- the settings written while fn runs: how often, by name
+    local function written(fn)
+      local real, names = C_CVar.SetCVar, {}
+      C_CVar.SetCVar = function(name, value) names[name] = (names[name] or 0) + 1 return real(name, value) end
+      local ok, problem = pcall(fn)
+      C_CVar.SetCVar = real
+      assert(ok, problem)
+      return names
+    end
+    local function tutorials() return world.cvars.showTutorials.." "..world.cvars.showNPETutorials end
+    -- nothing of the tutorials is in LittleTurtle's books: no claim, nothing left to the player, no backup
+    local function letGo(what)
+      local account, state = LittleTurtleDB.account, st("settings") or {}
+      for _, name in ipairs({ "showTutorials", "showNPETutorials" }) do
+        for where, kept in pairs({ ["the account's ledger"] = (account.ours or {}).settings, ["what is the player's"] = (account.theirs or {}).settings, ["the account's backup"] = account.cvars,
+          ["the character's ledger"] = state.ours, ["what is the character's own"] = state.theirs, ["the character's backup"] = (state.backup or {}).cvars }) do
+          assert((kept or {})[name] == nil, what..": "..name.." is still in "..where)
+        end
+      end
+    end
+    local upToDate = "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. /lt help shows the details."
+    local names
+
+    for _, version in ipairs({ "v2", "v3-beta1" }) do
+      -- Untouched since the setup: both are back on after the pass, with the one line in chat
+      setUpBy(version)
+      assert(tutorials() == "0 0" and LittleTurtleDB.account.cvars.showTutorials == "1" and LittleTurtleDB.account.cvars.showNPETutorials == "1", version.." switched the tutorials off, and saved that they were on")
+      if version == "v2" then
+        assert(LittleTurtleDB.account.ours == nil and st("settings").sig == nil, "v2 kept no ledger: what it set is known from the baseline")
+      else
+        assert(LittleTurtleDB.account.ours.settings.showTutorials == "0" and LittleTurtleDB.account.ours.settings.showNPETutorials == "0", "the beta wrote down that it set them")
+      end
+      login("Aly", { wait = false })
+      assert(tutorials() == "0 0" and #chat == 0, "not before the pass after login")
+      names = written(runTimers)
+      assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1, version..": the tutorials are back on, without a command")
+      letGo(version)
+      assert(line() == upToDate and not intro() and #errors == 0 and status("settings") == "applied", version..": one line, and the help window stays shut: "..line())
+      assert(not page(4):lower():find("tutorial", 1, true), "the page says nothing of them"); intro().close:Click()
+      -- once
+      names = written(function() login("Aly") end)
+      assert(line() == "" and next(names) == nil and tutorials() == "1 1", "once")
+      -- From then on they are the player's alone. Switched off by hand, they stay off: at a
+      -- login, with /lt settings, with the switch off and with the switch on again.
+      world.cvars.showTutorials = "0"
+      names = written(function() login("Aly"); lt("settings"); lt("restore settings") end)
+      assert(names.showTutorials == nil and names.showNPETutorials == nil and tutorials() == "0 1", version..": LittleTurtle does not write the tutorials any more")
+      world.cvars.showTutorials = "1"
+      assert(equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults), "the switch still puts everything else back")
+      identical(LittleTurtleDB.account, {}); identical(LittleTurtleDB.chars["Aly-Realm"].features, {})
+      names = written(function() lt("enable settings") end)
+      assert(names.showTutorials == nil and names.showNPETutorials == nil and tutorials() == "1 1" and world.cvars.statusTextDisplay == "BOTH"); letGo(version..", switched on again")
+
+      -- The switch after the update, with nothing changed since: the tutorials stay on, and are not written
+      setUpBy(version); login("Aly")
+      names = written(function() lt("restore settings") end)
+      assert(names.showTutorials == nil and names.showNPETutorials == nil and equal(world.cvars, accountDefaults) and equal(me.cvars, charDefaults), version..": switched off after the update")
+      identical(LittleTurtleDB.account, {})
+
+      -- One of them switched back on by hand since the setup: it is left, and the other comes back
+      setUpBy(version); world.cvars.showTutorials = "1"
+      names = written(function() login("Aly") end)
+      assert(tutorials() == "1 1" and names.showTutorials == nil and names.showNPETutorials == 1, version..": the one the player changed is not written")
+      letGo(version..", one changed by hand"); assert(line() == upToDate, "and nothing is said about it: "..line())
+
+      -- Off before LittleTurtle: nothing was saved for it, so it stays off. The other comes back.
+      setUpBy(version, function() world.cvars.showTutorials = "0" end)
+      assert(LittleTurtleDB.account.cvars.showTutorials == nil and LittleTurtleDB.account.cvars.showNPETutorials == "1")
+      names = written(function() login("Aly") end)
+      assert(tutorials() == "0 1" and names.showTutorials == nil and names.showNPETutorials == 1, version..": tutorials that were off before LittleTurtle stay off")
+      letGo(version..", off before LittleTurtle"); assert(line() == upToDate)
+      names = written(function() lt("restore settings") end)
+      assert(tutorials() == "0 1" and names.showTutorials == nil and names.showNPETutorials == nil, "also when the feature is switched off")
+    end
+
+    -- Where there is nothing to give back, a beta character hears nothing: both changed by hand
+    setUpBy("v3-beta1"); world.cvars.showTutorials, world.cvars.showNPETutorials = "1", "1"
+    names = written(function() login("Aly") end)
+    assert(next(names) == nil and line() == "" and tutorials() == "1 1" and not intro(), "nothing to do, nothing said"); letGo("the beta, both changed by hand")
+    -- ... or both off before LittleTurtle
+    setUpBy("v3-beta1", function() world.cvars.showTutorials, world.cvars.showNPETutorials = "0", "0" end)
+    assert(LittleTurtleDB.account.ours.settings.showTutorials == "0" and LittleTurtleDB.account.cvars.showTutorials == nil, "the beta counted them as its own, with nothing saved")
+    names = written(function() login("Aly") end)
+    assert(next(names) == nil and line() == "" and tutorials() == "0 0", "they stay off"); letGo("the beta, off before LittleTurtle")
+    login("Aly"); assert(line() == "")
+
+    -- v2, then the beta, then this version: the beta took v2's setup over, backup and all
+    setUpBy("v2"); newVersion = asBeta; login("Aly")
+    assert(tutorials() == "0 0" and LittleTurtleDB.account.ours.settings.showTutorials == "0" and LittleTurtleDB.account.cvars.showTutorials == "1")
+    newVersion = nil; login("Aly")
+    assert(tutorials() == "1 1" and line() == upToDate); letGo("v2, then the beta")
+
+    -- v1 (every feature, see above): the same as v2
+    v1Install(); newVersion = nil
+    assert(tutorials() == "0 0" and LittleTurtleDB.account.cvars.showTutorials == "1" and LittleTurtleDB.account.ours == nil)
+    names = written(function() login("Aly") end)
+    assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1, "v1: the tutorials are back on, without a command"); letGo("v1")
+    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+    names = written(function() login("Aly") end); assert(line() == "" and next(names) == nil)
+    -- with one changed by hand, and the other off before LittleTurtle (so v1 saved nothing for it)
+    v1Install(); newVersion = nil
+    world.cvars.showNPETutorials = "1"; LittleTurtleDB.account.cvars.showTutorials = nil
+    names = written(function() login("Aly") end)
+    assert(tutorials() == "0 1" and names.showTutorials == nil and names.showNPETutorials == nil, "v1: a hand change is left, and what was off before stays off"); letGo("v1, changed by hand")
+
+    -- The account shares the two settings here. On an account v2 set up, a character new to
+    -- LittleTurtle that logs in first gives them back from there. The character v2 set up then
+    -- finds nothing left to do for them.
+    setUpBy("v2")
+    names = written(function() login("Bo") end)
+    assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1 and intro()._shown, "given back from a new character's first login"); letGo("a new character on a v2 account")
+    names = written(function() login("Aly") end)
+    assert(names.showTutorials == nil and names.showNPETutorials == nil and tutorials() == "1 1" and line() == upToDate, "Aly follows with her own things (the power bars)"); letGo("the character v2 set up")
+    -- two characters of the beta: the second one hears nothing, there is nothing left to do
+    newWorld(); LittleTurtleDB = copy(settingsOnly); newVersion = asBeta; login("Aly"); login("Bo"); logout(); newVersion = nil
+    login("Aly"); assert(tutorials() == "1 1" and line() == upToDate)
+    names = written(function() login("Bo") end)
+    assert(next(names) == nil and line() == "" and tutorials() == "1 1" and type(st("settings").sig) == "string"); letGo("the beta's second character")
+
+    -- A character new to LittleTurtle: its tutorials are as the game has them, on or off, and
+    -- nothing of them is written, saved or written down
+    for _, had in ipairs({ "1", "0" }) do
+      newWorld(); world.cvars.showTutorials = had; LittleTurtleDB = copy(settingsOnly)
+      names = written(function() login("Aly") end)
+      assert(tutorials() == had.." 1" and names.showTutorials == nil and names.showNPETutorials == nil and st("settings").status == "applied", "a new character's tutorials are left alone"); letGo("a new character")
+      assert(not page(4):lower():find("tutorial", 1, true)); intro().close:Click()
+      names = written(function() lt("settings"); lt("restore settings"); lt("enable settings") end)
+      assert(tutorials() == had.." 1" and names.showTutorials == nil and names.showNPETutorials == nil, "whatever is asked of Game settings"); letGo("a new character, switched off and on")
+    end
+
+    -- A feature that is switched off is not touched: v2 had put the tutorials back when it was switched off
+    setUpBy("v2"); LittleTurtleDB.enabled.GameSettings = false; world.cvars.showTutorials, world.cvars.showNPETutorials = "0", "0"
+    LittleTurtleDB.account.cvars, LittleTurtleDB.chars["Aly-Realm"].features.settings = nil, nil
+    names = written(function() login("Aly") end); assert(next(names) == nil and tutorials() == "0 0" and line() == "")
+
+    -- Whether the game keeps the two for the account or per character is not known for Forever.
+    -- Kept per character, each character gets its own back at its own login, and a new one's is
+    -- left alone.
+    accountDefaults.showNPETutorials, charDefaults.showNPETutorials = nil, "1"
+    newWorld(); LittleTurtleDB = copy(settingsOnly); newVersion = asV2
+    login("Aly"); login("Bo", { cvars = { showNPETutorials = "0" } }); logout(); legacy(); newVersion = nil
+    assert(world.chars.Aly.cvars.showNPETutorials == "0" and LittleTurtleDB.chars["Aly-Realm"].features.settings.backup.cvars.showNPETutorials == "1"
+      and LittleTurtleDB.chars["Bo-Realm"].features.settings.backup.cvars.showNPETutorials == nil and LittleTurtleDB.account.cvars.showNPETutorials == nil, "v2 saved it with the character, where it changed it")
+    names = written(function() login("Cy") end)
+    assert(me.cvars.showNPETutorials == "1" and names.showNPETutorials == nil and world.cvars.showTutorials == "1" and world.chars.Aly.cvars.showNPETutorials == "0", "a new character: its own is left alone, the account's is given back")
+    login("Aly"); assert(me.cvars.showNPETutorials == "1" and st("settings").backup.cvars.showNPETutorials == nil and st("settings").ours.showNPETutorials == nil and line() == upToDate, "Aly's comes back at her login")
+    names = written(function() login("Bo") end)
+    assert(me.cvars.showNPETutorials == "0" and names.showNPETutorials == nil and st("settings").ours.showNPETutorials == nil and st("settings").theirs == nil, "Bo's was off before LittleTurtle and stays off")
+    accountDefaults.showNPETutorials, charDefaults.showNPETutorials = "1", nil
+  end
+
+
   -- The help window with a great deal left to the player: every page still fits its window, a
   -- long list being cut short
   newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
@@ -4941,7 +5122,7 @@ do
   lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
   eachPage(function(heading, text) seen[heading] = text end)
-  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 16 more", 1, true), seen["Game settings"])
+  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 14 more", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
   assert(seen["OneForAll settings"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["OneForAll settings"])

@@ -2,6 +2,11 @@
 -- Deliberately left out: graphics, sound and frame rate (hardware-specific), the profanity
 -- filter and Lua error display (personal), and anything OneForAll manages itself
 -- (camera zoom, soft-target interact, loot outline).
+-- The tutorials too (showTutorials, showNPETutorials): v1, v2 and v3-beta1 switched them off,
+-- and the owner took that out on 2026-12-01, because the addon is for new players ("we should
+-- actually probably not disable the tutorial by default"). They are left as the game has them.
+-- Where an earlier version switched them off, they are given back (Modules\BaselineData.lua
+-- still has the two lines, and has to).
 local _, ns = ...
 
 -- { console variable, value, description }
@@ -29,8 +34,6 @@ ns.gameSettings = {
     { "raidFramesDisplayPowerBars", "1", "power bars (mana, rage, energy) on party and raid frames" },
     { "raidFramesDisplayOnlyHealerPowerBars", "0", "power bars for every role, not only healers" },
     { "enableFloatingCombatText", "1", "floating combat text" },
-    { "showTutorials", "0", "tutorials off" },
-    { "showNPETutorials", "0", "new-player tutorials off" },
 }
 
 -- Extra action bars to show. 2 = bottom left, 3 = bottom right (the Ctrl and Shift keybinds use them).
@@ -38,8 +41,7 @@ ns.gameSettingsActionBars = { 2, 3 }
 
 -- What the help window says of the settings above: a short list, not every line (the README has
 -- them all). { words, the settings they stand for }: a line is shown while one of its settings is
--- still set above and this client has it. `off` is the sentence under the list. Changing this
--- changes no setting.
+-- still set above and this client has it. Changing this changes no setting.
 ns.gameSettingsHelp = {
     { "Auto-loot", "autoLootDefault" },
     { "Class-coloured nameplates", "nameplateShowClassColor", "nameplateShowFriendlyClassColor" },
@@ -50,5 +52,4 @@ ns.gameSettingsHelp = {
     { "Combined bags", "combinedBags" },
     { "Party power bars", "raidFramesDisplayPowerBars" },
     { "Floating combat text", "enableFloatingCombatText" },
-    off = { "Tutorials are off.", "showTutorials", "showNPETutorials" },
 }
