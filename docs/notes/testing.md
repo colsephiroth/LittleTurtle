@@ -284,6 +284,11 @@ python3 tests/harness.py .
       `/lt addons` and at the switch; a height of the player's own left, set by `/lt addons`,
       given back by the switch; changed back to 0.50 afterwards; a Questie without the key. A
       v3-beta2 record gets the width and the height together.
+    - A changed target (2026-12-01, the height from 0.66 to 0.60; the data of v3-beta4 as
+      `newVersion`): moved at PLAYER_LOGIN with one line, once; the ledger on the new value and
+      the backup still Questie's own; a second character; a height changed by hand (three
+      values) left and taken as the player's; `/lt addons` over it; 0.60 set by hand; a dragged
+      size; the feature switched off; the README's sum.
 - `BUTTONS OK`: the Minimap buttons module (2026-12-01).
   - The mock world (`standard()`): Questie, Spoken and Forever Fishing through LibDBIcon,
     OpenMap's and OneForAll's own buttons, eight of the game's minimap parts, five pins and

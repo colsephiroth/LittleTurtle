@@ -5883,7 +5883,7 @@ do
   local function levels() return ForeverFishing.db.soundFocusVolumes end
   -- Questie's tracker: its own defaults, and what LittleTurtle sets (the sizes of the game's tracker, no play buttons)
   local trackerOwn = { quest = 10, objective = 10, header = 12, padding = 4, play = true, width = 0.20, height = 0.50 }
-  local trackerSet = { quest = 12, objective = 12, header = 14, padding = 8, play = false, width = 0.16, height = 0.66 }
+  local trackerSet = { quest = 12, objective = 12, header = 14, padding = 8, play = false, width = 0.16, height = 0.60 }
   local trackerKeys = { quest = "trackerFontSizeQuest", objective = "trackerFontSizeObjective", header = "trackerFontSizeHeader", padding = "trackerQuestPadding", play = "trackerShowPlayButtons", width = "trackerWidthRatio", height = "trackerHeightRatio" }
   local function tracker() local now = {} for short, name in pairs(trackerKeys) do now[short] = world.questie[name] end return now end
   -- (a player's own Questie settings, with the tracker as LittleTurtle sets it)
@@ -5975,7 +5975,7 @@ do
   local written = { ["ofa.welcomeSeen"] = "6.0.0", ["q.chosen"] = true, ["q.iconTheme"] = "blizzard", ["q.enableObjectives"] = false, ["qt.consent"] = false,
     ["om.presetAsked"] = true, ["om.friendsShare"] = true, ["om.shareAsked"] = true, ["spoken.Welcomed"] = true, ["sp.whatsNew"] = false,
     ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2,
-    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.66 }
+    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.60 }
   identical(account(), backup, "the account's backup"); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }, "the character's")
   identical(mine(), written, "the account's ledger: what LittleTurtle wrote"); identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "the character's")
   assert(theirs() == nil and st("addons").theirs == nil and st("addons").status == "applied" and status("addons") == "applied")
@@ -6086,7 +6086,7 @@ do
     ["qtk.trackerFontSizeQuest"] = { was = 10 }, ["qtk.trackerFontSizeObjective"] = { was = 10 }, ["qtk.trackerFontSizeHeader"] = { was = 12 }, ["qtk.trackerQuestPadding"] = { was = 4 },
     ["qtk.trackerShowPlayButtons"] = { was = true }, ["qtk.trackerWidthRatio"] = { was = 0.20 }, ["qtk.trackerHeightRatio"] = { was = 0.50 } }, "only what was written is saved")
   identical(mine(), { ["sp.whatsNew"] = false, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2, ["om.newsSeen"] = "v0.8.16",
-    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.66 })
+    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.60 })
   identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
   assert(chat[1]:find("Other addons' setup|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
   -- its page lists what LittleTurtle did, and says nothing of a sharing that is off
@@ -6311,7 +6311,7 @@ do
   -- play button before each quest: "i want that spoken button on the quests gone". Seven values
   -- of Questie's profile by now, as settings. (A new install, an account v2 set up, a player with
   -- answers of their own and Questie still starting are above.)
-  identical(ns.otherAddons.questieTracker, { trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerShowPlayButtons = false, trackerWidthRatio = 0.16, trackerHeightRatio = 0.66 }, "the seven values, and no other")
+  identical(ns.otherAddons.questieTracker, { trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerShowPlayButtons = false, trackerWidthRatio = 0.16, trackerHeightRatio = 0.60 }, "the seven values, and no other")
   local function qtk(short) return "qtk."..trackerKeys[short] end
   local function trackerLine() return helpPage("Other addons' setup"):match("\n(%- Questie:[^\n]*)\n") end
   -- An install of the beta (v3-beta1 had the feature, without this): its record exists. The
@@ -6340,7 +6340,7 @@ do
   assert(trackerLine() == "- Questie: Blizzard objectives", "and the page does not claim them: "..tostring(trackerLine()))
   -- one size chosen before LittleTurtle: that one is left, the others are set
   fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questie.trackerFontSizeQuest = 14 end end
-  login("Aly"); identical(tracker(), { quest = 14, objective = 12, header = 14, padding = 8, play = false, width = 0.16, height = 0.66 }); assert(account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and account()[qtk("objective")].was == 10)
+  login("Aly"); identical(tracker(), { quest = 14, objective = 12, header = 14, padding = 8, play = false, width = 0.16, height = 0.60 }); assert(account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and account()[qtk("objective")].was == 10)
   lt("disable addons"); identical(tracker(), { quest = 14, objective = 10, header = 12, padding = 4, play = true, width = 0.20, height = 0.50 }, "and the switch gives back what it wrote, no more")
 
   -- Changed by the player afterwards: a size, and the play buttons back on. Left at the next
@@ -6349,7 +6349,7 @@ do
   fresh(); LittleTurtleDB = copy(only); login("Aly")
   world.questie.trackerFontSizeQuest = 10; world.questie.trackerFontSizeHeader = 20; world.questie.trackerShowPlayButtons = true
   logout(); login("Aly")
-  identical(tracker(), { quest = 10, objective = 12, header = 20, padding = 8, play = true, width = 0.16, height = 0.66 }, "left as the player has it"); assert(#chat == 0 and trackerUpdates == 0)
+  identical(tracker(), { quest = 10, objective = 12, header = 20, padding = 8, play = true, width = 0.16, height = 0.60 }, "left as the player has it"); assert(#chat == 0 and trackerUpdates == 0)
   assert(theirs()[qtk("quest")] == true and theirs()[qtk("header")] == true and theirs()[qtk("play")] == true and mine()[qtk("quest")] == nil and mine()[qtk("objective")] == 12 and account()[qtk("quest")].was == 10)
   assert(trackerLine() == "- Questie: Blizzard objectives" and helpPage("Other addons' setup"):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true), helpPage("Other addons' setup"))
   logout(); login("Aly"); assert(world.questie.trackerFontSizeQuest == 10 and #chat == 0, "and at every later login")
@@ -6423,7 +6423,7 @@ do
   -- player. The size follows, the buttons get back what they were; a size the player chose stays.
   local function resized(ns) ns.otherAddons.questieTracker.trackerFontSizeHeader = 13; ns.otherAddons.questieTracker.trackerShowPlayButtons = nil end
   fresh(); LittleTurtleDB = copy(only); login("Aly"); world.questie.trackerFontSizeObjective = 11; logout(); newVersion = resized; login("Aly")
-  identical(trackerShows, { quest = 12, objective = 11, header = 13, padding = 8, play = true, width = 0.16, height = 0.66 }, "a later version: followed, given back, and the player's left")
+  identical(trackerShows, { quest = 12, objective = 11, header = 13, padding = 8, play = true, width = 0.16, height = 0.60 }, "a later version: followed, given back, and the player's left")
   assert(account()[qtk("play")] == nil and mine()[qtk("play")] == nil and mine()[qtk("header")] == 13 and account()[qtk("header")].was == 12 and theirs()[qtk("objective")] == true and trackerUpdates == 0)
   assert(line():find("brought up to date: Other addons' setup.", 1, true), line()); newVersion = nil
 
@@ -6442,7 +6442,7 @@ do
   runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with it"); assert(trackerUpdates == 0 and #errors == 0)
   assert(line():find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
   assert(account()[qtk("width")].was == 0.20 and mine()[qtk("width")] == 0.16 and account()[qtk("quest")].was == 10 and theirs() == nil, "saved first, in the ledger, the sizes' backups as they were")
-  assert(world.questie.TrackerWidth == 0 and world.questie.TrackerHeight == 0 and account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.66, "the manual size is left; the height, which v3-beta2 did not have either, came with it")
+  assert(world.questie.TrackerWidth == 0 and world.questie.TrackerHeight == 0 and account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.60, "the manual size is left; the height, which v3-beta2 did not have either, came with it")
   assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
   logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0 and world.questie.trackerWidthRatio == 0.16, "once")
   -- a tracker the player has sized by hand: the ratio is still written, the size is still theirs
@@ -6475,28 +6475,73 @@ do
   identical(tracker(), trackerSet, "a v3-beta3 record: the height written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
   runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with it"); assert(trackerUpdates == 0 and #errors == 0)
   assert(line():find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
-  assert(account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.66 and account()[qtk("width")].was == 0.20 and mine()[qtk("width")] == 0.16 and account()[qtk("quest")].was == 10 and theirs() == nil, "saved first, in the ledger, the other backups as they were")
+  assert(account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.60 and account()[qtk("width")].was == 0.20 and mine()[qtk("width")] == 0.16 and account()[qtk("quest")].was == 10 and theirs() == nil, "saved first, in the ledger, the other backups as they were")
   assert(world.questie.TrackerWidth == 0 and world.questie.TrackerHeight == 0, "the manual size is left")
   assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
-  logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0 and world.questie.trackerHeightRatio == 0.66, "once")
+  logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0 and world.questie.trackerHeightRatio == 0.60, "once")
   -- its second character: nothing left to do, nothing said
-  login("Bea"); assert(world.questie.trackerHeightRatio == 0.66 and mine()[qtk("height")] == 0.66 and account()[qtk("height")].was == 0.50 and trackerUpdates == 0 and #errors == 0, "the account's, so the next character finds it done")
+  login("Bea"); assert(world.questie.trackerHeightRatio == 0.60 and mine()[qtk("height")] == 0.60 and account()[qtk("height")].was == 0.50 and trackerUpdates == 0 and #errors == 0, "the account's, so the next character finds it done")
   -- a tracker the player has sized by hand: the ratio is still written, the size is still theirs
   LittleTurtleDB = copy(beta3Record); world.questie = copy(beta3Questie); world.questie.TrackerWidth, world.questie.TrackerHeight = 300, 400
-  login("Aly"); assert(world.questie.trackerHeightRatio == 0.66 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400, "TrackerWidth and TrackerHeight are never written")
-  lt("addons"); assert(world.questie.trackerHeightRatio == 0.66 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400, "nor by /lt addons")
+  login("Aly"); assert(world.questie.trackerHeightRatio == 0.60 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400, "TrackerWidth and TrackerHeight are never written")
+  lt("addons"); assert(world.questie.trackerHeightRatio == 0.60 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400, "nor by /lt addons")
   -- a v3-beta3 player who had chosen a height: left, nothing recorded, nothing said
   LittleTurtleDB = copy(beta3Record); world.questie = copy(beta3Questie); world.questie.trackerHeightRatio = 0.80
   login("Aly"); assert(world.questie.trackerHeightRatio == 0.80 and #chat == 0 and account()[qtk("height")] == nil and mine()[qtk("height")] == nil and (theirs() or {})[qtk("height")] == nil, "the player's own height stays")
   assert(world.questie.trackerWidthRatio == 0.16 and mine()[qtk("width")] == 0.16 and trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", "the rest is still LittleTurtle's: "..tostring(trackerLine()))
   -- /lt addons sets it over the player's own, and Questie draws; the switch gives the 0.80 back
-  lt("addons"); assert(world.questie.trackerHeightRatio == 0.66 and trackerShows.height == 0.66 and account()[qtk("height")].was == 0.80)
+  lt("addons"); assert(world.questie.trackerHeightRatio == 0.60 and trackerShows.height == 0.60 and account()[qtk("height")].was == 0.80)
   world.questie.TrackerWidth, world.questie.TrackerHeight = 300, 400
   lt("disable addons"); assert(world.questie.trackerHeightRatio == 0.80 and trackerShows.height == 0.80 and world.questie.trackerWidthRatio == 0.20 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400 and account() == nil and #errors == 0, "nor does the switch touch the manual size")
   -- changed by the player afterwards, also back to Questie's own 0.50: left at every later login
   fresh(); LittleTurtleDB = copy(only); login("Aly"); world.questie.trackerHeightRatio = 0.50; logout(); login("Aly")
   assert(world.questie.trackerHeightRatio == 0.50 and #chat == 0 and theirs()[qtk("height")] == true and world.questie.trackerWidthRatio == 0.16 and world.questie.trackerFontSizeQuest == 12, "their choice, the width and the sizes untouched")
   logout(); login("Aly"); assert(world.questie.trackerHeightRatio == 0.50 and #chat == 0)
+
+  -- A value LittleTurtle had set gets another target (2026-12-01): v3-beta4 set the height to
+  -- 0.66, and the owner wanted a gap above the bars at the bottom ("better but should still have
+  -- a gap between the tracker and the stuff at the bottom"): 0.60. The earlier values were only
+  -- ever added. A changed one moves while it still holds what LittleTurtle wrote, at
+  -- PLAYER_LOGIN, before Questie draws, with no command; the backup stays what it was before
+  -- LittleTurtle.
+  assert(ns.otherAddons.questieTracker.trackerHeightRatio == 0.60, "648 of 1080: a full tracker ends near 923, clear of the bag bar at 1015")
+  local function beta4(ns) ns.otherAddons.questieTracker.trackerHeightRatio = 0.66 end
+  fresh(); LittleTurtleDB = copy(only); newVersion = beta4; login("Aly"); intro().close:Click(); logout()
+  assert(world.questie.trackerHeightRatio == 0.66 and mine()[qtk("height")] == 0.66 and account()[qtk("height")].was == 0.50, "(v3-beta4 set 0.66)")
+  local beta4Record, beta4Questie = plain(LittleTurtleDB), copy(world.questie)
+  newVersion = nil; login("Aly", { wait = false })
+  identical(tracker(), trackerSet, "a v3-beta4 record: the new height written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
+  runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with it"); assert(trackerUpdates == 0 and #errors == 0)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Other addons' setup. /lt help shows the details." and not intro(), "one line, the help window shut: "..line())
+  assert(mine()[qtk("height")] == 0.60 and account()[qtk("height")].was == 0.50 and theirs() == nil, "the ledger has the new value; the backup is still what it was before LittleTurtle")
+  assert(mine()[qtk("width")] == 0.16 and account()[qtk("width")].was == 0.20 and world.questie.TrackerHeight == 0, "nothing else moved")
+  logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0 and world.questie.trackerHeightRatio == 0.60, "once")
+  login("Bea"); assert(world.questie.trackerHeightRatio == 0.60 and mine()[qtk("height")] == 0.60 and trackerUpdates == 0 and #errors == 0, "the account's: the next character finds it done")
+  -- the switch still gives Questie's own value back, not the 0.66 in between
+  lt("disable addons"); assert(world.questie.trackerHeightRatio == 0.50 and account() == nil)
+  -- a v3-beta4 player who changed the height by hand: left, taken as theirs, and the rest stays LittleTurtle's
+  for _, own in ipairs({ 0.80, 0.50, 0.65 }) do
+    LittleTurtleDB = copy(beta4Record); world.questie = copy(beta4Questie); world.questie.trackerHeightRatio = own
+    login("Aly"); assert(world.questie.trackerHeightRatio == own and theirs()[qtk("height")] == true and mine()[qtk("height")] == nil and account()[qtk("height")].was == 0.50, "a height of "..own.." chosen by hand is left")
+    assert(world.questie.trackerWidthRatio == 0.16 and mine()[qtk("width")] == 0.16)
+    logout(); login("Aly"); assert(world.questie.trackerHeightRatio == own and #chat == 0, "and at every later login")
+  end
+  -- /lt addons sets it over their own; the switch then goes back to before LittleTurtle
+  lt("addons"); assert(world.questie.trackerHeightRatio == 0.60 and mine()[qtk("height")] == 0.60 and theirs() == nil and account()[qtk("height")].was == 0.50)
+  lt("disable addons"); assert(world.questie.trackerHeightRatio == 0.50)
+  -- a v3-beta4 player who had already set 0.60 by hand: it is the target, nothing is written or said about it
+  LittleTurtleDB = copy(beta4Record); world.questie = copy(beta4Questie); world.questie.trackerHeightRatio = 0.60
+  login("Aly"); assert(world.questie.trackerHeightRatio == 0.60 and mine()[qtk("height")] == 0.60 and (theirs() or {})[qtk("height")] == nil and account()[qtk("height")].was == 0.50 and #errors == 0)
+  -- a tracker sized by hand: the ratio moves, the size stays theirs
+  LittleTurtleDB = copy(beta4Record); world.questie = copy(beta4Questie); world.questie.TrackerWidth, world.questie.TrackerHeight = 300, 400
+  login("Aly"); assert(world.questie.trackerHeightRatio == 0.60 and world.questie.TrackerWidth == 300 and world.questie.TrackerHeight == 400)
+  -- with the feature switched off nothing moves
+  LittleTurtleDB = copy(beta4Record); world.questie = copy(beta4Questie); LittleTurtleDB.enabled.OtherAddons = false
+  login("Aly"); assert(world.questie.trackerHeightRatio == 0.50 and #errors == 0, "(switched off while logged out: put back at login, as ever)")
+  -- a v3-beta3 record (no height yet) and a new install get 0.60 directly: above, with trackerSet
+  assert(trackerSet.height == 0.60)
+  -- the README says the value and the sum
+  assert(readme:find("60% of 1080 is 648", 1, true) and not readme:find("66%", 1, true) and not readme:find("713", 1, true), "the README's sum is the new one")
   -- a Questie without the setting: the key is not made, the rest is set
   fresh(); promptsTweak = function(when) if when == "early" then world.questie.trackerHeightRatio = nil end end
   login("Aly"); assert(world.questie.trackerHeightRatio == nil and world.questie.trackerWidthRatio == 0.16 and mine()[qtk("height")] == nil and account()[qtk("height")] == nil and #errors == 0, "no key that Questie does not have")

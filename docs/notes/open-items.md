@@ -37,7 +37,7 @@
   decision, 2026-12-01). A `v3-beta1` character gets them back at its first login with a later
   version. Also in `v3-beta2`: Questie's tracker text sizes and no play buttons. In `v3-beta3`: the
   tracker's width.
-- After `v3-beta3`, and not in a release: the tracker's height.
+- In `v3-beta4`: the tracker's height (0.66), the minimap buttons and the options pages.
 - The CurseForge description already says that updates need no action, so it should be pasted with
   that release, not before.
 - New on 2026-12-01: `v3-beta1` (6e96a1c), `v3-beta2` (f458125) and `v3-beta3` (79773e7)
@@ -260,9 +260,10 @@
     with a quest that has an item button, too.
   - Left with the owner: a width worked out per screen instead of one ratio, and the focus
     buttons, which no Questie setting can make larger (`questie.md`, "The tracker's width").
-  - The height (0.66): with a full quest log, Questie's tracker should end about where the
-    game's would, near 96 above the bottom of the screen. Check that the mouse wheel scrolls it
-    when the quests do not fit, and that it does not cover anything at the bottom right.
+  - The height (0.60 since 2026-12-01; the owner saw 0.66 reach the bag bar): with a full quest
+    log, Questie's tracker should end near 923 px of 1080, about 90 above the bag bar. Check
+    that the mouse wheel scrolls it when the quests do not fit. After the update the value
+    should read 0.6: `/dump Questie.db.profile.trackerHeightRatio`.
   - Left with the owner: the same question as for the width, a height worked out per screen
     (`questie.md`, "The tracker's height").
 

@@ -39,9 +39,12 @@ ns.otherAddons = {
     -- screen 1920 wide that is 307, less 76 for Questie's indents: 231 for an objective, where
     -- the game's tracker has about 230. The sum is in docs\notes\questie.md.
     -- And how tall it may get (the owner: "width looks good! lets make the height similar
-    -- too"): 0.66 of the screen height, Questie's default 0.50. On a screen 1080 high that is
-    -- 713, where the game's tracker has 709 in LittleTurtle's layout. More quests than fit are
-    -- reached with the mouse wheel. The sum is in the same file.
+    -- too"): 0.60 of the screen height, Questie's default 0.50. On a screen 1080 high that is
+    -- 648: from under the minimap to about 923, which leaves a gap above the bag bar and the
+    -- micro buttons (their top is near 1015). It was 0.66 in v3-beta4 (713, as tall as the
+    -- game's tracker), and the owner, with a full quest log: "better but should still have a
+    -- gap between the tracker and the stuff at the bottom". More quests than fit are reached
+    -- with the mouse wheel. The sum is in the same file.
     -- Settings, not answers: /lt addons sets them again. The zone lines, the fonts, the
     -- outline, the colours, the backdrop and a size the player dragged are not touched.
     questieTracker = {
@@ -51,7 +54,7 @@ ns.otherAddons = {
         trackerQuestPadding = 8,
         trackerShowPlayButtons = false,
         trackerWidthRatio = 0.16,
-        trackerHeightRatio = 0.66,
+        trackerHeightRatio = 0.60,
     },
 
     -- QuestieTrace, the data-collection addon that comes inside Questie's download: no.

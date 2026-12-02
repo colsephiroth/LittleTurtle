@@ -367,7 +367,10 @@
     - That Questie's tracker starts where the game's would (275 from the top) while the player
       has not moved it.
     - That the mouse wheel scrolls Questie's tracker when the quests do not fit.
-    - What 0.66 does at UI scale 1, where it is taller than the room under the minimap.
+    - What 0.60 does at UI scale 1, where it is taller than the room under the minimap.
+    - That a v3-beta4 install's 0.66 becomes 0.60 at the next login (2026-12-01): it needs the
+      saved value to read exactly as LittleTurtle wrote it. Seen in game: 0.66 ends at about
+      985 px, as the sums say.
     - Check in game: `/dump ObjectiveTrackerFrame:GetHeight(), MinimapCluster:GetHeight(),
       GetScreenHeight()` with Questie's tracker switched off. The sums expect 709, 256, 1080.
     - The sums are in "The tracker's height" in `questie.md`.

@@ -541,7 +541,7 @@ asks about: Forever Fishing's sound levels and the look of Questie's quest track
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
 | Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |
 | Questie | Its tracker may get as wide as 20% of the screen before a line wraps | 16%, so that a line wraps about where it does in the game's tracker |
-| Questie | Its tracker may get as tall as 50% of the screen before it scrolls | 66%, about as tall as the game's tracker may get |
+| Questie | Its tracker may get as tall as 50% of the screen before it scrolls | 60%: it ends with a gap above the bars at the bottom of the screen |
 | Questie | A play button before each quest in its tracker, while Spoken is loaded | No play buttons |
 
 Location sharing:
@@ -590,12 +590,15 @@ Good to know:
   - It is the most the tracker may be tall. With few quests it is as short as before.
   - The game's tracker, in LittleTurtle's layout, runs from under the minimap to about 96 above
     the bottom of the screen. On a UI 1080 high that is 709.
-  - 66% of 1080 is 713. Questie's own 50% gave 540.
+  - 60% of 1080 is 648. Questie's own 50% gave 540. A full tracker then ends about 155 above the
+    bottom of the screen, with a gap of about 90 above the bag bar and the micro buttons.
+  - An earlier beta set a taller one, which ran down to the bag bar. Where the height is still
+    as that beta set it, it becomes 60% at your next login. A height you chose yourself is left.
   - More quests than fit: Questie's tracker cuts them off at its bottom edge. Turn the mouse wheel
     over the tracker to scroll to them. The game's tracker leaves out the quests that do not fit.
   - The shape of the screen does not matter here, only the UI scale. A smaller scale (a UI 1200
-    high): 792, where the game's has 829. A larger one (a UI 960 high): 634, where the game's has
-    589. At UI scale 1 (768 high): 507, where the game's has 397.
+    high): 720, where the game's has 829. A larger one (a UI 960 high): 576, where the game's has
+    589. At UI scale 1 (768 high): 461, where the game's has 397.
   - A tracker you sized by dragging keeps that size. The height is not used for it.
 - What each setting held is saved first. Switching Other addons' setup off puts it back, but only where
   it still holds what LittleTurtle wrote. The addons then ask again: OpenMap on its map, the others
