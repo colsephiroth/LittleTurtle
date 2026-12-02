@@ -366,6 +366,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     not the turtle (`party-quest-sharing.md`).
   - The question mark's left-click and `/lt share` offer only the quests for the area the
     player is in ("Only quests for this area", on by default; the same file).
+  - The turtle's default place is the bottom left of the minimap, 247 degrees: beside the
+    corner, which is the Group Finder eye's ("Where the turtle sits" in `minimap-buttons.md`).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted

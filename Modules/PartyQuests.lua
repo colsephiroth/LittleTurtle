@@ -40,7 +40,10 @@ local ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
 -- The same question mark as the game draws it on the map, which is larger art: used beside the
 -- title of the help window's page where the client has it (the file above is 16 pixels).
 local ICON_ATLAS = "QuestTurnin"
-local ANGLE_FROM_TURTLE = -25 -- degrees: its first place on the rim, beside the turtle button
+-- Its first place on the rim, in degrees from the turtle button: clockwise of it, far enough
+-- that the two sit either side of the minimap's bottom left corner, which the game keeps for its
+-- Group Finder eye (the turtle's default is 247, this is then 203; Modules\MinimapButtons.lua).
+local ANGLE_FROM_TURTLE = -44
 local PENDING_LIFETIME = 300 -- seconds a queued quest waits for a click before it is dropped
 
 local pending = {} -- { { id = questID, at = time }, ... } oldest first
@@ -329,7 +332,7 @@ local UpdateMinimapButton -- forward declaration
 local function Angle()
     if type(M.db.buttonAngle) == "number" then return M.db.buttonAngle end
     local buttons = ns.modules.MinimapButtons
-    return (buttons and buttons.Angle and buttons:Angle() or 215) + ANGLE_FROM_TURTLE
+    return (buttons and buttons.Angle and buttons:Angle() or 247) + ANGLE_FROM_TURTLE
 end
 
 -- The state and what the two clicks do. While sharing is off a left-click does nothing, so only

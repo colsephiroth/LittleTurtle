@@ -6941,7 +6941,7 @@ do
   newWorld(); minimapSetup = standard; start()
   assert(C.enabled and C.db.button == true and LittleTurtleDB.enabled.MinimapButtons == true, "on by default")
   -- the turtle: on the rim where the old button was by default, with the turtle art; the bar: closed
-  assert(turtle and turtle._shown and turtle._parent == Minimap and at(turtle) == rim(215) and turtle.icon._texture == TURTLE and turtle._width == 31, "the turtle button is on the rim")
+  assert(turtle and turtle._shown and turtle._parent == Minimap and at(turtle) == rim(247) and turtle.icon._texture == TURTLE and turtle._width == 31, "the turtle button is on the rim")
   assert(bar and not bar._shown and bar._parent == UIParent and bar._clamped == true and bar:GetFrameStrata() == "HIGH", "the bar is closed, and the game keeps it on the screen")
   -- the six of LittleTurtle's own setup, sorted by name (LibDBIcon's prefix left out), one row
   holds(six, "LittleTurtle's own setup")
@@ -7042,9 +7042,9 @@ do
   assert(not C.enabled and LittleTurtleDB.enabled.MinimapButtons == false and not bar._shown, "off, and the bar is closed")
   asBefore(); identical(C:Held(), {}, "nothing held")
   -- LittleTurtle's own party quest button is on the rim, beside the turtle, and can be dragged again
-  assert(quest._parent == Minimap and at(quest) == rim(190) and quest:GetFrameStrata() == "MEDIUM" and quest:GetFrameLevel() == 8 and quest:GetScript("OnDragStart") ~= nil, at(quest))
+  assert(quest._parent == Minimap and at(quest) == rim(203) and quest:GetFrameStrata() == "MEDIUM" and quest:GetFrameLevel() == 8 and quest:GetScript("OnDragStart") ~= nil, at(quest))
   -- the turtle stays, and both clicks open the options
-  assert(turtle._shown and at(turtle) == rim(215))
+  assert(turtle._shown and at(turtle) == rim(247))
   identical(tip(), { "LittleTurtle", "Click: options", "Drag: move the button" }, "the tooltip while it is off")
   opened = 0; click(); assert(opened == 1 and not bar._shown); click("RightButton"); assert(opened == 2)
   -- nothing is collected while it is off: not at an addon's load, not by a timer, not by a new LibDBIcon button
@@ -7056,7 +7056,7 @@ do
   holds({ "LibDBIcon10_ForeverFishing", "LibDBIcon10_LateOne", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" })
   -- /lt disable does the same, and the next login finds it off: nothing is touched at all
   lt("disable minimapbuttons"); asBefore(); assert(late._parent == Minimap)
-  start(); assert(not C.enabled and turtle._shown and not bar._shown); asBefore(); assert(quest._parent == Minimap and at(quest) == rim(190)); calm()
+  start(); assert(not C.enabled and turtle._shown and not bar._shown); asBefore(); assert(quest._parent == Minimap and at(quest) == rim(203)); calm()
   lt("enable minimapbuttons"); holds(six)
   -- "Turtle button on the minimap" unticked: no turtle, so nothing is collected; ticked: both back
   tick("LittleTurtle_MinimapButtons_button", false)
@@ -7366,14 +7366,14 @@ do
   turtle._scripts.OnDragStop(turtle); assert(turtle._scripts.OnUpdate == nil)
   holds(six, "the held buttons stay in the bar while the turtle moves")
   -- the party quest button's first place follows the turtle until it has been dragged itself
-  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(190), "placed when it was made, beside the turtle as it was then")
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(203), "placed when it was made, beside the turtle as it was then")
   cursor = { 500, 400 }; quest._scripts.OnDragStart(quest); quest._scripts.OnUpdate(quest); quest._scripts.OnDragStop(quest)
   assert(LittleTurtleDB.modules.PartyQuests.buttonAngle == -90 and at(quest) == rim(-90) and C.db.angle == 180, "its own place, kept by its own module")
   -- the next login: both where they were left, the question mark in the bar again and back on its place when let go
   tick("LittleTurtle_MinimapButtons_enabled", true); start()
   assert(at(turtle) == rim(180) and quest._parent == bar); holds(six)
   tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(-90))
-  LittleTurtleDB.modules.PartyQuests.buttonAngle = nil; start(); assert(at(quest) == rim(155), "never dragged: 25 degrees from the turtle, wherever that is")
+  LittleTurtleDB.modules.PartyQuests.buttonAngle = nil; start(); assert(at(quest) == rim(136), "never dragged: 44 degrees from the turtle, wherever that is")
   -- nothing but plain settings is saved
   identical(LittleTurtleDB.modules.MinimapButtons, { button = true, angle = 180 }, "what the module saves"); calm()
 
@@ -7388,7 +7388,7 @@ do
   assert(LittleTurtleDB.modules.MinimapButtons.angle == 40 and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil and LittleTurtleDB.version == 2, "the saved angle went to the turtle")
   assert(at(turtle) == rim(40) and turtle._shown and C.enabled and C.db.button == true, "the turtle is where the player had it, and the collector is on")
   holds(six); assert(ns.modules.PartyQuests.enabled and ns.modules.PartyQuests.db.active == true and ns.modules.PartyQuests.db.minimap == true, "sharing is as it was")
-  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(15), "the question mark's first place is beside it")
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(-4), "the question mark's first place is beside it")
   start(); assert(LittleTurtleDB.modules.MinimapButtons.angle == 40 and at(turtle) == rim(40), "and it stays there")
   -- a player who had hidden the button and switched sharing off: both stay so; the turtle is new and shown
   existing({ active = false, minimap = false, minimapAngle = -120 }, false); start()
@@ -7396,12 +7396,48 @@ do
   assert(turtle._shown and at(turtle) == rim(-120) and C.enabled, "the turtle button is a new part, on by default")
   holds(without(six, "LittleTurtlePartyQuestButton"))
   -- no saved angle (the button was never dragged): the default place; a saved table without the module's part
-  existing({ active = true, minimap = true }); start(); assert(at(turtle) == rim(215) and LittleTurtleDB.modules.MinimapButtons.angle == nil)
-  existing(nil); start(); assert(at(turtle) == rim(215))
+  existing({ active = true, minimap = true }); start(); assert(at(turtle) == rim(247) and LittleTurtleDB.modules.MinimapButtons.angle == nil)
+  existing(nil); start(); assert(at(turtle) == rim(247))
   -- an angle of the turtle's own is not overwritten by a leftover old one, and a broken one is dropped
   existing({ active = true, minimap = true, minimapAngle = 40 }); LittleTurtleDB.modules.MinimapButtons = { angle = 300 }; start()
   assert(at(turtle) == rim(300) and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil)
-  existing({ active = true, minimap = true, minimapAngle = "north" }); start(); assert(at(turtle) == rim(215) and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil and LittleTurtleDB.modules.MinimapButtons.angle == nil); calm()
+  existing({ active = true, minimap = true, minimapAngle = "north" }); start(); assert(at(turtle) == rim(247) and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil and LittleTurtleDB.modules.MinimapButtons.angle == nil); calm()
+
+  -- The default place is the bottom left of the minimap (the owner, 2026-12-01: "the minimap
+  -- button should also be in the bottom left corner of the minimap"), in the rim's own measure:
+  -- 0 is right, 90 is up, so 225 is the corner. The corner itself is the game's: its Group Finder
+  -- eye (45 wide, at -68, -68 from the minimap's centre, where the bundled layout leaves it) shows
+  -- there while the player is queued. So the turtle is just below it and the question mark's
+  -- first place just left of it, and neither touches it on the game's minimap (198 wide).
+  existing(nil); start()
+  local default = C:Angle()
+  assert(default == 247 and LittleTurtleDB.modules.MinimapButtons.angle == nil, "the default is not saved")
+  assert(default > 180 and default < 270 and math.abs(default - 225) <= 25, "bottom left")
+  assert(ns.layoutString:find(" 27 -1 1 4 4 Minimap -68.0 -68.0 ", 1, true), "the bundled layout has the Group Finder eye in its default place")
+  local function apart(angle, x, y, size)   -- room between a rim button at this angle and a square part of the game's
+    local r = 198 / 2 + 5
+    local bx, by = math.cos(math.rad(angle)) * r, math.sin(math.rad(angle)) * r
+    return math.sqrt((bx - x) ^ 2 + (by - y) ^ 2) - (31 + size) / 2
+  end
+  assert(apart(default, -68, -68, 45) >= 0 and apart(default - 44, -68, -68, 45) >= 0, "neither button touches the Group Finder eye")
+  assert(apart(225, -68, -68, 45) < 0 and apart(215, -68, -68, 45) < 0 and apart(default - 2, -68, -68, 45) < 0, "(the corner itself, the old default and two degrees nearer would)")
+  assert(apart(default, 88, -68, 17) > 0 and apart(default, 72, -84, 17) > 0, "nor the zoom buttons, which are at the bottom right")
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(203), "the question mark's first place: the other side of the corner"); tick("LittleTurtle_MinimapButtons_enabled", true)
+  -- A saved angle that is exactly the old default was never dragged there: it moves with the
+  -- default. That holds for the turtle's own, and for the one carried over from the old button.
+  existing(nil); LittleTurtleDB.modules = { MinimapButtons = { angle = 215 } }; start()
+  assert(at(turtle) == rim(247) and LittleTurtleDB.modules.MinimapButtons.angle == nil, "a saved old default follows the new one")
+  existing({ active = true, minimap = true, minimapAngle = 215 }); start()
+  assert(at(turtle) == rim(247) and LittleTurtleDB.modules.MinimapButtons.angle == nil and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil, "and so does the old button's")
+  -- a dragged turtle stays, however near the old default, over any number of logins
+  for _, angle in ipairs({ 214.99, 215.5, 40, -120, 225, 247 }) do
+    existing(nil); LittleTurtleDB.modules = { MinimapButtons = { angle = angle } }; start(); start()
+    assert(at(turtle) == rim(angle) and LittleTurtleDB.modules.MinimapButtons.angle == angle, "a turtle dragged to "..angle.." stays")
+  end
+  -- dragged after the update, to the old default's place or anywhere: kept
+  existing(nil); start(); Minimap._center, cursor = { 500, 500 }, { 400, 600 }; turtle._scripts.OnDragStart(turtle); turtle._scripts.OnUpdate(turtle); turtle._scripts.OnDragStop(turtle)
+  local dragged = LittleTurtleDB.modules.MinimapButtons.angle; assert(type(dragged) == "number" and dragged ~= 247)
+  assert(dragged == 135); start(); assert(LittleTurtleDB.modules.MinimapButtons.angle == dragged and at(turtle) == rim(dragged)); calm()
 
   -- The party quest button, in the bar and on the rim --------------------------------------------------
   newWorld(); minimapSetup = standard; start()
@@ -7425,12 +7461,12 @@ do
     intro().close:Click()
     questClick("RightButton"); assert(P.enabled and bright(), where..": on again")
     questClick("LeftButton"); local p = frames.LittleTurtleSharePrompt; assert(p._shown and p.button._text == "Share: Quest1 (+1 more)", where..": the left-click offers the quests"); p.close:Click()
-    if where == "bar" then holds(six, "its clicks do not move it") else assert(at(quest) == rim(190)) end
+    if where == "bar" then holds(six, "its clicks do not move it") else assert(at(quest) == rim(203)) end
     -- "Minimap button" hides it: no slot in the bar, gone from the rim; ticked, it is back where it was
     tick("LittleTurtle_PartyQuests_minimap", false); assert(not quest._shown)
     if where == "bar" then holds(without(six, "LittleTurtlePartyQuestButton"), "hidden: no gap") end
     tick("LittleTurtle_PartyQuests_minimap", true); assert(quest._shown and bright())
-    if where == "bar" then holds(six, "shown again") else assert(quest._parent == Minimap and at(quest) == rim(190)) end
+    if where == "bar" then holds(six, "shown again") else assert(quest._parent == Minimap and at(quest) == rim(203)) end
   end
   calm()
   -- made in mid-session (its checkbox ticked for the first time): the collector takes it at once

@@ -42,7 +42,15 @@ local M = ns:NewModule("MinimapButtons", {
 })
 
 local ICON = "Interface\\AddOns\\LittleTurtle\\Media\\LogoRound"
-local DEFAULT_ANGLE = 215
+-- Where the turtle sits until it is dragged, in degrees (0 is right, 90 is up, as in
+-- Core\RimButton.lua): the bottom left of the minimap (the owner, 2026-12-01: "the minimap
+-- button should also be in the bottom left corner of the minimap"). Not the corner itself,
+-- 225: there the game shows its Group Finder eye while the player is queued (QueueStatusButton,
+-- 45 wide, at -68, -68 from the minimap's centre, also in the bundled layout). 247 is the
+-- nearest place below it that does not touch it. Until then the default was 215, where the old
+-- button was; that one touched the eye too.
+local DEFAULT_ANGLE = 247
+local OLD_DEFAULT_ANGLE = 215
 
 local turtle, bar
 local held = {}      -- held[button] = what it had before, and where it sits in the bar
@@ -781,6 +789,9 @@ function M:OnInitialize()
         if self.db.angle == nil and type(sharing.minimapAngle) == "number" then self.db.angle = sharing.minimapAngle end
         sharing.minimapAngle = nil
     end
+    -- A saved angle that is exactly the old default was not chosen by dragging (a drag saves
+    -- where the mouse was, to many decimals): it follows the default to its new place.
+    if tonumber(self.db.angle) == OLD_DEFAULT_ANGLE then self.db.angle = nil end
     ns:RegisterEvent(atLogin, "PLAYER_LOGIN", function()
         ns:UnregisterEvent(atLogin, "PLAYER_LOGIN")
         Guarded(UpdateTurtle)

@@ -290,6 +290,11 @@ python3 tests/harness.py .
       values) left and taken as the player's; `/lt addons` over it; 0.60 set by hand; a dragged
       size; the feature switched off; the README's sum.
 - `BUTTONS OK`: the Minimap buttons module (2026-12-01).
+  - The default place (2026-12-01): 247, not saved; that neither button touches the Group
+    Finder eye on a minimap 198 wide, and that 225, 215 and 245 would; the eye's entry in the
+    bundled layout; a saved 215 and a carried-over 215 following the default; six dragged
+    angles staying, 214.99 among them; a drag after the update kept. 7 rules broken on
+    purpose, all caught.
   - The mock world (`standard()`): Questie, Spoken and Forever Fishing through LibDBIcon,
     OpenMap's and OneForAll's own buttons, eight of the game's minimap parts, five pins and
     arrows, an unnamed frame, frames that are no buttons by kind or size, a button on `UIParent`.
