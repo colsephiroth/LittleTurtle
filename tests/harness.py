@@ -1413,6 +1413,7 @@ function lt(text) SlashCmdList.LITTLETURTLE(text) end
 function legacy()
   local db = LittleTurtleDB
   db.account.ours, db.account.theirs, db.account.addons = nil, nil, nil
+  db.account.seen, db.account.missed = nil, nil
   -- (and they knew no first-run rule: the account and its characters count as set up before it)
   if type(db.firstRun) == "table" then for key in pairs(db.firstRun) do db.firstRun[key] = false end end
   for _, char in pairs(db.chars) do if char.features then char.features.addons = nil end end
@@ -1422,6 +1423,7 @@ function legacy()
   for _, char in pairs(db.chars) do
     for key, state in pairs(char.features or {}) do
       state.ours, state.theirs, state.sig, state.rev, state.around, state.made = nil, nil, nil, nil, nil, nil
+      state.seen, state.missed = nil, nil
       if key == "mapmarks" and noPlates and state.parts then state.parts.nameplates = nil end
     end
   end
@@ -5371,11 +5373,16 @@ do
   assert(world.cvars.chatBubbles == "0" and me.cvars.showTargetOfTarget == "0", "the rest is brought up to date")
   identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true } }, "remembered as the player's own")
   assert(LittleTurtleDB.account.ours.settings.statusTextDisplay == nil)
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
-  assert(not intro() and status("settings") == "applied")
+  -- the update had a new value for something the player changed: said, with the way to take it
+  local waitingLine = "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. Game settings has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version."
+  assert(line() == waitingLine, line())
+  assert(not intro() and status("settings") == "update" and select(2, status("settings")) == "Update waiting")
+  identical(LittleTurtleDB.account.missed, { settings = { statusTextDisplay = "told" } }, "the one setting whose new value could not be delivered; the two LittleTurtle let go of are not waiting")
   -- its page in the help window names what was left
   local t = page(4)
-  assert(t:find("\n\nLeft as you have it:\n- health and mana as number and percent", 1, true) and begins(t, "Shows action bar 2 and turns on:\n- Auto-loot\n")
+  assert(begins(t, "|cffffd100An update is waiting for something you changed.|r\n- /lt reconcile sets what you changed to LittleTurtle's new value.\n\nShows action bar 2 and turns on:\n- Auto-loot\n"),
+    "the page says that an update is waiting, and what /lt reconcile does: "..t)
+  assert(t:find("\n\nLeft as you have it:\n- health and mana as number and percent", 1, true)
     and not t:find("Experience bar text", 1, true) and not t:find("Target of target", 1, true), "what was left is listed; the short list follows what the later version sets: "..t)
   intro().close:Click()
   -- said once: not at the next login, and not when a still later version changes other things
@@ -5383,7 +5390,8 @@ do
   newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end if entry[1] == "chatBubbles" then entry[2] = "1" end end end
   login("Aly")
   assert(world.cvars.statusTextDisplay == "PERCENT" and world.cvars.chatBubbles == "1", "still the player's; the other setting follows the newer version")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings. /lt help shows the details.", "nothing about the player's own a second time: "..line())
+  assert(line() == waitingLine, "a later version with another value for it again: said again, once: "..line())
+  login("Aly"); assert(line() == "")
   -- the player sets it to what LittleTurtle wants: it is LittleTurtle's again from then on, and follows the next change
   world.cvars.statusTextDisplay = "VALUE"
   newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end end end
@@ -5475,12 +5483,13 @@ do
   login("Aly")
   assert(turtle().length == first and turtle().tweaked and layoutSaves == 0 and me.activeLayout == 3, "the edited layout is not replaced")
   identical(LittleTurtleDB.account.theirs, { layout = { layout = true } })
-  assert(line() == "|cff4fc37aLittleTurtle|r: LittleTurtle's setup has changed. What you had changed by hand was left as you have it. /lt help shows the details.", line())
-  assert(not intro() and status("layout") == "applied")
+  assert(line() == "|cff4fc37aLittleTurtle|r: Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
+  assert(not intro() and status("layout") == "update")
   t = page(2)
+  assert(begins(t, "|cffffd100An update is waiting for something you changed.|r\n- /lt reconcile replaces your LittleTurtle layout with the new one; your edits to it go.\n\n"), "the page says what /lt reconcile would replace: "..t)
   assert(t:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.", 1, true), t)
   intro().close:Click()
-  login("Aly"); assert(line() == "" and turtle().tweaked, "said once")
+  login("Aly"); assert(line() == "" and turtle().tweaked and status("layout") == "update", "said once; it stays waiting")
   -- /lt layout installs the new one over it
   lt("layout"); assert(turtle().length == first + 6 and not turtle().tweaked and LittleTurtleDB.account.theirs == nil and me.activeLayout == 3)
   assert(not page(2):find("Left as you have it", 1, true)); intro().close:Click()
@@ -5583,7 +5592,7 @@ do
   assert(stored().qol.sellJunk == false and stored().qol.brandNew == true and stored().qol.duelOn == nil and stored().windowAlpha == 0.8 and stored().qol.lootFeedQuality == 3, "the stored profile is the same as the settings in use")
   assert(me.ofa.profile == "LittleTurtle" and st("oneforall").backup.profile == "Default")
   identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.lootFeedQuality"] = true, ["qol.bagsIgnore"] = true } }, "what is the player's own; the value that is gone is nobody's any more")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Quest and vendor helpers. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Quest and vendor helpers. Quest and vendor helpers has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   assert(not intro() and ns.reloadNeeded == true)
   t = page(5)
   assert(t:find("\n\nLeft as you have it:\n- 2 settings you changed in OneForAll.", 1, true), t)
@@ -5611,7 +5620,9 @@ do
   newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly"); logout()
   me.ofa.profile = "Default"; world.ofa.profiles.LittleTurtle = nil
   newVersion = profileV2
-  login("Aly"); assert(world.ofa.profiles.LittleTurtle == nil and me.ofa.profile == "Default" and #errors == 0 and noted("oneforall") == "Applied (its profile is gone from OneForAll's list)")
+  login("Aly"); assert(world.ofa.profiles.LittleTurtle == nil and me.ofa.profile == "Default" and #errors == 0 and st("oneforall").note == "its profile is gone from OneForAll's list")
+  -- (the bundled profile has changed and this character is not on it: an update is waiting for it)
+  assert(noted("oneforall") == "Update waiting" and line():find("Quest and vendor helpers has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", 1, true), line())
   lt("oneforall"); assert(me.ofa.profile == "LittleTurtle" and stored().qol.brandNew == true and status("oneforall") == "applied")
 
 
@@ -5681,7 +5692,7 @@ do
   local touched = kstore().touched
   assert(touched.H and touched.Z and touched.G and touched["5"] == nil and touched["ALT-T"] == nil and touched["ALT-V"] == nil and touched.F10 == nil,
     "changed keys: the new one; not the ones that are back on the snapshot, nor the one that is the player's and no longer LittleTurtle's")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. Keybindings has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   t = page(3)
   assert(t:find("\n\nLeft as you have it:\n- G, Z", 1, true), t)
   intro().close:Click()
@@ -5708,7 +5719,7 @@ do
   identical(bound, moved, "the account's keys with the new modifiers, and the key bound by hand as it was"); identical(world.bindings, bound)
   assert(bound["ALT-T"] == "MACRO Focus" and bound["ALT-G"] == nil and bound["CTRL-T"] == "REPLY" and overrides["CTRL-1"] == "SHAPESHIFTBUTTON1" and kstore().modifiers == "NONE ALT SHIFT CTRL")
   identical(kstore().snapshot, mine); assert(resets == 0 and ops[#ops] == "save 1")
-  assert(line():find("brought up to date: Keybindings. What you had changed by hand was left as you have it.", 1, true), line())
+  assert(line():find("brought up to date: Keybindings. Keybindings has an update waiting for what you changed.", 1, true), line())
   login("Aly"); assert(line() == "" and #ops == 0)
   login("Cy"); assert(line() == "" and #ops == 0)
 
@@ -5848,7 +5859,7 @@ do
   identical(LittleTurtleDB.account.theirs, { mapmarks = { ["sp.level"] = true, ["q.Innkeeper"] = true, ["om.unexplored"] = true } }, "what is the player's own, where LittleTurtle still has a say")
   assert(st("mapmarks").theirs == nil, "the tracking kind the player ticked again has what LittleTurtle wants now")
   assert(mstore().questie.Mailbox == nil and mstore().openmap.guild == nil and mstore().oneforall.Default.lmTransport == nil and st("mapmarks").backup.tracking.Banker == nil, "what LittleTurtle no longer sets has no backup left")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. Map marks has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   t = page(6)
   assert(t:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, Questie and OpenMap.", 1, true), t)
   pagesFit("with things left to the player"); intro().close:Click()
@@ -6009,7 +6020,13 @@ do
   logout(); legacy()
   was = world_()
   login("Aly")
-  untouchedBy("a v2 install with hand changes"); identical(world_(), was, "what the player changed is not set again"); assert(ofaRefreshes == 0 and openMapRefreshes == 0 and #chat == 0 and not intro())
+  untouchedBy("a v2 install with hand changes"); identical(world_(), was, "what the player changed is not set again"); assert(ofaRefreshes == 0 and openMapRefreshes == 0 and not intro())
+  -- One thing is said. Of everything the player changed, only the layout has a newer version
+  -- than the one v2 installed (the bundled layout is no longer v2's): that update is waiting.
+  -- The settings, keys, profile values and marks they changed are what v2 set them to in today's
+  -- data too, so nothing is claimed for those.
+  assert(line() == "|cff4fc37aLittleTurtle|r: Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
+  identical(LittleTurtleDB.account.missed, { layout = { layout = "told" } }, "the layout, and nothing else"); assert(st("settings").missed == nil and st("mapmarks").missed == nil)
   identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true }, keybinds = { Z = true, SPACE = true }, layout = { layout = true },
     oneforall = { ["qol.sellJunk"] = true }, mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.unexplored"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "the account's things that are the player's own")
   identical(st("settings").theirs, { autoLootDefault = true, bar3 = true }); identical(st("mapmarks").theirs, { ["t.Banker"] = true })
@@ -6018,12 +6035,16 @@ do
   assert(page(2):find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.", 1, true) and page(3):find("\n\nLeft as you have it:\n- SPACE, Z", 1, true))
   assert(page(6):find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.", 1, true), page(6))
   intro().close:Click()
-  -- a later version: what is the player's stays, without being mentioned (it was theirs before); the rest follows
+  -- a later version: what is the player's stays; the rest follows. The later version has other
+  -- values for some of what the player changed (the status text, Shortest Path's level, the
+  -- layout once more): those updates are waiting, which is said once
   logout(); newVersion = function(ns) settingsV2(ns) marksV2(ns) layoutV2(ns) end
   login("Aly")
   assert(world.cvars.statusTextDisplay == "PERCENT" and world.spf.townServices == "capitals" and icons().unexplored == "dim" and not world.layouts[1].length ~= nil and world.layouts[1].tweaked)
   assert(world.cvars.chatBubbles == "0" and world.spf.townServiceStable == true and pins().Repair == true, "the rest follows")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. Interface layout, Game settings and Map marks have updates waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
+  identical(LittleTurtleDB.account.missed, { layout = { layout = "told" }, settings = { statusTextDisplay = "told" }, mapmarks = { ["sp.level"] = "told" } }, "exactly the hand-changed things the later version has another value for")
+  login("Aly"); assert(line() == "", "once")
 
   -- v2 on an account where a character new to LittleTurtle logs in before the one that was set
   -- up: the account's things are taken as they are from there too, and only its own are set
@@ -6166,7 +6187,7 @@ do
   world.cvars.statusTextDisplay = "PERCENT"; logout()
   newVersion = everythingV2
   login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings, Quest and vendor helpers and Map marks. Keybindings couldn't be brought up to date (binding exploded). What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings, Quest and vendor helpers and Map marks. Keybindings couldn't be brought up to date (binding exploded). Game settings has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   assert(not intro() and world.spf.townServices == "important" and world.cvars.statusTextDisplay == "PERCENT", "the failure of one does not stop the others")
   -- a character new to LittleTurtle on that version gets its first setup as ever: every line of it, and the window
   login("Bo", { layout = 1 }); assert(intro()._shown and said("this character is set up") and #chat > 1 and me.cvars.lootUnderMouse == "1" and not said("brought up to date"))
@@ -6389,11 +6410,13 @@ do
     world.ofa.qol.lmTransport = true; world.ofa.qol.lmFlight = true                   -- OneForAll's landmarks
   end
   ledgered = meets(false, later, byHand)
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. Interface layout, Keybindings and 3 more have updates waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   adopted = meets(true, later, byHand)
   identical(adopted, ledgered, "with hand changes, a v2 record ends where a record with a ledger does")
-  -- one line, and nothing about what is the player's: v2 never said these were LittleTurtle's
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  -- one line, the same as for the record with a ledger: what v2 had set is known from the
+  -- baseline, so the later version's other values for what the player changed are known to be
+  -- updates that are waiting (the "missed" notes are part of what was compared just above)
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. Interface layout, Keybindings and 3 more have updates waiting for what you changed. /lt reconcile takes LittleTurtle's version." and not intro() and #errors == 0, line())
   assert(world.cvars.statusTextDisplay == "PERCENT" and world.cvars.xpBarText == "2" and world.cvars.nameplateShowClassColor == "0" and me.cvars.autoLootDefault == "0" and me.cvars.enableMultiActionBars == "1", "the settings changed by hand")
   assert(bound.Z == "MACRO Mine" and bound.G == "MACRO Other" and bound.SPACE == "MACRO Hop" and turtle().tweaked and turtle().length ~= #ns.layoutString and layoutSaves == 0, "the keys, and the edited layout")
   assert(world.ofa.qol.lootFeedQuality == 3 and world.ofa.qol.guildGames == false and world.ofa.qol.tipMouse == false, "the profile's values")
@@ -6613,7 +6636,7 @@ do
   identical(bound, moved, "the keys v2 bound, with the new modifiers"); identical(world.bindings, bound)
   assert(kstore().modifiers == "NONE ALT SHIFT CTRL" and resets == 0 and ops[#ops] == "save 1" and LittleTurtleDB.account.theirs.keybinds["CTRL-Q"] == true)
   identical(kstore().snapshot, defaultBindings); identical(kstore().touched, differing(defaultBindings, bound))
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. Keybindings has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())   -- (the new modifiers want Ctrl-Q, which the player has bound by hand: that is waiting)
 
   -- What v2 set is only asked about where v1 or v2 left a record. A feature that was switched off
   -- and on again with this version has no ledger either, but there the layout and the profile
@@ -6827,7 +6850,7 @@ do
   newVersion = function(ns) for _, feature in ipairs(ns.featureOrder) do feature.revision = 2 end ns.layoutString = ns.layoutString .. " 1" end
   login("Aly")
   -- (Map marks had one thing to do: the landmarks of the OneForAll profile the character is on now)
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", line())
   lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
   eachPage(function(heading, text) seen[heading] = text end)
@@ -8348,8 +8371,7 @@ do
   promptsLogin = plainLogin
 
   -- A later version of LittleTurtle with other values in its data file. A profile that exists
-  -- is the player's: nothing in it changes, nothing is said, and the feature is not looked at
-  -- again for it. A new character is still only pointed at it. /lt addons imports the new values.
+  -- is the player's: nothing in it changes and nothing is said. A new character is still only pointed at it. /lt addons imports the new values.
   fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); bagsCloseWelcome(); logout(); login("Aly"); logout()
   local sigBefore = st("addons").sig
   local looked = 0
@@ -8358,7 +8380,10 @@ do
     local real = ns.features.addons.apply; ns.features.addons.apply = function(...) looked = looked + 1 return real(...) end
   end
   login("Aly")
-  assert(#chat == 0 and bagsImports == 0 and looked == 0 and st("addons").sig == sigBefore and bags().reduce_spacing == true and bags().brand_new == nil, "an existing profile is not brought up to date")
+  -- (the pass looks at the feature once, since 2026-12-02: a character on a profile of its own is
+  -- told that the bundled one has changed. The profile itself is still not written, and for a
+  -- character that is on it nothing is said)
+  assert(#chat == 0 and bagsImports == 0 and looked == 1 and st("addons").sig ~= sigBefore and bags().reduce_spacing == true and bags().brand_new == nil, "an existing profile is not brought up to date")
   login("Bo"); assert(bagsImports == 0 and onIt() and bags().reduce_spacing == true and bags().brand_new == nil, "a new character: the profile as it is")
   bags().bag_view_width = 20; lt("addons"); assert(bagsImports == 1 and bags().reduce_spacing == false and bags().brand_new == 7 and bags().bag_view_width == 12 and liveOn(NAME), "/lt addons: the new values, live")
   newVersion = nil
@@ -8761,7 +8786,17 @@ do
   profileWorld({ profiles = { LittleTurtle = copy(namesake) } }); older("Aly"); login("Aly"); settle()
   assert(profiles().LittleTurtle.trackerWidthRatio == 0.28 and ours(true)["qp.created"] == nil, "(an earlier version's account: used as it is)")
   chat = {}; lt("defaults"); asWanted(profiles().LittleTurtle, "/lt defaults fills the namesake"); assert(LittleTurtleDB.account.addons["qp.trackerWidthRatio"].was == 0.28 and ours(true)["qp.created"] == true)
+  assert(not ns:Redoing() and not ns:FirstRun(true) and not ns:FirstRun(false), "the command is a first run only while it runs: the account is an earlier version's again afterwards")
   lt("restore all"); identical(differs(profiles().LittleTurtle), namesake, "and the switch still gives back what was there"); clean("/lt defaults on the namesake")
+  -- A character that is new to LittleTurtle, on an account an earlier version set up: the
+  -- account's things stay as that account has them, the character's own things are its first run
+  profileWorld({ addons = { Questie = true, QuestieDB = true, ShortestPathForever = true, OpenMap = true } }); older("Aly"); login("Aly"); settle()
+  map().moveFade = 0.5   -- (a hand change of the account's, which stays the player's)
+  login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; settle()
+  identical(LittleTurtleDB.firstRun, { account = false, ["Aly-Realm"] = false, ["Bo-Realm"] = true }, "the account is an earlier version's, the new character is not")
+  assert(not OpenMapCharDB.worldmap.unexploredOwn and st("mapmarks").backup.unexploredOwn == true and map().moveFade == 0.5, "its own choice for unexplored areas is switched off, saved first; the account's hand change stays")
+  login("Aly", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; settle()
+  login("Aly"); settle(); assert(OpenMapCharDB.worldmap.unexploredOwn == true, "and the character the earlier version set up keeps its own"); clean("a new character on an earlier version's account")
 
   -- The first run with everything installed and used before, every feature on --------------------
   -- OneForAll with a profile called LittleTurtle of the player's own, an Edit Mode layout of that
@@ -8846,7 +8881,7 @@ do
   world.layouts[1].tweaked = true; me.activeLayout = 4                                       -- the layout edited, and another one active
   world.ofa.qol.autoAccept = false                                                           -- OneForAll's profile
   map().moveFade = 0.5; world.spf.townServices = "capitals"; me.tracking.Repair = true       -- Map marks: OpenMap, Shortest Path, the tracking,
-  profiles().LittleTurtle.townsfolkConfig.Mailbox = true; map().pinsShareGroup = false       --   Questie's pins, and pin sending switched off
+  profiles().LittleTurtle.townsfolkConfig.Mailbox = true; map().pinsShareGroup, map().pinsGroupAdd = false, false   --   Questie's pins, and both pin settings switched off
   profiles().LittleTurtle.trackerFontSizeQuest = 20; levels().Sound_MusicVolume = 0.7        -- the other addons: Questie's profile, Forever Fishing,
   world.spf.whatsNew = true; me.spoken.Contribute.HideFeedback = false                       --   Shortest Path's notice, Spoken's invitation
   logout(); login("Aly"); settle(); assert(#chat == 0 and bound.Z == "MACRO Mine" and map().moveFade == 0.5 and levels().Sound_MusicVolume == 0.7, "(by itself LittleTurtle leaves all of that)")
@@ -9161,6 +9196,20 @@ do
     lt("disable addons"); now = saved()
     for _, part in ipairs(parts) do identical(now[part], was[part], "off again: the player's own "..part) end
 
+    -- /lt defaults is a first run again, also for what the player changed after LittleTurtle: a
+    -- question's answer they changed since is set again (/lt addons leaves a question alone)
+    used(); login("Aly"); world.questie.iconTheme, world.cvars.questPOI = "questie", "0"
+    logout(); login("Aly"); lt("addons"); assert(world.questie.iconTheme == "questie" and world.cvars.questPOI == "0", "(/lt addons never answers a question again)")
+    lt("defaults"); assert(world.questie.iconTheme == "blizzard" and world.cvars.questPOI == "1" and theirs() == nil, "/lt defaults answers it again")
+    assert(account()["q.iconTheme"].was == "questie" and account()["q.questPOI"].was == "0", "and the backup is what was there before LittleTurtle")
+    -- Forever Fishing's levels follow the player's own sound levels, so another target for a level
+    -- the player set themselves is no update that is waiting
+    used(); login("Aly"); levels().Sound_MusicVolume = 0.7; logout()
+    newVersion = function(ns) ns.otherAddons.oneForAll.quietNews = nil end   -- (something else changes: the pass looks at the feature)
+    login("Aly"); assert(theirs()["ff.Sound_MusicVolume"] == true and levels().Sound_MusicVolume == 0.7)
+    world.cvars.Sound_MusicVolume = "0.1"; logout(); newVersion = nil; login("Aly")   -- (their own music is quieter now: the level LittleTurtle would write is 10%)
+    assert(levels().Sound_MusicVolume == 0.7 and LittleTurtleDB.account.missed == nil and status("addons") == "applied" and not said("waiting"), "no update is claimed for a level that only follows the player's own: "..table.concat(chat, " | "))
+
     -- A value that already says what LittleTurtle says: nothing is saved for it, and it is in
     -- the ledger all the same, so that a change the player makes later is theirs. (Without
     -- that, the next login would take the changed value for one nobody had set, and set it.)
@@ -9185,7 +9234,9 @@ do
     lt("help"); pagesFit("the sharing exception on the page")
     logout(); login("Aly"); assert(map().friendsShare == false and #chat == 0, "nor at a later login")
     lt("addons"); assert(map().friendsShare == false, "nor by /lt addons")
-    lt("defaults"); assert(map().friendsShare == false and not openMapSends(), "nor by /lt defaults")
+    chat = {}; lt("defaults"); assert(map().friendsShare == false and not openMapSends(), "nor by /lt defaults")
+    assert(#chat == 1 and chat[1] == "|cff4fc37aLittleTurtle|r: back on LittleTurtle's setup: Other addons' setup. No reload is needed.", "one line, and no reload where none is wanted: "..table.concat(chat, " | "))
+    assert(not ns:Redoing(), "(and the command is over)")
     -- (the exception is one switch: without it, the first-run rule sets this like everything else)
     ns.keepEarlierNo = false; lt("defaults"); assert(map().friendsShare == true and account()["om.friendsShare"].was == false, "ns.keepEarlierNo is the whole exception")
     lt("disable addons"); assert(map().friendsShare == false and map().shareAsked == true)
@@ -9207,6 +9258,28 @@ do
     local theirOwn = copy(own); theirOwn.play = false   -- (the play buttons were on Questie's default: that one is LittleTurtle's to set, as before)
     identical(tracker(), theirOwn, "and their tracker"); assert(world.questie.iconTheme == "questie" and levels().Sound_MusicVolume == 0.5 and levels().Sound_AmbienceVolume == 0.05, "their theme and their levels")
     assert(mine()["q.chosen"] == nil and mine()[tk("quest")] == nil and account()[tk("quest")] == nil and account()[tk("play")].was == true and not page():find("as you had it", 1, true), "nothing claimed, nothing saved, no line about sharing")
+    -- a value that was the player's already when a later version changes it: noticed too
+    used(); login("Aly"); world.questie.trackerHeightRatio = 0.9
+    logout(); login("Aly"); assert(#chat == 0 and theirs()[tk("height")] == true and LittleTurtleDB.account.missed == nil, "(the player's own from here on; nothing waits)")
+    logout(); newVersion = function(ns) ns.otherAddons.questieTracker.trackerHeightRatio = 0.55 end
+    login("Aly"); assert(#chat == 1 and chat[1]:find("Other addons' setup has an update waiting for what you changed.", 1, true) and LittleTurtleDB.account.missed.addons[tk("height")] == "told", table.concat(chat, " | "))
+    newVersion = nil
+
+    -- The marks themselves. Saved data of an earlier version has none: at its first load with
+    -- this one the account, and each character that has a record, is marked as set up before the
+    -- rule; a character that is new to LittleTurtle is on its first run for its own things only.
+    used({ share = false, consent = true }); older("Aly"); login("Aly"); LittleTurtleDB.firstRun = nil   -- (as an earlier version saved it: a record, and no marks)
+    login("Aly"); identical(LittleTurtleDB.firstRun, { account = false, ["Aly-Realm"] = false }, "an account with a record of an earlier version")
+    identical(tracker(), { quest = 16, objective = 14, header = 18, padding = 2, play = false, width = 0.30, height = 0.80 }, "and it stays as it is at that login")
+    login("Bo"); identical(LittleTurtleDB.firstRun, { account = false, ["Aly-Realm"] = false, ["Bo-Realm"] = true }, "a character new to LittleTurtle on that account")
+    assert(world.questie.trackerFontSizeQuest == 16 and world.questie.iconTheme == "questie" and map().friendsShare == false and mine()[tk("quest")] == nil, "the account's things are not taken over from a new character")
+    -- (a record with nothing kept for the account, and something kept for the account with no record: both are an earlier setup)
+    fresh(); LittleTurtleDB = { chars = { ["Cy-Realm"] = { features = { layout = { status = "failed", reason = "no Edit Mode" } } } } }; login("Aly")
+    assert(LittleTurtleDB.firstRun.account == false and LittleTurtleDB.firstRun["Aly-Realm"] == true, "a character's record alone marks the account")
+    fresh(); LittleTurtleDB = { enabled = { OtherAddons = false, Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false }, account = { cvars = { statusTextDisplay = "NONE" } } }; login("Aly")
+    assert(LittleTurtleDB.firstRun.account == false, "and so does something kept for the account")
+    fresh(); LittleTurtleDB = { enabled = { OtherAddons = false }, modules = { Keybinds = { modifiers = { bar1 = "NONE" } } } }; login("Aly")
+    assert(LittleTurtleDB.firstRun.account == true, "options alone are no setup: a first run")
   end
   say("ADDONS OK")
 end

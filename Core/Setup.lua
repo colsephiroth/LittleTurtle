@@ -379,6 +379,7 @@ end
 ------------------------------------------------------------------------------------------------
 -- Ledgers: what LittleTurtle set, and what the player has taken over since (see the header)
 
+local reconciling = false -- true while /lt reconcile applies a feature
 local open  -- while a feature's apply runs: the ledgers it asked for, by "key/scope"
 local tally -- and what they did: { changed = things set or given back, kept = things newly found to be the player's }
 
@@ -432,8 +433,10 @@ function ns:Ledger(key, shared)
     local ledger = setmetatable({ home = home, slot = slot, feature = key, shared = shared and true or false }, Ledger)
     ledger.ours = Slot(home, "ours", slot)
     ledger.theirs = Slot(home, "theirs", slot) or {}
+    ledger.seen = Slot(home, "seen", slot) or {}     -- see "Updates that were missed" below
+    ledger.missed = Slot(home, "missed", slot) or {}
     if not ledger.ours then
-        ledger.legacy, ledger.ours, ledger.theirs = true, {}, {}
+        ledger.legacy, ledger.ours, ledger.theirs, ledger.seen, ledger.missed = true, {}, {}, {}, {}
         if shared then
             ledger.was = AppliedBefore(key)
         else
@@ -454,6 +457,8 @@ function Ledger:Commit()
     self.legacy = nil
     Put(self.home, "ours", self.slot, self.ours)
     Put(self.home, "theirs", self.slot, next(self.theirs) ~= nil and self.theirs or nil)
+    Put(self.home, "seen", self.slot, next(self.seen) ~= nil and self.seen or nil)
+    Put(self.home, "missed", self.slot, next(self.missed) ~= nil and self.missed or nil)
 end
 
 -- What the release v2 had set a thing to, as a ledger keeps values; nil when v2 did not set it.
@@ -546,25 +551,72 @@ function Ledger:Judge(how, id, live, target)
         end
         return "theirs"
     end
-    if self.theirs[id] or (mine ~= nil and mine ~= live) then return "keep" end
+    if self.theirs[id] or (mine ~= nil and mine ~= live) then
+        -- /lt reconcile: a thing the player changed, for which an update is waiting, is set
+        if reconciling and self.missed[id] ~= nil then return "set" end
+        return "keep"
+    end
     return "set"
 end
 
--- Writes down how a thing was left. `value` is what it holds now, for "same" and "set".
-function Ledger:Settle(id, verdict, value)
+-- Writes down how a thing was left. `value` is what it holds now, for "same" and "set"; for
+-- "keep" and "theirs" it is the target the thing was judged against, where the caller has one.
+--
+-- Updates that were missed (the owner, 2026-12-02: "user has manually changed a setting which
+-- is both a part of what we manage with littleturtle and that section has been updated ... tell
+-- the user that this is the case and prompt them to reconcile"). For a thing that is the
+-- player's, `seen` remembers the newest value of LittleTurtle's that it was judged against.
+-- When that is another value than last time, an update has come for something the player
+-- changed, and could not be delivered: the thing is written into `missed` ("new" until the
+-- chat line has said so, see Report; then "told"), and stays there until it is LittleTurtle's
+-- again (/lt reconcile, /lt defaults, /lt <feature>, the switch, or the player setting it
+-- back). The first time a thing is found to be the player's, the value it is compared with is
+-- what LittleTurtle had set it to (its place in `ours`), so a hand change and a new value that
+-- meet at the same login count; for a record of v1 or v2 it is what v2 had set (the baseline),
+-- so only a value that really moved on since v2 counts; where neither is known (a ledger of a
+-- beta, which kept no such note), nothing is claimed.
+-- `bundle`: for a thing that can only be told as a whole (the installed layout, a character on
+-- a profile of the player's own), the signature of what LittleTurtle bundles for it now, in
+-- place of a value. It is remembered while the thing is LittleTurtle's too, so that a bundle
+-- that changes after the player took the thing over is noticed. `basis`: the bundle the thing
+-- came from, where the feature knows it and `seen` has nothing yet (the layout).
+function Ledger:Settle(id, verdict, value, bundle, basis)
     local theirs = self.theirs
     if verdict == "same" or verdict == "set" then
         self.ours[id], theirs[id] = ns.Fingerprint(value), nil
+        self.seen[id], self.missed[id] = nil, nil
+        if bundle ~= nil then self.seen[id] = ns.Fingerprint(bundle) end
         if verdict == "set" and tally then tally.changed = tally.changed + 1 end
     elseif verdict == "keep" or verdict == "theirs" then
         if verdict == "keep" and not theirs[id] and tally then tally.kept = tally.kept + 1 end
+        local newer = bundle
+        if newer == nil then newer = value end
+        if newer ~= nil then
+            newer = ns.Fingerprint(newer)
+            local seen = self.seen[id]
+            if seen == nil then
+                if basis ~= nil then
+                    seen = ns.Fingerprint(basis)
+                elseif bundle == nil and verdict == "keep" then
+                    seen = self.ours[id]
+                elseif bundle == nil then
+                    seen = self.base and self.base[id] or nil
+                end
+                if seen == nil then seen = newer end
+            end
+            if seen ~= newer then self.missed[id] = "new" end
+            self.seen[id] = newer
+        end
         self.ours[id], theirs[id] = nil, true
     else
         self.ours[id], theirs[id] = nil, nil
+        self.seen[id], self.missed[id] = nil, nil
         if verdict == "back" and tally then tally.changed = tally.changed + 1 end
     end
     if not self.legacy then
         Put(self.home, "theirs", self.slot, next(theirs) ~= nil and theirs or nil)
+        Put(self.home, "seen", self.slot, next(self.seen) ~= nil and self.seen or nil)
+        Put(self.home, "missed", self.slot, next(self.missed) ~= nil and self.missed or nil)
     end
 end
 
@@ -604,7 +656,13 @@ end
 function Ledger:Reset()
     for id in pairs(self.ours) do self.ours[id] = nil end
     for id in pairs(self.theirs) do self.theirs[id] = nil end
-    if not self.legacy then Put(self.home, "theirs", self.slot, nil) end
+    for id in pairs(self.seen) do self.seen[id] = nil end
+    for id in pairs(self.missed) do self.missed[id] = nil end
+    if not self.legacy then
+        Put(self.home, "theirs", self.slot, nil)
+        Put(self.home, "seen", self.slot, nil)
+        Put(self.home, "missed", self.slot, nil)
+    end
 end
 
 -- Drops the account's ledger of a feature. A feature calls this when it has put the account's
@@ -612,6 +670,42 @@ end
 function ns:Forget(key)
     Put(self.db.account, "ours", key, nil)
     Put(self.db.account, "theirs", key, nil)
+    Put(self.db.account, "seen", key, nil)
+    Put(self.db.account, "missed", key, nil)
+end
+
+-- The things of a feature for which an update is waiting (see Ledger:Settle): a set of ids, for
+-- the account and this character together, or for one of them (`shared` true or false).
+function ns:Missed(key, shared)
+    local missed = {}
+    if shared ~= false then
+        for id in pairs(Slot(self.db.account, "missed", key) or {}) do missed[id] = true end
+    end
+    if shared ~= true then
+        local state = self:FeatureState(key)
+        for id in pairs(state and Slot(state, "missed") or {}) do missed[id] = true end
+    end
+    return missed
+end
+
+-- True when a thing that is the player's was last judged against another value of LittleTurtle's
+-- than `target`: an update has come for it since. For a feature that judges its things itself
+-- and only then asks for the ledger (Other addons' setup).
+function ns:Passed(key, shared, id, target)
+    local home = self.db.account
+    if not shared then
+        home = self:FeatureState(key)
+        if not home then return false end
+        key = nil
+    end
+    local seen = Slot(home, "seen", key)
+    -- (nothing remembered yet, for a ledger of an earlier version: looked at once, which writes it down)
+    return seen == nil or seen[id] == nil or seen[id] ~= ns.Fingerprint(target)
+end
+
+-- True while /lt reconcile is applying a feature: a thing in ns:Missed is to be set.
+function ns:Reconciling()
+    return reconciling
 end
 
 -- The things of a feature that are kept as the player has them: a set of ids. For the account
@@ -819,7 +913,31 @@ local function Join(words)
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
--- What a pass brought up to date, in one line. Nothing when it did nothing.
+-- The features with an update that is waiting for something the player changed and that the
+-- chat line has not said yet (`missed` entries that are "new", for the account or this
+-- character): their titles, in order. With `told`, they count as said from here on.
+local function Untold(told)
+    local titles = {}
+    for _, feature in ipairs(ns.featureOrder) do
+        local state = ns:FeatureState(feature.key)
+        local found = false
+        for _, missed in ipairs({ Slot(ns.db.account, "missed", feature.key) or {}, state and Slot(state, "missed") or {} }) do
+            for id, mark in pairs(missed) do
+                if mark == "new" then
+                    found = true
+                    if told then missed[id] = "told" end
+                end
+            end
+        end
+        -- (a feature that is switched off is not looked at, and nothing is said of it)
+        if found and feature.module.enabled then titles[#titles + 1] = feature.title end
+    end
+    return titles
+end
+
+-- What a pass brought up to date, in one line. Nothing when it did nothing. An update that
+-- could not be delivered because the player had changed the thing is said once, with the way
+-- to take it: /lt reconcile.
 local function Report(summary)
     local said = {}
     if #summary.updated > 0 then
@@ -828,12 +946,28 @@ local function Report(summary)
     for _, failed in ipairs(summary.failed) do
         said[#said + 1] = ("%s couldn't be brought up to date (%s)."):format(failed[1], failed[2])
     end
+    local waiting = Untold(true)
+    if #waiting > 0 then
+        local shown = waiting
+        if #waiting > 3 then shown = { waiting[1], waiting[2], ("%d more"):format(#waiting - 2) } end
+        said[#said + 1] = ("%s %s waiting for what you changed. /lt reconcile takes LittleTurtle's version."):format(
+            Join(shown), #waiting == 1 and "has an update" or "have updates")
+        ns:Print(table.concat(said, " "))
+        return true
+    end
     if summary.kept > 0 then
         said[#said + 1] = (#said > 0 and "What you had changed by hand was left as you have it."
             or "LittleTurtle's setup has changed. What you had changed by hand was left as you have it.")
     end
     if #said == 0 then return end
     ns:Print(table.concat(said, " ") .. " /lt help shows the details.")
+end
+
+-- Says the line about updates that are waiting, when there is one that has not been said. For a
+-- look at a feature that comes after the pass (Other addons' setup, once Questie has started).
+-- True when it said something.
+function ns:TellWaiting()
+    return Report(NewSummary()) == true
 end
 
 ------------------------------------------------------------------------------------------------
@@ -1096,6 +1230,7 @@ function ns:Defaults()
 end
 ns:RegisterCommand("defaults", function() ns:Defaults() end, "set everything back to LittleTurtle's setup")
 
+
 -- /lt restore <feature|all>: the command form of switching a feature off.
 ns:RegisterCommand("restore", function(text)
     local name = (text or ""):lower()
@@ -1116,7 +1251,7 @@ ns:RegisterCommand("restore", function(text)
 end, "<feature|all>: switch a part off and get back what you had")
 
 -- Where a feature stands on this character, for the help window:
---   a kind    "applied", "stale", "off", "waiting", "failed", "needs" or "notyet"
+--   a kind    "applied", "update", "stale", "off", "waiting", "failed", "needs" or "notyet"
 --   a word or two for it, for the list on the first page ("Applied", "Off", "Failed")
 --   the lines that say more on the feature's own page, the first a sentence and the rest a "-"
 --   list; nil when it is simply applied. What goes with "applied" (a setting this client lacks,
@@ -1154,6 +1289,14 @@ function ns:FeatureStatus(feature)
     end
     if state.updateError then
         return "stale", "Applied, not up to date", Why("Couldn't be brought up to date: ", state.updateError, feature.key)
+    end
+    local missed = self:Missed(feature.key)
+    if next(missed) ~= nil then
+        -- An update is waiting for something the player changed. What /lt reconcile does about
+        -- it is the feature's to say (`reconciles`), where it is more than setting a value.
+        local does = feature.reconciles and select(2, pcall(feature.reconciles, missed))
+        if type(does) ~= "string" then does = "sets what you changed to LittleTurtle's new value" end
+        return "update", "Update waiting", { "An update is waiting for something you changed.", ("- /lt reconcile %s."):format(does) }
     end
     return "applied", "Applied"
 end

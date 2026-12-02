@@ -199,6 +199,9 @@ function M:Apply(state, force)
     local using = leaving == name
     local account, mine = ns:Ledger(KEY, true), ns:Ledger(KEY, false)
     local targets = Targets()
+    -- (for a character on a profile of the player's own: a bundled profile that changes is an
+    -- update that is waiting for it, Core\Setup.lua)
+    local bundle = ns.Signature(ns.oneForAllProfileName, ns.oneForAllProfile)
 
     -- This character: put on the profile when that is new to it or the player asked. One that
     -- the player has moved to another profile since stays there.
@@ -221,7 +224,7 @@ function M:Apply(state, force)
     end
     if not have and not fresh then
         -- The player has deleted it in OneForAll. Nothing to bring up to date.
-        mine:Settle("profile", verdict, true)
+        mine:Settle("profile", verdict, true, bundle)
         return true, ("OneForAll's '%s' profile is gone from its list, so there is nothing to bring up to date. /lt oneforall puts it back."):format(name),
             "its profile is gone from OneForAll's list"
     end
@@ -256,7 +259,7 @@ function M:Apply(state, force)
     end
 
     if not switch then
-        mine:Settle("profile", verdict, true)
+        mine:Settle("profile", verdict, true, bundle)
         if using then
             return true, ("OneForAll is already on the '%s' profile."):format(name)
         end
@@ -285,7 +288,7 @@ function M:Apply(state, force)
         for id, target in pairs(targets) do account:Settle(id, "same", target) end
     end
     char.profile = name
-    mine:Settle("profile", "same", true)
+    mine:Settle("profile", "same", true, bundle)
 
     -- 3. Make the live settings match.
     SetLive(db, char, stored)
@@ -419,4 +422,7 @@ ns:RegisterFeature({
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function(state) return M:Describe(state) end,
+    reconciles = function(missed)
+        if missed.profile then return "puts this character on LittleTurtle's profile, with its new values" end
+    end,
 })

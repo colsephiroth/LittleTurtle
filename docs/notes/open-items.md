@@ -422,3 +422,16 @@
     kept for the machine by the settings dump: they hold for every character on it.
 
 
+- **Also the owner's to say:**
+  - (d) An account an earlier version set up (the owner's own included) keeps the earlier
+    behaviour for good, until `/lt defaults`. That is how "an update never tramples" was read.
+  - (e) Switched off and on again counts as a first run again, on an account under the rule:
+    a profile that stayed in Questie's, Baganator's or OneForAll's list with the player's
+    tweaks is LittleTurtle's again, and the tweaks come back with the next switch-off.
+  - (f) Forever Fishing: a level the player had saved is replaced also where theirs was lower
+    (5% becomes 20% while fishing, where their own music is louder than that).
+  - (g) A changed Baganator bundle is still not delivered to a character on LittleTurtle's
+    profile, and nothing is said there: only a character on a profile of its own is told.
+  - (h) The chat line when the player's own choice of modifier keys wants a key they bound by
+    hand: "Keybindings has an update waiting for what you changed." It is true, but the
+    "update" is their own choice.

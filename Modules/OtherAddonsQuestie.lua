@@ -169,14 +169,17 @@ function Q.Apply(state, force)
     local profiles, previous = Profiles(db), Current(db)
     if not profiles or not previous then return nil, "Questie's profiles could not be read" end
 
+    local data = ns.otherAddons.questieProfile
+    -- (for a character on a profile of the player's own: a bundled profile that changes is an
+    -- update that is waiting for it, Core\Setup.lua)
+    local bundle = ns.Signature(data)
     local mine = ns:Ledger(KEY, false)
     local verdict = mine:Judge(mine:How(force), ACTIVE, previous == Q.name, true)
     if not force and (verdict == "keep" or verdict == "theirs") then
-        mine:Settle(ACTIVE, verdict)
+        mine:Settle(ACTIVE, verdict, true, bundle)
         return
     end
 
-    local data = ns.otherAddons.questieProfile
     local shared = ns:Ledger(KEY, true)
     local bundle = profiles[Q.name]
     local created = bundle == nil
@@ -204,7 +207,7 @@ function Q.Apply(state, force)
         giveBack()
         if migrateMarks then migrateMarks() end
     end
-    mine:Settle(ACTIVE, other and "set" or "same", true)
+    mine:Settle(ACTIVE, other and "set" or "same", true, bundle)
 
     local changed = false
     if created then shared:Settle(CREATED, "same", true) end

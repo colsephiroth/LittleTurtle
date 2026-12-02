@@ -646,6 +646,10 @@ python3 tests/harness.py .
     lock written into its settings table, Baganator imported over a profile that is there.
 
 
+- **Helpers.** `older(...)` marks the saved data as an account an earlier version set up (the
+  first-run marks false), for a test whose world stands for such an account; `legacy()` does
+  the same for v1 and v2 and strips the notes of `seen` and `missed`. `identical` reports the
+  caller's line.
 - **Existing cases.** The cases about v1, v2 and beta records run with their expectations as
   they were for the first-run rule. Where a case's world stood for an earlier version without
   holding a record of it (a beta's own first login, "a player who had the addons before this

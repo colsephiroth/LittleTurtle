@@ -831,7 +831,8 @@ local PROMPTS = {
                         return FishingLevel(db, name)
                     end,
                     -- (no level saved: its default, which mutes, or its reset of the settings)
-                    open = function(_, live) return live == nil end }
+                    open = function(_, live) return live == nil end,
+                    derived = true } -- (its target follows the player's own sound levels)
             end
             for _, name in ipairs(FishingChannels()) do
                 if type(name) == "string" and not listed["ff." .. name] then Thing(name, true) end
@@ -926,6 +927,7 @@ local function Judge(prompt, found, ours, theirs, store, force)
     -- what is no choice of the player's).
     local first = ns:FirstRun(prompt.shared and true or false)
     local redo = force and ns:Redoing()
+    local waiting = ns:Reconciling() and ns:Missed(KEY, prompt.shared and true or false) or {}
     for _, thing in ipairs(Things(prompt)) do
         local id = thing.id
         local live = thing.read(found)
@@ -950,7 +952,8 @@ local function Judge(prompt, found, ours, theirs, store, force)
         elseif mine ~= nil and Same(ns.Fingerprint(live), mine) then
             verdict = "set"
         elseif claimed then
-            verdict = "keep"
+            -- (/lt reconcile takes LittleTurtle's value where an update is waiting for it)
+            verdict = (waiting[id] and alike) and "set" or "keep"
         elseif first and alike then
             verdict = "set"
         else
@@ -978,8 +981,8 @@ local function Answer(prompt, moment, force, state)
         local verdict, mine = step.verdict, ours[step.thing.id]
         if verdict == "set" or verdict == "release" then
             writes = true
-        elseif verdict == "keep" and mine ~= nil then
-            notes = true -- newly the player's
+        elseif verdict == "keep" and (mine ~= nil or (not step.thing.derived and ns:Passed(KEY, shared, step.thing.id, step.target))) then
+            notes = true -- newly the player's, or LittleTurtle has another value for it than last time
         elseif verdict == "same" and (mine == nil or not Same(mine, ns.Fingerprint(step.target))) then
             notes = true -- LittleTurtle's again
         end
@@ -1026,7 +1029,10 @@ local function Answer(prompt, moment, force, state)
         if verdict == "set" or verdict == "same" then
             ledger:Settle(id, verdict, step.target)
         elseif verdict == "keep" then
-            ledger:Settle(id, "keep")
+            -- (with the value it was judged against, so that an update that is waiting for it
+            -- is noticed; not for a value that is worked out from the player's own, the
+            -- fishing levels)
+            if step.thing.derived then ledger:Settle(id, "keep") else ledger:Settle(id, "keep", step.target) end
         elseif verdict == "release" then
             if together and Untouched(step) then
                 step.thing.write(found, store[id].was)
@@ -1144,6 +1150,10 @@ local function WatchQuestie()
         if did == "update" and #summary.updated > 0 and not spoken then
             spoken = true
             M:Print("Questie is on its LittleTurtle profile now. /lt help shows the details.")
+        elseif not spoken and ns:TellWaiting() then
+            -- (an update that is waiting in Questie's profile; where this session has said a
+            -- line of the feature already, it is said at the next login instead)
+            spoken = true
         end
     end)
 end
@@ -1393,11 +1403,16 @@ ns:RegisterFeature({
     title = M.title,
     help = "answer the other addons' first-time questions that are still open, and set their settings again",
     revision = 1,
-    targets = function() return ns.otherAddons end,
+    -- (Baganator's bundled profile with it: a character on a profile of its own is told when
+    -- that one changes, Core\Setup.lua, "Updates that were missed")
+    targets = function() return ns.otherAddons, ns.baganatorProfile end,
     baseline = function() return {} end, -- the release v2 had no such feature: it set none of this
     surroundings = function() return M:Surroundings() end,
     early = function(moment) M:Early(moment) end,
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function(state) return M:Describe(state) end,
+    reconciles = function(missed)
+        if missed["qp.active"] or missed["bg.on"] then return "puts this character on LittleTurtle's profile, with its new values" end
+    end,
 })
