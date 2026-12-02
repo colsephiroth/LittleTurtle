@@ -9,10 +9,12 @@
 
 - Layout: the owner's "cole layout" from `WTF\Account\<acct>\edit-mode-cache-account.txt`, converted
   to an export string (`5 <type> 59 <systems>`).
-  - Two changes since, in place:
+  - Three changes since, in place:
     - 2026-12-01: the swing timer's three bars show only in combat. See "The swing timer"
       below.
     - 2026-12-02: the cast bar sits just above the party row. See "The cast bar" below.
+    - 2026-12-02: the party row and the cast bar are in the screen's middle. See "The party
+      row and the cast bar in the middle" below. The text is two bytes shorter since.
 - Game settings: chosen from `config-cache.wtf` (account and character), plus `xpBarText = 1`
   (experience bar text always shown), which the owner asked for on 2026-11-30.
   - Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and
@@ -137,14 +139,16 @@
   - "Before" is what the owner's Edit Mode screenshot shows: about y 728 to 752, x 850 to
     1058.
   - The party row is five raid-style frames of 118 x 72 in a row, TOPLEFT at (660, -787): x
-    660 to 1250, y 787 to 859.
+    660 to 1250, y 787 to 859. **This was wrong**, across and down: the next section. 787
+    is the top of the title "Party"; the row starts at 801.
   - 4 is the gap the layout has between stacked action bars (`MainActionBar 0.0 4.0`). The
     half unit puts the bar's edges on whole units.
 - **-6 across.** No reason was found for it in the game's code: there is no icon to make room
   for. It is the party row's middle, one unit off: 660 + 590 / 2 = 955, which is -5 from the
   screen's middle. So the bar is now at -5, exactly over the party row. The party row itself
   is 5 left of the screen's middle (the action bars are at 0); it was not moved, the owner did
-  not ask for that.
+  not ask for that. **Corrected the same day**: the row was not 5 left, and both are in the
+  middle now (the next section).
 - **Nothing else is there.** In the layout: the player frame is at x 446 to 678 and the
   target frame at 1242 to 1474 (both from y 726), the swing bars under the player frame
   (around x 560, y 840), the loot rolls above it. Between them, from y 628 to the party row,
@@ -167,6 +171,117 @@
 - The tests: "The cast bar just above the party frames" in `UPDATE OK` (the decode against
   v2's, the sums, each kind of install, the baseline).
 - Not verified in game: see "The cast bar and Spoken's subtitles" in `unverified.md`.
+
+## The party row and the cast bar in the middle (2026-12-02)
+
+- The owner, told that the party row and the cast bar sat 5 left of the action bars: "fix
+  that party row and cast bar".
+- **The change.** Two entries of the layout text:
+
+| | before | after |
+| --- | --- | --- |
+| The cast bar (system 1) | `1 -1 0 4 4 UIParent -5.0 -225.5 -1 ##$#%#` | `1 -1 0 4 4 UIParent 0.0 -225.5 -1 ##$#%#` |
+| The party frames (system 3, index 3) | `3 3 0 0 0 UIParent 660.0 -787.0 -1 '$(#)$-Q.G/$1#3#5$6(7A8&9*` | `3 3 0 1 1 UIParent -1.0 -787.0 -1 '$(#)$-Q.G/$1#3#5$6(7A8&9*` |
+
+  - The cast bar: CENTER to the screen's CENTER, x from -5 to 0. The same height.
+  - The party frames: from TOPLEFT to the screen's TOPLEFT (point 0, 0) at 660, -787 to TOP
+    to the screen's TOP (point 1, 1) at -1, -787. The same height, the same settings.
+  - Decoded before and after: 59 systems, the one NUL at the end, no other entry differs.
+    2821 bytes before, 2819 after (`-5.0` to `0.0`, `660.0` to `-1.0`: the game writes one
+    decimal, and so does the text). `Modules/BaselineData.lua` is untouched.
+- **What the entry places** (the Forever UI source at build 1.60.1.71139,
+  `Blizzard_UnitFrame/Shared/PartyFrame.lua` and `.xml`, `CompactPartyFrame.lua`,
+  `CompactRaidGroup.lua` and `.xml`; the copy on disk for the power bars did not have these
+  files, they were read from `Gethe/wow-ui-source` at the same commit):
+  - The Edit Mode system is `PartyFrame`, a frame that lays its children out. With raid-style
+    frames in a row and the border shown (setting 12 is 1 in the layout) it has 6 of
+    padding on the left, none on the right, 2 at the bottom
+    (`PartyFrameMixin:UpdatePaddingAndLayout`).
+  - In it is `CompactPartyFrame`: a title ("Party", a button 50 x 14 at its top left), and
+    under the title the member frames, left to right from its left edge, no space between
+    them (`CompactRaidGroup_UpdateLayout`).
+  - Its width is the width of the frames **that are shown** (at least one), plus 4 for the
+    border. The border stands 2 past the row on the left and the right, 2 above and 3 under.
+  - A frame is 118 x 72 (settings 10 and 11: 46 and 36 over the sliders' least, 72 and 36).
+    The system's scale is 100% (setting 16 is 0).
+  - So with n members the system is 118 n + 10 wide and the row is from 6 to 118 n + 6 in
+    it: the row's middle is 1 right of the system's.
+- **Where the row really was** (TOPLEFT 660, -787; x from the left of a UI 1920 wide):
+
+| Members | The system | The row | The row's middle |
+| --- | --- | --- | --- |
+| 5 | 660 to 1260 | 666 to 1256 | 961 |
+| 4 | 660 to 1142 | 666 to 1138 | 902 |
+| 3 | 660 to 1024 | 666 to 1020 | 843 |
+| 2 | 660 to 906 | 666 to 902 | 784 |
+
+  - Not 955. The system's frame with five members (what Edit Mode shows) is 600 wide and
+    was exactly in the middle, 660 to 1260: the owner had it snapped there. The row in it
+    was 1 right of the middle, and a smaller party's row hung from the left end: two
+    players were 176 left of the middle.
+  - The earlier sum took 660 for the row's left edge and 590 for the system's width. The
+    cast bar at -5 was 6 left of a full party's row.
+- **Why TOP and not TOPLEFT 665.** A corner anchor fixes the left end. The row would be in
+  the middle for one party size on one screen width only. Anchored by its top centre to the
+  screen's top centre the system grows to both sides, as the cast bar (CENTER) and the
+  action bars do: the row is in the middle for two to five players and for any width. The
+  -1 makes up for the padding that is on the left only.
+
+| Members | The system | The row | The row's middle |
+| --- | --- | --- | --- |
+| 5 | 659 to 1259 | 665 to 1255 | 960 |
+| 4 | 718 to 1200 | 724 to 1196 | 960 |
+| 3 | 777 to 1141 | 783 to 1137 | 960 |
+| 2 | 836 to 1082 | 842 to 1078 | 960 |
+
+  - A full party's row starts at (1920 - 590) / 2 = 665, which is what a TOPLEFT of 659
+    would give for five.
+  - The cast bar: 208 wide at 0, x 856 to 1064.
+- **The game takes the anchor as it is written.** `EditModeSystemMixin:ApplySystemAnchor`
+  sets the point from the layout. `PartyFrame` has `alwaysUseTopLeftAnchor`: that is only
+  looked at in `PrepareForSave`, when the player saves in Edit Mode. Then the game writes
+  the party frames' anchor again from the top left corner, where they are at that moment,
+  and from then on the left end is fixed again. That layout is an edited one for
+  LittleTurtle anyway (left alone; `/lt layout` installs the bundled one).
+- **Down** nothing changed, and the earlier numbers were off there too. 787 is the top of
+  the system, which is the title. The row is from 801 to 873 and its border from 799 to
+  876; the system ends at 875. So the cast bar's name box (to 783) is 4 above the title's
+  box, 16 above the border and 18 above the frames. The main action bars' upper row
+  (`0 11`, CENTER 0, -363) starts about 4 under the border, if its buttons are 45 high.
+  The cast bar was **not** moved down for this; the owner decides ("Left with the owner"
+  below).
+- **What else was looked at.** Nothing else in the layout is on the -5 line or hangs on the
+  party frames:
+  - At 0: the main action bar and the bars stacked on it (`0 0`, `0 11`, and `0 10`,
+    `0 12` on them), Spoken's subtitles (x 0).
+  - A pair about 0: the player frame at TOP -398 and the target frame at +398; the loot
+    rolls at -398 with the player frame.
+  - `0 3` and `0 4` have RIGHT -5: the game's default place for the bars on the right
+    edge. Not the middle.
+  - The swing bars are at CENTER -400, under the player frame (its middle is -398): 2 off
+    the player frame, the owner's own place, left.
+  - `3 4` (the raid frames) and `3 5`, `3 6` are in their default places.
+- **Existing installs**, through the layout's normal update path (the text's signature
+  changed; no `revision` bump):
+
+| The account | What happens at the next login |
+| --- | --- |
+| New to LittleTurtle | The new layout is installed |
+| Set up by v2 or a beta, or by `main` before this (the swing timer's change, or the cast bar at -5), layout untouched | The installed layout is replaced, once for the account: "brought up to date: Interface layout." |
+| Any of them, layout changed in Edit Mode | Left. Said once: "Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version." `/lt reconcile` or `/lt layout` installs the new layout; the edits go |
+| The Interface layout switch off | Nothing |
+
+- The tests: "The party row and the cast bar in the screen's middle" in `UPDATE OK` (the
+  decode against v2's, the row's middle for one to five members, each kind of install, the
+  baseline).
+- **Left with the owner:**
+  - The cast bar's height. "Just above the party frames" was built as 4 above y 787; the
+    frames start 14 lower. If the title "Party" shows, the bar sits 4 above it, which may
+    be what is wanted. If it does not show, or the gap should be to the frames, the bar's y
+    goes from -225.5 to about -239.5 (and Spoken's `top` down by the same 14).
+  - Solo, the party frames are not shown; nothing to centre.
+- Not verified in game: see "The party row and the cast bar in the middle" in
+  `unverified.md`.
 
 ## Group loot rolls (2026-12-02)
 

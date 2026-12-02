@@ -296,6 +296,10 @@ The main page has only on/off switches and two buttons:
 - The swing timer's bars show only in combat (see Game settings).
 - From the bottom of the screen up, in the middle: the action bars, the party frames, the cast bar
   just above them, and Spoken's subtitles just above the cast bar.
+  - The party frames and the cast bar are in the middle of the screen, over the action bars. The
+    party frames stay there with two players or five, and on a screen of any width.
+    - If you save the layout in Edit Mode, the game pins the party frames by their left end
+      again: a smaller party then sits to the left. `/lt layout` installs LittleTurtle's again.
   - An earlier version had the cast bar higher. A LittleTurtle layout you have not changed gets
     the new place at the next login. One you changed keeps its own; `/lt reconcile` or
     `/lt layout` installs the new one.

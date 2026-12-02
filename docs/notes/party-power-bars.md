@@ -5,7 +5,8 @@ Sources: Forever UI source `Gethe/wow-ui-source` branch `forever` (commit d9c22e
 `forever` (`CVars.lua`); LittleTurtle's files. Nothing run in game.
 
 - The bundled Edit Mode layout uses raid-style party frames (UseRaidStylePartyFrames = on,
-  horizontal, 118 x 72 px, border on, sorted by role, opacity 80%, at TOPLEFT 660, -787).
+  horizontal, 118 x 72 px, border on, sorted by role, opacity 80%, at TOPLEFT 660, -787; since
+  2026-12-02 at TOP -1, -787: `bundled-data.md`).
 - Raid-style frames show a power bar only when `raidFramesDisplayPowerBars` is "1" (default "0").
   Companion `raidFramesDisplayOnlyHealerPowerBars` (default "0"): with "1" a bar shows only for
   units whose assigned role is HEALER, so it must be "0" for every member's bar.

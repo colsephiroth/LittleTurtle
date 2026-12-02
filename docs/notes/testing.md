@@ -726,6 +726,19 @@ python3 tests/harness.py .
   OK`); "still as LittleTurtle wrote it" no longer followed in `Modules/OtherAddons.lua`
   (`ADDONS OK`).
 
+## The party row and the cast bar in the middle (2026-12-02)
+
+- New tests, in `UPDATE OK` beside the cast bar's: exactly two systems moved against v2's
+  layout and which; the text two bytes shorter; the party frames' anchor (TOP to TOP, -1,
+  -787) and the settings the sum hangs on (frame width, border, scale); the row's middle at
+  960 for one to five members, and that the earlier anchor had it there for none; the cast
+  bar at 0 over it; the action bars at 0, the player and target frames a pair; an install
+  with the layout of `main` before the change (untouched: replaced once; edited: said once,
+  `/lt reconcile`; the switch off: nothing); the baseline's own party frames.
+- Broken on purpose in a scratch copy, one at a time; each fails the harness in `UPDATE
+  OK`: the party frames' x 0 for -1; TOPLEFT 665 for the TOP anchor; their y -780; the cast
+  bar's x -5; the baseline's party frames edited; the border setting off.
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.

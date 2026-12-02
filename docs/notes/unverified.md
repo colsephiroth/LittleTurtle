@@ -206,18 +206,45 @@
   `bundled-data.md`, "The place" in `spoken.md`). Every number is from source, for a UI 1080
   high; none was seen. `/dump UIParent:GetHeight()` should say 1080 on the owner's screen.
   - The layout arrived: `/dump PlayerCastingBarFrame:GetPoint()` gives CENTER, UIParent,
-    CENTER, -5, -225.5. With -6, -194 the old layout is still installed (edited: `/lt
-    reconcile`).
+    CENTER, 0, -225.5 (it was -5 for a few hours on `main`: "The party row and the cast bar
+    in the middle" below). With -6, -194 or -5, -225.5 an older layout is still installed
+    (edited: `/lt reconcile`).
   - The cast bar's edges: `/dump PlayerCastingBarFrame:GetTop(), PlayerCastingBarFrame:GetBottom()`
     should be 320 and 309 (heights above the screen's bottom), and
     `/dump PlayerCastingBarFrame.TextBorder:GetBottom()` 297.
-  - The party row's top: in a party (or in Edit Mode) `/dump CompactPartyFrame:GetTop()`
-    should be 293, 4 under the name box. Look: the cast bar's name box does not touch the
-    party frames' border or a title over them, and a buff or debuff icon of the party frames
-    does not stand up into it.
-  - The cast bar's middle: `/dump PlayerCastingBarFrame:GetCenter()` gives x 955, and
-    `/dump CompactPartyFrame:GetCenter()` the same x. If the party row's is another number
-    its real width is not 590, and the -5 is to be set again.
+  - The party frames' top: in a party (or in Edit Mode) `/dump PartyFrame:GetTop()`
+    should be 293, 4 under the name box. That is the top of the title "Party";
+    `/dump CompactPartyFrameMember1:GetTop()` should be 279 (the frames start 14 lower).
+    Look: the cast bar's name box does not touch the title, and a buff or debuff icon of
+    the party frames does not stand up into it.
+  - The cast bar's middle: `/dump PlayerCastingBarFrame:GetCenter()` gives x 960 (below).
+- **The party row and the cast bar in the middle** (2026-12-02, harness only; the section
+  of that name in `bundled-data.md`). From source, for a UI 1920 wide
+  (`/dump UIParent:GetWidth()`); none of it was seen.
+  - The anchor arrived: `/dump PartyFrame:GetPoint()` gives TOP, UIParent, TOP, -1, -787.
+    TOPLEFT, 660, -787 is the older layout. TOPLEFT with another number: the layout was
+    saved in Edit Mode since, and the game wrote the corner anchor again.
+  - That the game takes a TOP anchor for the party frames from an imported layout at all.
+    The source sets what the layout says, but every layout the game writes itself has
+    TOPLEFT for them. If it does not, the row is somewhere else entirely: then the entry
+    goes back to `0 0`, with 659 for a full party.
+  - The row's middle, in a party of any size:
+    `/dump CompactPartyFrameMember1:GetLeft(), CompactPartyFrameMember5:GetRight()` for a
+    full party gives 665 and 1255; for fewer, the left of the first and the right of the
+    last shown frame add up to 1920. Another sum: the padding is not 6 and 0 or the border
+    not 4, and the -1 is to be set again.
+  - The system's width: `/dump PartyFrame:GetWidth()` gives 118 for each member and 10
+    (600 for five). `/dump PartyFrame:GetScale()` gives 1; another number means this
+    client forces a party frame scale (`Enum.GameRule.ForcedPartyFrameScale`), and offsets
+    and widths are multiplied by it.
+  - Look: two or three players stand in the middle over the action bars, and the row grows
+    to both sides when a player joins. Pet frames, if shown, start at the row's left end.
+  - Look: is there a title "Party" over the frames? The cast bar is 4 above it. Without a
+    title the cast bar is 18 above the frames: the owner decides whether it comes down
+    ("Left with the owner" in `bundled-data.md`).
+  - That an installed layout that was never edited still compares as untouched with the
+    TOP anchor in it (the layout's measure, the first point under "Check first" in
+    `CLAUDE.md`): the game must give the anchor back as it was written.
   - Spoken's place: `/dump SpokenEnv.Addon.db.global.Layout.Subtitle` gives top 452, x 0, and
     once a line has been spoken `/dump SpokenSubtitleFrame:GetTop()` gives 452.
   - Spoken's heights: while a page of four lines shows, `/dump SpokenEnv.Subtitle.rowsHeight`
@@ -233,7 +260,8 @@
     its default place, BOTTOM 0, 310, which is this spot, if the client shows it), a voice
     with its own font, and a loot roll's right end beside a subtitle of full width.
   - Other screens: `top` counts from the bottom and the cast bar from the middle, the party
-    row from the top. On a UI that is not 1080 high the three do not move together.
+    row from the top. On a UI that is not 1080 high the three do not move together. Across
+    they do, since the party frames hang from the top centre: any width.
 
 ## `Modules/GameSettings.lua`
 

@@ -425,6 +425,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   above the party frames (the layout text, two offsets) and Spoken's subtitles just above the
   cast bar (`{ top = 452, x = 0 }`). "The cast bar" in `bundled-data.md`, "The place" in
   `spoken.md`.
+- On the branch `centre-party-row` (2026-12-02), not merged, harness only: the party frames
+  hang from the screen's top centre (TOP -1, -787) and the cast bar is at x 0, so both are
+  in the middle for any party size and screen width. The row was never "5 left": "The party
+  row and the cast bar in the middle" in `bundled-data.md`.
 - On the branch `first-run-overwrite` (2026-12-02), not merged, harness only: the first run
   takes over what the player had, OneForAll's node glow notes out of the bundled profile,
   `/lt defaults`, updates that are waiting and `/lt reconcile`. Open item 17.
