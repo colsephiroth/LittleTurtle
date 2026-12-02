@@ -5,9 +5,10 @@
 --   Flight masters  Shortest Path Forever on the map, the game's own tracking on the minimap
 --   Quest marks     Questie, on the map and the minimap; on nameplates OneForAll, while its quest
 --                   marks are on (the owner, 2026-12-01: "i like oneforall's nameplate marks better").
---                   The objectives on the map are the game's own where Questie's first question
---                   was answered with "Blizzard Objectives" (the Other addons feature does that
---                   for a new player): the help page reads which it is
+--                   The objectives on the map are the game's areas and Questie's icons, both
+--                   (the owner, 2026-12-02: "i like the blizzard ones + the questie ones"; the
+--                   Other addons feature sets that, in Questie's LittleTurtle profile): the help
+--                   page reads which it is
 --   Entrances       dungeon and raid entrances: OpenMap when it is loaded, otherwise OneForAll
 --                   (the owner, 2026-11-30: "openmap's sounds better", for its level ranges and
 --                   the click that opens its own map of the dungeon)
@@ -24,13 +25,19 @@
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters and low-level quests. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off, and it shows low-level
---                 quests (the owner, 2026-12-01). One profile for everyone.
+--                 quests (the owner, 2026-12-01). In Questie's LittleTurtle profile while the
+--                 Other addons feature is on (see QuestieWritable), else in the profile in use.
 --   nameplates    Questie's quest icons on nameplates go off, but only while OneForAll draws its
---                 own quest marks there. The same one profile.
+--                 own quest marks there. The same profile.
 --   oneforall     its flight-master and transport landmarks go off, in the profile in use. Its
 --                 dungeon and raid entrances go off too, but only while OpenMap draws them.
 --   openmap       its own icons for what the others draw go off, its dungeon and raid entrances
---                 on, unexplored areas hidden. One table for the account.
+--                 on, unexplored areas hidden, and thirteen of the owner's own choices in its
+--                 menu (2026-12-02), two of which send pins to the player's group. One table
+--                 for the account.
+-- And two things that are no part with a name of their own (nothing is said of them unless they
+-- wait): the game's own coordinates go off, after OpenMap's part, and Shortest Path's guidance
+-- (the arrow's label, the journey tracker's place and lock), with Shortest Path's part.
 --
 -- Nothing at all is done unless Shortest Path Forever and QuestieDB (the data its layer draws
 -- from) are both loaded: switching the other sources off with nothing in their place would only
@@ -50,6 +57,9 @@
 --       nameplates   = { nameplateEnabled = true },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
 --       openmap      = { flight = true, boats = true, ..., unexplored = "show" },
+--       coordinates  = { worldMapShowPlayerCoords = "1", ... },
+--       guidance     = { arrow = "distance", position = { placement = "under", attached = true }, locked = false },
+--       questieProfile = "LittleTurtle",   -- the Questie profile `questie` and `nameplates` were written into
 --   }
 --   ...chars["Name-Realm"].features.mapmarks.backup.tracking = { Repair = true, TaxiNode = false, ... }
 -- A part's table is there (empty when nothing had to change) once that part was set for the
@@ -67,8 +77,9 @@
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
 -- named by its part and its key ("sp.level", "sp.townServiceRepair", "sps.nearbyMapButton",
 -- "q.Innkeeper", "qs.lowLevelStyle",
--- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's
--- ledger, the others in the account's). When the data file changes, each is judged on its own:
+-- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons", "coords.minimapShowPlayerCoords",
+-- "guide.arrow", "guide.position", "guide.locked"; "t.Repair" in the character's ledger, the
+-- others in the account's). When the data file changes, each is judged on its own:
 -- still as LittleTurtle set it, it gets the new value; changed by the player since, it is left.
 -- The feature's surroundings are which of the addons are there, the OneForAll profile in use,
 -- whether OpenMap draws the entrances and whether OneForAll draws the quest marks on nameplates:
@@ -1030,8 +1041,22 @@ local function RestoreOpenMap(store)
     return true
 end
 
--- OpenMap temporarily holds the two world-map CVars at zero. Read its copy while it owns
--- them, and write the game's CVars only after its refresh releases them.
+------------------------------------------------------------------------------------------------
+-- The game's own coordinates
+--
+-- The owner's list (2026-12-02): "coordinates -> disabled (in all applicable addons/settings)".
+-- OpenMap's bar is one of its settings above (coords) and Questie's text is in its profile
+-- (Other addons' setup). These are the game's three (`coordinates` in the data file): the
+-- player's and the cursor's on the world map, and the player's at the minimap.
+--
+-- OpenMap holds the first two at "0" by itself while its own bar shows, keeps the player's
+-- values aside (OpenMapCharDB.worldmap.cvars) and gives them back when its bar goes off and at
+-- every logout (its Map/Extras.lua, 0.8.15). Written while OpenMap holds them, "0" would be
+-- saved as the player's value, and OpenMap's giving back would then read as the player's own
+-- change. So this runs after OpenMap's part, whose refresh makes OpenMap let go, and a setting
+-- OpenMap still holds then (its map is not built yet) is left for the next login: the feature's
+-- surroundings name each setting that is held, so that login looks at it again.
+-- Each is one thing in the account's ledger ("coords.<setting>"), saved first like any other.
 local function HeldCoordinates()
     local saved = type(OpenMapCharDB) == "table" and OpenMapCharDB[OPENMAP_MODULE]
     return type(saved) == "table" and type(saved.cvars) == "table" and saved.cvars or {}
@@ -1051,7 +1076,7 @@ local function WriteCoordinate(name, value)
     return ok and result ~= false
 end
 
-local function ApplyCoordinates(store, force, previous)
+local function ApplyCoordinates(store, force)
     local ledger = ns:Ledger(KEY, true)
     local backup = store.coordinates or {}
     local held, waiting = HeldCoordinates(), false
@@ -1062,18 +1087,30 @@ local function ApplyCoordinates(store, force, previous)
         else
             local live = CoordinateValue(name)
             if live ~= nil then
-                local alreadySaved = backup[name] ~= nil
-                local result = ledger:Manage(ledger:How(force), "coords." .. name, live, target,
+                ledger:Manage(ledger:How(force), "coords." .. name, live, target,
                     function(value) return WriteCoordinate(name, value) end, backup, name)
-                if result == "set" and not alreadySaved and previous[name] ~= nil then
-                    backup[name] = tostring(previous[name])
-                end
             end
         end
     end
     store.coordinates = next(backup) and backup or nil
     return waiting
 end
+
+------------------------------------------------------------------------------------------------
+-- Shortest Path's guidance
+--
+-- The owner's list (2026-12-02): "arrow label -> both", "lock the tracker -> enabled", and of
+-- the layout: the journey tracker "at top left + lock". ("only my professions" is not set: the
+-- owner took it back the same day.)
+--   The arrow's label is a setting of Shortest Path's own, set like its others (SetShortestPath).
+--   The journey tracker is the column the Forever addons share (ForeverCore's TrackerHost, also
+--   the global ForeverTrackerHost). Its settings live in a store that the Forever addons
+--   reconcile between their copies at login, so a value written into the table would not last:
+--   its own functions are used. SavePosition(0, 0) takes it off the quest tracker and puts it at
+--   the top left; SetLocked(true) stops a drag on its header from moving it. What comes back
+--   when the feature is switched off is the place it had: a dragged one through SavePosition,
+--   otherwise its placement ("under" the quest tracker or "left" of it) through SetPlacement.
+-- Three things in the account's ledger: "guide.arrow", "guide.position", "guide.locked".
 
 local function TrackerHost()
     local host = type(ForeverCore) == "table" and ForeverCore.TrackerHost or ForeverTrackerHost
@@ -1516,7 +1553,7 @@ function M:RefreshManagedQuestie(force)
     if not (self.enabled and state and state.status == "applied" and state.parts and store) then return end
     state.parts.questie = Run(ApplyQuestie, store, force)
     state.parts.nameplates = Run(ApplyNameplates, store, force)
-    self:QuestieChanged()
+    -- (ApplyQuestie tells Questie itself when it wrote a setting Questie has to be told of)
 end
 
 -- What goes with "Applied": only what did not go as planned.
@@ -1558,8 +1595,6 @@ function M:Apply(state, force)
     end
     local store = Store(true)
     local parts, earlier = {}, state.parts or {}
-    local previousCoordinates = {}
-    for name, value in pairs(HeldCoordinates()) do previousCoordinates[name] = value end
 
     -- Shortest Path first: if its marks can't be switched on, the other sources stay as they
     -- are. What a first try had already changed in Shortest Path is put back; a later try that
@@ -1583,7 +1618,8 @@ function M:Apply(state, force)
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
     local openmap = Run(ApplyOpenMap, store, force)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
-    local coordsWaiting = ApplyCoordinates(store, force, previousCoordinates)
+    -- (after OpenMap's part: its refresh has given the two it held back to the game by now)
+    local coordsWaiting = ApplyCoordinates(store, force)
     -- A part that failed before it changed anything was not set for the account.
     for _, name in ipairs({ "questie", "nameplates", "openmap" }) do
         if parts[name] and parts[name][1] == "failed" and not before[name] and store[name] and next(store[name]) == nil then
