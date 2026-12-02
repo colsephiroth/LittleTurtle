@@ -361,13 +361,13 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - A wrong slug makes the packager's CurseForge upload fail, and with it the whole release.
 - One notes file per dependency: see the index at the end.
 
-## Current state (2026-12-01)
+## Current state (2026-12-02)
 
 - Stable release: `v2` (2026-12-01). Before it: `v1` (2026-11-30), the first stable release,
   and `v0.1.0-beta1` (2026-11-30).
 - Betas, all released on 2026-12-01 to CurseForge's beta channel: `v3-beta1` (6e96a1c),
-  `v3-beta2` (f458125) and `v3-beta3` (79773e7). Stable `v3` waits for the owner's word, after
-  they have tested the beta in game.
+  `v3-beta2` (f458125), `v3-beta3` (79773e7) and `v3-beta4` (f3b2964). Stable `v3` waits for
+  the owner's word, after they have tested the beta in game.
 - `v3-beta1` is `main` as it was at 6e96a1c. In it and not in `v2`:
   - Forever Fishing as a dependency.
   - The setup features keeping themselves up to date.
@@ -377,22 +377,23 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - `v3-beta2` adds: Game settings no longer switch the tutorials off, and Other addons sets
   Questie's tracker (text sizes, no play buttons).
 - `v3-beta3` adds the tracker's width.
-- After `v3-beta3`, and not in a release: the tracker's height (2026-12-01).
-- On the branch `minimap-collector`, not merged (2026-12-01): the Minimap buttons module (the
-  turtle button and the collector) and the party quest button with the yellow question mark.
-  Harness only. See `minimap-buttons.md` and open item 14.
-- On the branch `tooltip-swing-height`, from the owner's beta session (2026-12-01), harness only:
+- `v3-beta4` (f3b2964, 2026-12-01) adds the tracker's height (0.66 then) and the Minimap
+  buttons module with the party quest button's yellow question mark (`minimap-buttons.md`, open
+  item 14).
+- On `main` after `v3-beta4`, in no release (681510c on 2026-12-02), harness only:
+  - The options as a main page and a sub-page, and the two renamed features.
   - The tooltip at the mouse is hidden at once (`tooltip.md`).
   - The swing timer shows only in combat: the bundled layout's Edit Mode setting, three bytes
     ("The swing timer" in `bundled-data.md`). An untouched installed layout is replaced.
-  - Questie's tracker height is 0.60, not 0.66, for a gap above the bottom bars. An install
-    that still has LittleTurtle's 0.66 moves by itself ("The value" in `questie.md`).
+  - Questie's tracker height is 0.60, not 0.66, for a gap above the bottom bars.
   - The help window's Party quest sharing page has the yellow question mark beside its title,
-    not the turtle (`party-quest-sharing.md`).
-  - The question mark's left-click and `/lt share` offer only the quests for the area the
-    player is in ("Only quests for this area", on by default; the same file).
-  - The turtle's default place is the bottom left of the minimap, 247 degrees: beside the
-    corner, which is the Group Finder eye's ("Where the turtle sits" in `minimap-buttons.md`).
+    and the question mark and `/lt share` offer only the quests for the area the player is in
+    (`party-quest-sharing.md`).
+  - The turtle's default place is the bottom left of the minimap ("Where the turtle sits" in
+    `minimap-buttons.md`).
+  - Map marks: Questie's quest icons over the other marks, low-level quests shown, Shortest
+    Path's Nearby services button off the map (`map-marks.md`).
+- On the branch `beta5-resume`, not merged: the settings of 2026-12-02 (the next section).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
@@ -404,7 +405,7 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     LittleTurtle using only Blizzard's own art, which would need the owner's wording for the
     "no reskins" rule. See `raid-frame-addons.md`, `raid-frame-skin.md` and open item 13.
   - Whether `SpokenAll` stays in the `.toc` (open item 2).
-  - The lettered decisions under open items 6, 8, 9, 10 and 12.
+  - The lettered decisions under open items 6, 8, 9, 10, 12 and 16.
 
 ## The settings of 2026-12-02 (branch `beta5-resume`, not merged, not released)
 
@@ -469,6 +470,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - The Other addons feature: a new install's first login with no window but Baganator's,
     `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
     entry has a name without its realm.
+  - Questie's profile: no reload of the UI at the first login,
+    `/dump Questie.db:GetCurrentProfile()` gives "LittleTurtle" a little after it, and after a
+    relog the tracker still has no play and focus buttons (its migrations stayed off).
 - Also unverified, among others: the auto-apply timing at login, the restore paths, the split
   between per-character and account state, everything about OpenMap (read at 0.8.15, nothing
   seen in game), `Settings.SetValue` on Shortest Path's setting, `C_Minimap.SetTracking` from
@@ -504,15 +508,18 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - `party-quest-sharing.md`: its button's right-click, and the yellow question mark. Read before
   touching `Modules/PartyQuests.lua`.
 - `tooltip.md`: the tooltip at the mouse hidden at once (the owner's "option 3"), the hook and
-  the corner test. Read before touching `Modules/Tooltip.lua`.
+  the corner test, and the health bar under it. Read before touching `Modules/Tooltip.lua`.
 - `minimap-buttons.md`: the turtle button and the collector: the research, what was built, each
   pitfall, existing players. Read before touching `Modules/MinimapButtons*.lua` or
   `Core/RimButton.lua`.
 - `oneforall.md`, `questie.md`, `shortest-path.md`, `openmap.md`, `baganator-auctionator.md`,
-  `spoken.md`, `forever-fishing.md`: the research facts on each dependency. Read before writing
-  to that addon's settings, calling into it, or when it has a new version.
-- `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from.
-  Read before changing a data file.
+  `spoken.md`, `forever-fishing.md`: the research facts on each dependency, and what
+  LittleTurtle sets in it (Questie's and Baganator's profiles, OpenMap's settings and the pins,
+  the journey tracker, Spoken's settings). Read before writing to that addon's settings,
+  calling into it, or when it has a new version.
+- `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from,
+  the loot rolls, and OneForAll's node glow on another machine. Read before changing a data
+  file.
 - `party-power-bars.md`: the power bars on raid-style party frames. Read before touching the
   raid frame settings.
 - `raid-frame-addons.md` and `raid-frame-skin.md`: the survey of raid-frame addons, and the
