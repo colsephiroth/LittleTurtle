@@ -1,7 +1,40 @@
+-- LittleTurtle, Other addons' setup: Questie on a profile of its own.
+-- A part of the Other addons feature (Modules\OtherAddons.lua calls ns.questieSetup from its
+-- apply, restore, surroundings and help page), and Map marks asks it which profile is in use.
+--
+-- The owner (2026-12-02): "create LittleTurtle profile and switch to it". None of Questie's code
+-- is here. What was read in its source (12.16.0 and 12.17.0), and where, is in
+-- docs\notes\questie.md.
+--
+-- What Questie keeps (AceDB): QuestieConfig.profiles[name], one table per profile for the account,
+-- and which profile each character is on. Questie.db:GetCurrentProfile() and :SetProfile(name)
+-- are what its own Profiles tab calls; a switch redraws everything by itself.
+--
+-- What this does:
+--   Once per account, the profile "LittleTurtle" is made: a plain table with the values of
+--   ns.otherAddons.questieProfile that this Questie has a setting for, and the migrationVersion
+--   of the profile the character is leaving. Without that number Questie would run every one of
+--   its migrations on the new profile at the next login, and several of them write over these
+--   values (the play buttons, the focus buttons, super tracking, the tracker's width).
+--   Once per character, it is switched to the profile, and the name of the one it was on is
+--   saved (backup["qp.active"]). Never before Questie.started is true, and never in combat:
+--   before that, Questie's own handler for a profile change finds no tracker and reloads the UI.
+--   A profile of that name that was there already (the player's own) is used as it is.
+--   After that, each value LittleTurtle wrote is kept up to date through the account's ledger
+--   ("qp.<setting>"): one that is still as LittleTurtle wrote it follows the data file, one the
+--   player changed is left.
+--   What the betas of v3 wrote into the profile the character leaves (the tracker's seven
+--   values, the chooser's two) goes back to what it was, where it still holds LittleTurtle's
+--   value. AceDB strips a profile of its defaults when it is left, so each is judged before the
+--   switch and written after it.
+-- Switched off: a character that is still on the profile goes back to the one it was on
+-- ("Default" when that is gone). The profile stays in Questie's list, as the player's own.
+-- /lt addons sets every value again, and puts a character back on the profile.
+--
+-- The ledger (Core\Setup.lua): for the account, "qp.created" (LittleTurtle made the profile)
+-- and "qp.<setting>"; for the character, "qp.active" (it was put on the profile).
 local _, ns = ...
 
--- Questie attaches defaults and runs its redraw callbacks when AceDB switches profiles.
--- The profile is account-wide; the previous profile name belongs to each character.
 local Q = { name = "LittleTurtle" }
 ns.questieSetup = Q
 
@@ -49,6 +82,18 @@ function Q.Ready()
     return not Q.Available() or Questie.started == true
 end
 
+-- True while an apply of this session found Questie still starting (or the player in combat)
+-- and the profile is still to be looked at. Other addons' setup watches for the end of that.
+function Q.Waiting()
+    return Q.owed == true
+end
+
+-- True when LittleTurtle put this character on the profile and the player has moved it to
+-- another one since. Map marks then leaves Questie alone on this character.
+function Q.Moved()
+    return ns:Kept(KEY, false)[ACTIVE] == true
+end
+
 local function Switch(db, name)
     if Questie.started ~= true or (InCombatLockdown and InCombatLockdown()) then return false end
     pcall(db.SetProfile, db, name)
@@ -68,8 +113,10 @@ local function TellQuestie(changed)
         if type(Questie.RefreshConfig) == "function" then pcall(Questie.RefreshConfig, Questie) end
         CallModule("QuestieTracker", "UpdateFormatting")
     end
+    -- (its coordinates on the map are text it only takes away in the option's own setter)
     if Questie.db.profile.mapCoordinatesEnabled == false then
         CallModule("QuestieCoords", "ResetMapText")
+        CallModule("QuestieCoords", "ResetMiniWorldMapText")
     end
 end
 
@@ -100,7 +147,11 @@ end
 function Q.Apply(state, force)
     local db = Database()
     if not db then return end
-    if not Q.Ready() or (InCombatLockdown and InCombatLockdown()) then return nil, "waiting for Questie" end
+    if not Q.Ready() or (InCombatLockdown and InCombatLockdown()) then
+        Q.owed = true
+        return nil, "waiting for Questie"
+    end
+    Q.owed = nil
     local profiles, previous = Profiles(db), Current(db)
     if not profiles or not previous then return nil, "Questie's profiles could not be read" end
 

@@ -469,15 +469,17 @@ local PROMPTS = {
             { id = "q.iconTheme",
               read = function(found) return found.profile.iconTheme end,
               write = function(found, value) found.profile.iconTheme = value end,
+              -- (with Questie's profile the profile has this value: no line here any more,
+              -- and what a beta wrote into the player's profile goes back)
               target = function()
-                  if ns.questieSetup.Available() then return true, nil end
+                  if ns.questieSetup.Available() then return false end
                   return Line("questie", "iconTheme")
               end },
             { id = "q.enableObjectives",
               read = function(found) return found.profile.enableObjectives ~= false end,
               write = function(found, value) found.profile.enableObjectives = value end,
               target = function()
-                  if ns.questieSetup.Available() then return true, nil end
+                  if ns.questieSetup.Available() then return false end
                   return Line("questie", "enableObjectives")
               end },
             { id = "q.questPOI",
@@ -1049,17 +1051,28 @@ local function Join(words)
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
-local questieWaiting, questieChecks = false, 0
+-- Questie's profile can only be switched once Questie has started, which is well after the
+-- pass on a new install (it builds its database first). An apply that found it still starting
+-- leaves the profile for later (ns.questieSetup.Waiting) and this looks every QUESTIE_WAIT
+-- seconds, for QUESTIE_TRIES tries. The feature's surroundings say "starting" for as long, so
+-- the look that finds Questie started brings the feature up to date like any other change
+-- around it; a session that ends before that is picked up by the next login the same way.
+-- That second look is not said in chat when this session's apply already said something of the
+-- feature: one line per login.
+local QUESTIE_WAIT, QUESTIE_TRIES = 2, 300
+local questieWaiting, questieChecks, spoken = false, 0, false
 local function WatchQuestie()
-    if questieWaiting or questieChecks >= 30 or not C_Timer or not C_Timer.After then return end
+    if questieWaiting or questieChecks >= QUESTIE_TRIES or not C_Timer or not C_Timer.After then return end
     questieWaiting, questieChecks = true, questieChecks + 1
-    C_Timer.After(2, function()
+    C_Timer.After(QUESTIE_WAIT, function()
         questieWaiting = false
-        if not M.enabled or not ns.questieSetup.Available() then return end
-        if ns.questieSetup.Ready() then
-            ns:SyncFeature(M.feature)
-        else
-            WatchQuestie()
+        if not M.enabled or not ns.questieSetup.Waiting() then return end
+        if not ns.questieSetup.Ready() then return WatchQuestie() end
+        local summary = { updated = {}, failed = {}, kept = 0 }
+        local did = ns:SyncFeature(M.feature, nil, summary)
+        if did == "update" and #summary.updated > 0 and not spoken then
+            spoken = true
+            M:Print("Questie is on its LittleTurtle profile now. /lt help shows the details.")
         end
     end)
 end
@@ -1071,7 +1084,7 @@ function M:Apply(state, force)
     if not okBags then ns:Debug("Other addons: Baganator", tostring(bags)) end
     bags = okBags and (bags == "imported" or bags == "pointed") and bags or nil
     local profileChanged, profileIssue = ns.questieSetup.Apply(state, force)
-    if not ns.questieSetup.Ready() then WatchQuestie() end
+    if ns.questieSetup.Waiting() then WatchQuestie() end
 
     -- What this session answered and has not said yet, by addon. What was answered before the
     -- pass is counted for it here, so that a pass that brings the feature up to date says so.
@@ -1096,6 +1109,7 @@ function M:Apply(state, force)
     if bags then names[#names + 1] = "Baganator" end
     if profileChanged and not seen.Questie then names[#names + 1] = "Questie" end
     if #names == 0 then return true, nil, profileIssue end
+    spoken = true
     local message = ("set up for you: %s."):format(Join(names))
     if bags == "pointed" then message = message .. " Baganator shows its bags that way after a /reload." end
     if sharing then
@@ -1173,8 +1187,11 @@ end
 -- released). The pass after login looks at the feature again when this is not what it was.
 function M:Surroundings()
     local around = {}
+    -- Questie's profile: "starting" while an apply of this session is waiting for Questie to
+    -- start (see WatchQuestie). Not at every login: Questie is still starting at every pass.
     if ns.questieSetup.Available() then
-        around[#around + 1] = ns.questieSetup.Ready() and "questie-profiles" or "questie-profiles:starting"
+        local waiting = ns.questieSetup.Waiting() and not ns.questieSetup.Ready()
+        around[#around + 1] = waiting and "questie-profiles:starting" or "questie-profiles"
     end
     for _, prompt in ipairs(PROMPTS) do
         local ok, found = pcall(prompt.find)
@@ -1248,8 +1265,15 @@ function M:Describe(state)
     local okShare, sharing = pcall(function() return map ~= nil and map.friendsShare == true end)
     if okShare and sharing then shares = "now" end
 
-    if applied and ns.questieSetup.OnProfile() then
-        phrases.Questie = { "LittleTurtle profile. Your old profile is still in Questie." }
+    -- Questie's profile (Modules\OtherAddonsQuestie.lua): said while the character is on it, and
+    -- while this session is still waiting for Questie to start.
+    local okProfile, profile = pcall(function()
+        return ns.questieSetup.OnProfile() and "its LittleTurtle profile"
+            or ns.questieSetup.Waiting() and "its LittleTurtle profile once it has started" or nil
+    end)
+    if applied and okProfile and profile then
+        phrases.Questie = phrases.Questie or {}
+        table.insert(phrases.Questie, profile)
     end
     local lines = { applied and "Set for you in the other addons, so they don't ask:" or "Sets these in the other addons, so they don't ask:" }
     for _, addon in ipairs(ADDONS) do
