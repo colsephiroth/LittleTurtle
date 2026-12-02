@@ -792,12 +792,31 @@ local function RestoreNameplates(store)
     return true
 end
 
--- Snapshot the values before AceDB strips the old profile's defaults during the switch.
+-- Other addons' setup is about to move this character from the Questie profile `previous`
+-- (its table: `profile`) to the LittleTurtle profile (Modules\OtherAddonsQuestie.lua). What Map
+-- marks wrote into the profile that is left goes back to what it was, where it still holds
+-- Map marks' value; what the player changed there since stays. Questie's two parts then start
+-- afresh in the new profile (RefreshManagedQuestie).
+-- AceDB takes a profile's defaults out of it as it is left, so each value is read and judged
+-- here, before the switch; the function this returns writes them, after it. Nil when Map marks
+-- has nothing in that profile.
+-- A record of v1 or v2 has no ledger entry for these values (the part is not taken over while
+-- the character waits for the profile): there, a value with a backup that is still what v2
+-- had set counts as Map marks' own.
 function M:PrepareQuestieProfileChange(profile, previous)
     local store = Store()
     if not store or (store.questieProfile and store.questieProfile ~= previous) then return end
     local ledger = ns:Ledger(KEY, true)
     local pins = QuestieConfig(profile)
+    local base
+    local function AsV2Left(id, live)
+        if ledger:Known(id) then return false end
+        if base == nil then
+            local ok, values = pcall(self.Baseline, self, true)
+            base = ok and type(values) == "table" and values or {}
+        end
+        return base[id] ~= nil and ns.Fingerprint(base[id]) == ns.Fingerprint(live)
+    end
     local work = {}
     local function Queue(prefix, backup, values, boolean)
         if not values then return end
@@ -805,7 +824,8 @@ function M:PrepareQuestieProfileChange(profile, previous)
             if type(old) ~= "table" then
                 local live = values[key]
                 if boolean then live = live and true or false end
-                work[#work + 1] = { prefix .. key, live, values, backup, key }
+                work[#work + 1] = { id = prefix .. key, live = live, values = values, backup = backup, key = key,
+                    legacy = AsV2Left(prefix .. key, live) }
             end
         end
     end
@@ -814,8 +834,14 @@ function M:PrepareQuestieProfileChange(profile, previous)
     Queue("qn.", store.nameplates, profile, true)
     return function()
         for _, item in ipairs(work) do
-            local id, live, values, backup, key = unpack(item)
-            ledger:Release(id, live, function(old) values[key] = old end, backup, key)
+            local values, backup, key = item.values, item.backup, item.key
+            if item.legacy then
+                values[key] = backup[key]
+                backup[key] = nil
+                ledger:Settle(item.id, "back")
+            else
+                ledger:Release(item.id, item.live, function(old) values[key] = old end, backup, key)
+            end
         end
         -- Entries without a backup were observed, not changed. They belong to the old profile.
         for _, id in ipairs(ledger:Ids()) do

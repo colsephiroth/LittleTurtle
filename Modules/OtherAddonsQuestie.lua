@@ -109,8 +109,13 @@ local function CallModule(name, method)
 end
 
 local function TellQuestie(changed)
+    -- Values written into the profile in use: Questie is told the way its own handler for a
+    -- changed profile does it (the icons and quests again, then the tracker's lines and its
+    -- frame). None of these is a public function: each runs in an error trap, and a Questie
+    -- without one shows the values at its next redraw.
     if changed then
         if type(Questie.RefreshConfig) == "function" then pcall(Questie.RefreshConfig, Questie) end
+        CallModule("QuestieTracker", "Update")
         CallModule("QuestieTracker", "UpdateFormatting")
     end
     -- (its coordinates on the map are text it only takes away in the option's own setter)

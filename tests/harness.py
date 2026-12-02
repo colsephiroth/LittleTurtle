@@ -710,6 +710,8 @@ function login(name, o)
   end
   -- the other addons that load before LittleTurtle, as they are once their own ADDON_LOADED has run
   shown, questieThemes, questieResets, questieShows, questieInCombat = {}, 0, 0, nil, false
+  questieReloads, questieSwitches, questieMigrated, questieMigration, questieConfigs = 0, 0, 0, 57, 0
+  if Questie then Questie.RefreshConfig = nil end
   trackerUpdates, trackerShows, trackerStarted, trackerInCombat, trackerEarly = 0, nil, false, false, false
   if world.prompts then promptsEarly(c, o) end
   trackingReady = o.tracking ~= false
@@ -1200,25 +1202,67 @@ function promptsEarly(c, o)
     for name, value in pairs(trackerDefaults) do if world.questie[name] == nil then world.questie[name] = value end end
     world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
     Questie.db.global, Questie.started = world.questieGlobal, nil
+    -- With world.questieProfiles, Questie's settings object is the real thing as far as
+    -- LittleTurtle uses it (AceDB-3.0, as Questie 12.17.0 carries it): profiles by name in its
+    -- saved table (db.sv.profiles), db:GetCurrentProfile() and db:SetProfile(name).
+    --   The profile in use holds Questie's defaults (world.questieProfileDefaults); a profile that
+    --   is left, and every profile in the saved file, holds only what differs from them.
+    --   SetProfile to the profile in use does nothing. Any other switch runs Questie's own
+    --   handlers, which redraw everything; before Questie has started they find no tracker and
+    --   reload the UI (`questieReloads`: must stay 0), and the game refuses that in combat too.
+    --   At Questie's own load its migrations run on the profile in use, from that profile's
+    --   migrationVersion up to `questieMigration`: among them the steps that write the play
+    --   buttons, the focus buttons, super tracking and the tracker's width back
+    --   (`questieMigrated` counts the profiles they ran on).
     if world.questieProfiles then
-      local db, profiles = Questie.db, world.questieProfiles
+      local db, profiles, defaults = Questie.db, world.questieProfiles, world.questieProfileDefaults
       db.sv = { profiles = profiles }
       local current = c.questieProfile or "Default"
+      local function fill(profile)
+        for key, value in pairs(defaults) do
+          if type(value) == "table" then
+            if type(profile[key]) ~= "table" then profile[key] = {} end
+            for k, v in pairs(value) do if profile[key][k] == nil then profile[key][k] = v end end
+          elseif profile[key] == nil then profile[key] = value end
+        end
+      end
+      local function strip(profile)
+        for key, value in pairs(defaults) do
+          if type(value) == "table" then
+            if type(profile[key]) == "table" then
+              for k, v in pairs(value) do if profile[key][k] == v then profile[key][k] = nil end end
+              if next(profile[key]) == nil then profile[key] = nil end
+            end
+          elseif profile[key] == value then profile[key] = nil end
+        end
+      end
       local function use(name)
         local profile = profiles[name] or {}
         profiles[name] = profile
-        for key, value in pairs(world.questieProfileDefaults) do
-          if profile[key] == nil then profile[key] = copy(value) end
-        end
+        fill(profile)
         current, c.questieProfile, db.profile = name, name, profile
       end
-      function db:GetCurrentProfile() return current end
+      function db:GetCurrentProfile() assert(self == db, "db:GetCurrentProfile()") return current end
       function db:SetProfile(name)
-        assert(Questie.started == true and not combat, "a profile switch must wait for Questie and combat")
+        assert(self == db and type(name) == "string" and name ~= "", "db:SetProfile(name)")
+        if name == current then return end
+        if Questie.started ~= true or combat then questieReloads, questieReloadsEver = questieReloads + 1, (questieReloadsEver or 0) + 1; error("ReloadUI is protected") end
         if world.questieSwitchFails then error("Questie could not switch") end
+        strip(db.profile)
         use(name)
+        questieSwitches = questieSwitches + 1
+        questieDraws(); trackerDraws(); levelDrawn = db.profile.lowLevelStyle   -- (its own handlers)
       end
+      -- (the handler AceDB calls after a switch; Questie:RefreshConfig() draws everything again)
+      function Questie:RefreshConfig() assert(self == Questie, "Questie:RefreshConfig()") questieConfigs = questieConfigs + 1; questieDraws() end
+      for _, profile in pairs(profiles) do strip(profile) end   -- (as the saved file has them)
       use(current)
+      local profile = db.profile
+      if (profile.migrationVersion or 0) < questieMigration then
+        profile.trackerShowPlayButtons, profile.trackerShowQuestFocusButtons, profile.trackerFollowSuperTracking, profile.trackerWidthRatio = true, true, false, 0.20
+        profile.migrationVersion = questieMigration
+        questieMigrated = questieMigrated + 1
+      end
     end
   end
   -- QuestieTrace: its code's table, and its saved variables, which are nil on a new install
@@ -8066,102 +8110,303 @@ do
 
   end
 
+  -- Questie's profile (Modules\OtherAddonsQuestie.lua) ----------------------------------------
+  -- Everything above ran with a Questie whose settings object has no profiles to switch: the
+  -- way the v3 betas saw every Questie, and what is left for a Questie that has none. From here
+  -- Questie is as it really is (see promptsEarly): AceDB profiles, a start-up that ends after
+  -- the pass, its handlers for a profile change, and its migrations at every load.
   do
-  -- Questie's AceDB integration, using the real profile method signatures.
-  local function profileWorld(zoneSetting)
-    fresh({ Questie = true, QuestieDB = true, ShortestPathForever = true })
-    LittleTurtleDB = copy(only)
-    LittleTurtleDB.enabled.MapMarks = true
-    questieSlow = 1
-    local defaults = { townsfolkConfig = copy(questieDefaults) }
-    defaults.iconTheme, defaults.enableObjectives, defaults.migrationVersion = "questie", true, 17
-    for name, value in pairs({ trackerFontSizeQuest = 10, trackerFontSizeObjective = 10,
-      trackerFontSizeHeader = 12, trackerQuestPadding = 4, trackerShowPlayButtons = true,
-      trackerWidthRatio = 0.20, trackerHeightRatio = 0.50 }) do defaults[name] = value end
-    defaults.mapCoordinatesEnabled, defaults.questObjectiveColors = true, false
-    defaults.questMinimapObjectiveColors, defaults.hideIconsOnContinents = false, false
-    defaults.trackerShowOnlyCurrentZoneQuests = zoneSetting
-    defaults.nameplateEnabled, defaults.lowLevelStyle = true, 1
-    world.questieProfileDefaults, world.questieProfiles = defaults, {}
+  -- Questie's own defaults for everything LittleTurtle sets in it (QuestieOptionsDefaults.lua, 12.17.0)
+  local questieOwn = { iconTheme = "questie", enableObjectives = true, questObjectiveColors = false, questMinimapObjectiveColors = false,
+    hideIconsOnContinents = false, hideUnexploredMapIcons = false, mapCoordinatesEnabled = true, minimapCoordinatesEnabled = false, showPartyQuestObjectives = true,
+    trackerFollowSuperTracking = false, trackerShowOnlyCurrentZoneQuests = false, hideCompletedQuestObjectives = false,
+    trackerColorObjectives = "minimal", trackerSortObjectives = "byZone", sizerHidden = false, trackerShowQuestFocusButtons = true,
+    trackerShowPlayButtons = true, trackerFadeMinMaxButtons = false, trackerFontSizeQuest = 10, trackerFontSizeObjective = 10, trackerFontSizeHeader = 12,
+    trackerQuestPadding = 4, trackerWidthRatio = 0.20, trackerHeightRatio = 0.50, nameplateEnabled = true, lowLevelStyle = 1, migrationVersion = 0,
+    trackerLocked = true, trackerEnabled = true }
+  -- What the owner asked for (2026-12-02), value by value: the profile as Other addons' setup
+  -- makes it, and what Map marks adds to it (the low-level quests, the nameplate icons, three
+  -- kinds of townsfolk). Written out here, not read from the data files.
+  local wanted = { mapCoordinatesEnabled = false, enableObjectives = true, questObjectiveColors = true, questMinimapObjectiveColors = true, iconTheme = "custom",
+    hideIconsOnContinents = true, hideUnexploredMapIcons = true, showPartyQuestObjectives = false, trackerFollowSuperTracking = true,
+    trackerShowOnlyCurrentZoneQuests = true, hideCompletedQuestObjectives = true, trackerColorObjectives = "whiteAndGreen", trackerSortObjectives = "byProximity",
+    sizerHidden = true, trackerShowQuestFocusButtons = false, trackerShowPlayButtons = false, trackerFadeMinMaxButtons = true,
+    trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerHeightRatio = 0.60, trackerWidthRatio = 0.15 }
+  local fromMarks = { lowLevelStyle = 2 }   -- (and the nameplate icons, where OneForAll draws its own: further down)
+  local pinsOff = { "Flight Master", "Innkeeper", "Mailbox" }
+  local neverSet = { "TrackerLocation", "ldbDisplayText", "minimap", "tutorialShowRunesDone", "TrackerWidth", "TrackerHeight" }
+  local marksToo = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
+  -- o.zone = false: Questie 12.16.0, which has no "only the current zone" setting.
+  -- o.db: LittleTurtle's switches (Map marks and Other addons' setup on, unless said).
+  local function profileWorld(o)
+    o = o or {}
+    fresh(o.addons or { Questie = true, QuestieDB = true, ShortestPathForever = true })
+    LittleTurtleDB = o.db ~= false and copy(o.db or marksToo) or nil
+    local defaults = copy(questieOwn)
+    defaults.townsfolkConfig = copy(questieDefaults)
+    if o.zone == false then defaults.trackerShowOnlyCurrentZoneQuests = nil end
+    world.questieProfileDefaults, world.questieProfiles = defaults, o.profiles or {}
+  end
+  local function profiles() return world.questieProfiles end
+  -- what a profile holds that is not Questie's default, of the settings looked at here: what
+  -- its saved file would have of them
+  local function differs(profile)
+    local out, defaults = {}, world.questieProfileDefaults
+    for key, value in pairs(profile) do
+      if defaults[key] == nil then   -- (a setting of the mock that no test here looks at)
+      elseif type(value) == "table" then
+        local inner = {}
+        for k, v in pairs(value) do if type(defaults[key]) ~= "table" or defaults[key][k] ~= v then inner[k] = v end end
+        if next(inner) ~= nil then out[key] = inner end
+      elseif defaults[key] ~= value then out[key] = value end
+    end
+    return out
+  end
+  local function on() return Questie.db:GetCurrentProfile() end
+  -- every timer, also the ones a timer starts: Questie's start-up, the pass, the look for Questie
+  local function settle() for _ = 1, 40 do if #timers == 0 then return end runTimers() end error("the timers never end") end
+  local function clean(what) assert(questieReloads == 0 and questieThemes == 0 and #errors == 0, (what or "").." (no reload of the UI, no theme function, no error): "..tostring(errors[1])) end
+  -- the profile holds exactly what was asked for, and nothing of what must not be bundled
+  -- (a profile that is not in use holds only what differs from Questie's defaults)
+  local function asWanted(profile, what, zone)
+    for key, value in pairs(wanted) do
+      local has = profile[key]
+      if has == nil then has = world.questieProfileDefaults[key] end
+      if key == "trackerShowOnlyCurrentZoneQuests" and zone == false then
+        assert(has == nil, what..": a Questie without the zone setting is not given it")
+      else
+        assert(has == value, what..": "..key.." is "..tostring(has))
+      end
+    end
+    for _, key in ipairs(neverSet) do assert(profile[key] == nil, what..": "..key.." is not LittleTurtle's to set") end
+  end
+  local function marksIn(profile, what)
+    for key, value in pairs(fromMarks) do assert(profile[key] == value, what..": Map marks' "..key.." is "..tostring(profile[key])) end
+    for _, pin in ipairs(pinsOff) do assert(profile.townsfolkConfig[pin] == false, what..": Map marks' townsfolk, "..pin) end
+  end
+  local function addonLines() local n = 0 for _, text in ipairs(chat) do if text:find("Other addons' setup", 1, true) or text:find("Questie is on", 1, true) then n = n + 1 end end return n end
+  local function ours(shared) if shared then return mine() or {} end return st("addons").ours or {} end
+
+  -- A new install's first login. At PLAYER_LOGIN the chooser is answered and nothing else is
+  -- touched. At the pass Questie is still starting: no profile is made, nothing is switched.
+  profileWorld(); login("Aly", { wait = false })
+  assert(on() == "Default" and Questie.db.global.tutorialObjectiveTypeChosen == true and world.cvars.questPOI == "1" and profiles().LittleTurtle == nil, "at PLAYER_LOGIN: the chooser's flag, the game's objectives stay on")
+  runTimers()
+  assert(Questie.started == true and questieSwitches == 0 and on() == "Default" and profiles().LittleTurtle == nil, "the pass ran while Questie was starting: nothing made, nothing switched")
+  assert(st("addons").status == "applied" and st("addons").around:find("questie-profiles:starting", 1, true) and st("addons").backup["qp.active"] == nil, "the feature is applied, and waits")
+  assert(st("mapmarks").parts.questie[1] == "profile" and st("mapmarks").parts.nameplates[1] == "profile", "Map marks leaves Questie for the profile")
+  identical(profiles().Default.townsfolkConfig, questieDefaults, "and writes nothing into the player's profile")
+  assert(helpPage("Other addons' setup"):find("\n- Questie: Blizzard and Questie objectives, its LittleTurtle profile once it has started\n", 1, true), helpPage("Other addons' setup"))
+  assert(helpPage("Map marks"):find("\n- Questie: follows once Questie has started.\n", 1, true), helpPage("Map marks"))
+  assert(addonLines() == 1 and said("set up for you: OneForAll, Questie and Shortest Path.") and not said("follows once"), "one line, and none about waiting: "..table.concat(chat, " | "))
+  -- Then Questie has started: the profile is made and the character switched, without a word
+  settle()
+  local made = profiles().LittleTurtle
+  assert(on() == "LittleTurtle" and questieSwitches == 1 and Questie.db.profile == made, "switched once, through Questie's own SetProfile")
+  asWanted(made, "the new profile"); marksIn(made, "the new profile")
+  assert(made.migrationVersion == questieMigration, "Questie's migration number is carried over from the profile the character left")
+  assert(made.minimapCoordinatesEnabled == false and made.trackerLocked == true, "(what was not asked for is on Questie's own default)")
+  identical(profiles().Default, { migrationVersion = questieMigration }, "the profile the character left holds nothing of LittleTurtle's")
+  assert(st("addons").backup["qp.active"] == "Default" and ours()["qp.active"] == true and ours(true)["qp.created"] == true and ours(true)["qp.trackerWidthRatio"] == 0.15, "the old profile's name is saved; the ledgers")
+  assert(st("addons").around:find("questie-profiles", 1, true) and not st("addons").around:find("starting", 1, true) and st("mapmarks").parts.questie[1] == "applied")
+  assert(world.cvars.questPOI == "1" and shown.questieChooser == nil and questieShows.objectives == true and questieShows.theme == "custom" and questieShows.poi == "1", "the game's areas and Questie's icons, both")
+  assert(trackerShows.width == 0.15 and trackerShows.play == false and levelDrawn == 2, "Questie drew with the profile")
+  assert(addonLines() == 1 and not said("brought up to date"), "the switch says nothing more: "..table.concat(chat, " | "))
+  assert(helpPage("Other addons' setup"):find("\n- Questie: Blizzard and Questie objectives, its LittleTurtle profile\n", 1, true), helpPage("Other addons' setup"))
+  assert(helpPage("Map marks"):find("\n- Quests: Questie, and the game draws objectives too\n", 1, true) and not helpPage("Map marks"):find("Not set", 1, true), helpPage("Map marks"))
+  pagesFit("Questie's profile"); clean("a new install")
+
+  -- The next login: Questie loads on the profile, and its migrations do not run on it (they
+  -- would give the play and focus buttons back). Nothing is done, nothing is said.
+  login("Aly"); settle()
+  assert(questieMigrated == 0 and questieSwitches == 0 and on() == "LittleTurtle" and #chat == 0, "nothing at the second login: "..table.concat(chat, " | "))
+  asWanted(profiles().LittleTurtle, "at the second login"); marksIn(profiles().LittleTurtle, "at the second login")
+  assert(not st("addons").around:find("starting", 1, true), "and the feature does not look stale because Questie starts after the pass"); clean("the second login")
+  login("Aly"); settle(); assert(#chat == 0 and questieSwitches == 0, "nor at the third")
+
+  -- A second character: the profile is there, the character is switched to it, nothing in it changes
+  local before = copy(profiles().LittleTurtle)
+  login("Bo"); settle()
+  assert(on() == "LittleTurtle" and questieSwitches == 1 and profiles().LittleTurtle == made and st("addons").backup["qp.active"] == "Default", "a second character joins the profile")
+  identical(profiles().LittleTurtle, before, "which stays as it was"); clean("a second character")
+
+  -- A later LittleTurtle with another value: what is still as LittleTurtle wrote it follows,
+  -- what the player changed in the profile stays
+  made.trackerHeightRatio = 0.70; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio, ns.otherAddons.questieProfile.trackerHeightRatio = 0.18, 0.55 end
+  login("Bo"); settle()
+  assert(made.trackerWidthRatio == 0.18 and made.trackerHeightRatio == 0.70, "the untouched value follows, the player's own stays")
+  assert((theirs() or {})["qp.trackerHeightRatio"] == true and ours(true)["qp.trackerWidthRatio"] == 0.18 and addonLines() <= 1, "and is remembered as theirs: "..table.concat(chat, " | "))
+  assert(trackerShows.width == 0.18, "Questie is told"); clean("an update")
+  -- /lt addons sets every value again
+  lt("addons"); assert(made.trackerHeightRatio == 0.55 and (theirs() or {})["qp.trackerHeightRatio"] == nil, "/lt addons sets the profile's values again")
+  newVersion = nil
+
+  -- A character the player moved to another profile stays there, and nothing is written into
+  -- that profile, also not by Map marks
+  login("Aly"); settle(); Questie.db:SetProfile("Mine"); profiles().Mine.trackerWidthRatio, profiles().Mine.migrationVersion = 0.25, 57; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Aly"); settle()
+  assert(on() == "Mine" and questieSwitches == 0 and profiles().Mine.trackerWidthRatio == 0.25 and profiles().Mine.townsfolkConfig.Mailbox == true, "the player's own profile is left alone")
+  assert((st("addons").theirs or {})["qp.active"] == true and made.trackerWidthRatio == 0.18, "(the profile is brought up to date by a character that is on it)")
+  lt("mapmarks")   -- also when Map marks is asked for again
+  assert(st("mapmarks").parts.questie[1] == "ownprofile" and st("mapmarks").parts.nameplates[1] == "ownprofile" and profiles().Mine.townsfolkConfig.Mailbox == true and profiles().Mine.lowLevelStyle == 1, "Map marks leaves it alone too")
+  assert(not said("Questie"), "and says nothing of it in chat: "..table.concat(chat, " | "))
+  assert(helpPage("Map marks"):find("\n- Questie: this character is on another Questie profile.", 1, true), helpPage("Map marks")); clean("a character on its own profile")
+  login("Bo"); settle(); assert(on() == "LittleTurtle" and made.trackerWidthRatio == 0.17, "a character that is on the profile brings it up to date")
+  newVersion = nil
+  -- switched off on the character that left the profile: it is not moved
+  login("Aly"); settle(); lt("disable addons"); assert(on() == "Mine" and st("addons") == nil, "off on a character that left the profile: it stays where it is")
+  -- (on again is a first apply: the character is put on the profile, and "Mine" is what it goes back to)
+  lt("enable addons"); settle(); assert(on() == "LittleTurtle" and st("addons").backup["qp.active"] == "Mine", "on again: applied afresh")
+  lt("disable addons"); assert(on() == "Mine", "and off: back on the player's profile"); lt("enable addons"); settle()
+  -- on a character that is still on it: back on the one it was on
+  login("Bo"); settle(); assert(on() == "LittleTurtle")
+  lt("disable addons")
+  assert(on() == "Default" and questieSwitches == 1 and profiles().LittleTurtle == made and st("addons") == nil, "off: back on the profile it was on; the LittleTurtle profile stays in Questie's list")
+  assert(made.trackerShowPlayButtons == false and made.trackerWidthRatio == 0.17 and made.iconTheme == "custom", "with its values"); clean("switched off")
+  -- and on again: the profile is the player's own by now, and only joined
+  made.trackerWidthRatio = 0.30; lt("enable addons"); settle()
+  assert(on() == "LittleTurtle" and made.trackerWidthRatio == 0.30 and ours(true)["qp.created"] == nil, "on again: the profile that is there is used as it is")
+
+  -- The profile it was on is gone by the time it is switched off: Questie's "Default"
+  profileWorld({ profiles = { Old = { migrationVersion = 57 } } }); world.chars = {}; login("Aly", { wait = false }); me.questieProfile = "Old"
+  login("Aly"); settle(); assert(on() == "LittleTurtle" and st("addons").backup["qp.active"] == "Old", "from a profile of the player's own")
+  profiles().Old = nil; lt("disable addons"); assert(on() == "Default", "the profile it was on is gone: Questie's Default"); clean("a profile that is gone")
+
+  -- A profile called LittleTurtle that the player made: joined, never written over
+  profileWorld({ profiles = { LittleTurtle = { trackerWidthRatio = 0.28, migrationVersion = 57 } } }); login("Aly"); settle()
+  assert(on() == "LittleTurtle" and profiles().LittleTurtle.trackerWidthRatio == 0.28 and profiles().LittleTurtle.trackerShowPlayButtons == true, "the player's own profile of that name is not written over")
+  assert(ours(true)["qp.created"] == nil and ours(true)["qp.trackerWidthRatio"] == nil, "and nothing in it is LittleTurtle's")
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Aly"); settle(); assert(profiles().LittleTurtle.trackerWidthRatio == 0.28, "nor at an update"); newVersion = nil; clean("the player's own LittleTurtle profile")
+
+  -- Questie 12.16.0 has no "only the current zone": not written
+  profileWorld({ zone = false }); login("Aly"); settle()
+  assert(on() == "LittleTurtle"); asWanted(profiles().LittleTurtle, "Questie 12.16.0", false); clean("Questie 12.16.0")
+
+  -- Never before Questie has started, and never in combat (Questie would reload the UI)
+  profileWorld(); questieSlow = 100; login("Aly", { wait = false })
+  for _ = 1, 40 do runTimers(60) end   -- (a minute and more of looking: forty looks, two seconds apart)
+  assert(Questie.started == false and on() == "Default" and profiles().LittleTurtle == nil and #timers > 0, "a Questie that takes its time: looked for, not switched"); clean("a slow Questie")
+  settle(); assert(on() == "LittleTurtle" and questieSwitches == 1, "and switched when it has started"); clean("a slow Questie, started")
+  -- (a session that ended before Questie had started is picked up by the next login)
+  profileWorld(); questieSlow = 100; login("Aly", { wait = false }); runTimers(60); assert(st("addons").around:find("starting", 1, true))
+  questieSlow = 5; login("Aly"); settle()
+  assert(on() == "LittleTurtle", "the next login picks it up"); clean("a session that ended early")
+  profileWorld(); login("Aly", { combat = true }); settle()
+  assert(on() == "Default" and questieSwitches == 0, "in combat: nothing"); clean("combat")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); settle(); assert(on() == "LittleTurtle", "after combat"); clean("after combat")
+  -- (combat begins between the pass and Questie's start)
+  profileWorld(); login("Aly"); combat = true; settle()
+  assert(on() == "Default" and questieSwitches == 0, "combat at the moment Questie has started: it waits"); clean("combat later")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); settle(); assert(on() == "LittleTurtle"); clean("combat later, over")
+
+  -- Questie refuses the switch: nothing is left behind, no error, and the feature stays applied
+  profileWorld(); world.questieSwitchFails = true; login("Aly"); settle()
+  assert(on() == "Default" and profiles().LittleTurtle == nil and st("addons").status == "applied" and st("addons").backup["qp.active"] == nil and #errors == 0, "a switch that fails leaves nothing")
+  world.questieSwitchFails = nil; lt("addons"); assert(on() == "LittleTurtle", "/lt addons tries again")
+  -- its saved profiles can't be read, or its functions are gone: nothing, no error
+  for _, broken in ipairs({ "sv", "current", "loader" }) do
+    profileWorld(); promptsTweak = function(when)
+      if when ~= "early" then return end
+      if broken == "sv" then Questie.db.sv = nil; QuestieConfig = nil
+      elseif broken == "current" then Questie.db.GetCurrentProfile = function() error("no") end
+      else QuestieLoader = nil end
+    end
+    login("Aly"); settle()
+    assert(#errors == 0 and questieReloads == 0 and st("addons").status == "applied", broken..": no error")
+    if broken ~= "loader" then assert(on == nil or profiles().LittleTurtle == nil, broken..": no profile is made") end
+    promptsTweak = nil
   end
 
-  profileWorld(false)
+  -- Without Other addons' setup, Map marks writes into the profile in use, as before
+  profileWorld({ db = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, OtherAddons = false } } }); login("Aly"); settle()
+  assert(on() == "Default" and profiles().LittleTurtle == nil and profiles().Default.townsfolkConfig.Mailbox == false and profiles().Default.lowLevelStyle == 2, "Map marks alone: the profile in use"); clean("Map marks alone")
+  -- switched on later: Map marks' values move into the profile, and the old profile gets its own back
+  lt("enable addons"); settle()
+  assert(on() == "LittleTurtle" and profiles().Default.townsfolkConfig.Mailbox == true and profiles().Default.townsfolkConfig.Innkeeper == true and profiles().Default.lowLevelStyle == 1, "Map marks' values leave the old profile")
+  assert(LittleTurtleDB.account.mapmarks.questieProfile == "LittleTurtle", "and its backup is the new profile's from here on")
+  marksIn(profiles().LittleTurtle, "moved"); clean("Other addons' setup switched on later")
+  -- Map marks off: its values in the profile go back to Questie's defaults; the profile is kept
+  lt("disable mapmarks"); assert(on() == "LittleTurtle" and profiles().LittleTurtle.townsfolkConfig.Mailbox == true and profiles().LittleTurtle.lowLevelStyle == 1, "Map marks off: its values in the profile are back")
+  asWanted(profiles().LittleTurtle, "and the profile's own stay")
+
+  -- Quest icons on top and the low-level quests still follow after a switch
+  profileWorld(); login("Aly"); settle()
+  assert(questieMap.utils.SetDrawOrder ~= questieDrawOrder and helpPage("Map marks"):find("\n- Quests draw on top of other marks\n", 1, true), "the draw-order hook is in")
+  assert(levelDrawn == 2 and levelResets >= 1 and levelResets == levelDraws and not levelsEarly and not levelsInCombat, "the low-level quests were worked out again, after Questie had started"); clean("after a switch")
+
+  -- An install of a v3 beta. The betas wrote into the profile in use: the chooser's two values
+  -- and the tracker's seven (Other addons' setup), the townsfolk, the low-level quests and the
+  -- nameplate icons (Map marks). Their records are made here by a Questie without profiles.
+  -- At the first login with this version each goes back to what it was where it still holds
+  -- the beta's value, and what the player changed since stays.
+  profileWorld(); local defaults = world.questieProfileDefaults; world.questieProfiles = nil
+  login("Aly"); settle()
+  local old = world.questie
+  assert(old.iconTheme == "blizzard" and old.enableObjectives == false and old.trackerFontSizeHeader == 14 and old.trackerWidthRatio == 0.16 and old.townsfolkConfig.Mailbox == false and old.lowLevelStyle == 2, "(the beta's values in the one profile)")
+  old.trackerFontSizeQuest = 15; old.townsfolkConfig.Innkeeper = true; logout()
+  world.questieProfiles, world.questieProfileDefaults = { Default = old }, defaults
+  old.migrationVersion = 57
   login("Aly", { wait = false })
-  assert(Questie.db:GetCurrentProfile() == "Default")
-  assert(Questie.db.global.tutorialObjectiveTypeChosen == true)
-  runTimers()
-  local questieProfile = world.questieProfiles.LittleTurtle
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and questieProfile.migrationVersion == 17)
-  assert(questieThemes == 0 and world.cvars.questPOI == "1" and questieProfile.enableObjectives == true)
-  assert(questieProfile.iconTheme == "custom" and questieProfile.questObjectiveColors == true)
-  assert(questieProfile.trackerWidthRatio == 0.15 and questieProfile.trackerShowOnlyCurrentZoneQuests == true)
-  assert(questieProfile.mapCoordinatesEnabled == false and questieProfile.townsfolkConfig.Mailbox == false)
-  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
-  assert(helpPage("Other addons' setup"):find("LittleTurtle profile", 1, true))
-  pagesFit("Questie's named profile")
-  login("Bo")
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and world.questieProfiles.LittleTurtle == questieProfile)
-  login("Aly"); Questie.db:SetProfile("Mine"); logout()
-  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.18 end
-  login("Aly")
-  assert(Questie.db:GetCurrentProfile() == "Mine" and world.questieProfiles.Mine.trackerWidthRatio == 0.20)
-  login("Bo")
-  assert(questieProfile.trackerWidthRatio == 0.18)
-  questieProfile.trackerWidthRatio = 0.19; logout()
-  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
-  login("Bo"); assert(questieProfile.trackerWidthRatio == 0.19)
-  lt("disable mapmarks")
-  assert(questieProfile.townsfolkConfig.Mailbox == true and Questie.db:GetCurrentProfile() == "LittleTurtle")
-  lt("disable addons")
-  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == questieProfile)
+  assert(old.iconTheme == "questie" and old.enableObjectives == true and world.cvars.questPOI == "1", "at PLAYER_LOGIN the chooser's two profile values are back, before Questie reads them")
+  settle()
+  assert(on() == "LittleTurtle" and questieSwitches == 1)
+  identical(differs(profiles().Default), { trackerFontSizeQuest = 15, migrationVersion = 57 }, "the old profile: everything the beta wrote is back, the player's own size stays")
+  asWanted(profiles().LittleTurtle, "after a beta"); marksIn(profiles().LittleTurtle, "after a beta")
+  assert(account()["qtk.trackerFontSizeHeader"] == nil and account()["q.iconTheme"] == nil and ours(true)["qtk.trackerFontSizeHeader"] == nil and ours(true)["q.iconTheme"] == nil, "and the beta's backups and claims are gone")
+  assert(LittleTurtleDB.account.mapmarks.questieProfile == "LittleTurtle" and LittleTurtleDB.account.mapmarks.questie.Mailbox == true, "Map marks' backup is the new profile's")
+  assert(addonLines() <= 1, "one line at most: "..table.concat(chat, " | ")); clean("a beta install")
+  login("Aly"); settle(); assert(#chat == 0 and questieMigrated == 0, "and nothing at the login after"); clean("a beta install, the login after")
+  -- the beta's second character, still on the old profile: joins, and nothing is written twice
+  login("Bo"); settle(); assert(on() == "LittleTurtle"); identical(differs(profiles().Default), { trackerFontSizeQuest = 15, migrationVersion = 57 }, "a second character changes nothing in the old profile"); clean("a beta's second character")
 
-  profileWorld(false)
-  local defaults = world.questieProfileDefaults
-  world.questieProfiles = nil
-  login("Aly")
-  assert(world.questie.townsfolkConfig.Mailbox == false and world.questie.trackerFontSizeHeader == 14)
-  world.questie.trackerFontSizeQuest = 15
-  logout()
-  world.questieProfiles = { Default = world.questie }
-  world.questieProfileDefaults = defaults
-  login("Aly")
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
-  assert(world.questieProfiles.Default.trackerFontSizeHeader == 12 and world.questieProfiles.Default.trackerFontSizeQuest == 15)
-  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
-  assert(Questie.db.profile.trackerFontSizeHeader == 14 and Questie.db.profile.townsfolkConfig.Mailbox == false)
+  -- An install of the release v2: Map marks had put the townsfolk off in the one profile, and
+  -- there was no Other addons feature. The record has no ledger. The first login with this
+  -- version: v2's values leave the old profile, the character is on the new one with all of it.
+  local v2Only = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, OtherAddons = false } }
+  local function wasV2() logout(); legacy(); newVersion = nil; LittleTurtleDB.enabled.OtherAddons = nil end   -- (v2 had no such switch: on by default)
+  profileWorld({ db = v2Only }); defaults = world.questieProfileDefaults; world.questieProfiles = nil
+  newVersion = asV2; login("Aly"); settle(); wasV2()
+  old = world.questie
+  assert(old.townsfolkConfig.Mailbox == false and old.trackerFontSizeHeader == 12 and st("addons") == nil and (LittleTurtleDB.account.ours or {}).mapmarks == nil, "(v2: the townsfolk, no tracker, no ledger)")
+  world.questieProfiles, world.questieProfileDefaults = { Default = old }, defaults
+  old.migrationVersion = 57
+  login("Aly"); settle()
+  assert(on() == "LittleTurtle" and questieSwitches == 1, "v2: switched")
+  identical(differs(profiles().Default), { migrationVersion = 57 }, "v2: what it wrote into the old profile is back")
+  asWanted(profiles().LittleTurtle, "after v2"); marksIn(profiles().LittleTurtle, "after v2")
+  assert(addonLines() <= 1, "v2: one line at most: "..table.concat(chat, " | ")); clean("a v2 install")
+  login("Aly"); settle(); assert(#chat == 0, "v2: nothing at the login after: "..table.concat(chat, " | "))
+  -- a player of v2 who had put the mailboxes back by hand: that is theirs, in the old profile
+  profileWorld({ db = v2Only }); defaults = world.questieProfileDefaults; world.questieProfiles = nil
+  newVersion = asV2; login("Aly"); settle(); world.questie.townsfolkConfig.Mailbox = true; world.questie.townsfolkConfig.Banker = true; wasV2()
+  old = world.questie; world.questieProfiles, world.questieProfileDefaults = { Default = old }, defaults; old.migrationVersion = 57
+  login("Aly"); settle()
+  identical(differs(profiles().Default), { migrationVersion = 57, townsfolkConfig = { Banker = true } }, "v2: the player's own pins stay in the old profile"); clean("a v2 install with hand changes")
 
-  profileWorld(nil)
-  world.questieProfiles.LittleTurtle = { trackerWidthRatio = 0.28 }
-  login("Aly")
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and Questie.db.profile.trackerWidthRatio == 0.28)
-  assert(Questie.db.profile.trackerShowOnlyCurrentZoneQuests == nil)
-  profileWorld(false)
-  world.addons.Baganator = true
-  questieSlow = 20
-  login("Aly")
-  assert(Questie.db:GetCurrentProfile() == "Default" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle",
-    "waiting for Questie does not delay the Baganator profile")
-  runTimers()
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle", "Questie switches after startup")
+  -- Everything installed and every feature on: the nameplate icons too (OneForAll draws its
+  -- own, with the bundled profile), Baganator beside it, one line in chat per feature
+  profileWorld({ addons = everyAddon, db = false }); world.addons.Baganator = true; LittleTurtleDB = nil
+  login("Aly"); settle()
+  assert(on() == "LittleTurtle" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle" and profiles().LittleTurtle.nameplateEnabled == false, "the whole setup: both profiles, Questie's nameplate icons off")
+  asWanted(profiles().LittleTurtle, "the whole setup"); marksIn(profiles().LittleTurtle, "the whole setup")
+  assert(OpenMapDB.worldmap.pinsShareGroup == true and OpenMapDB.worldmap.pinsGroupAdd == true and world.cvars.Sound_MusicVolume == "1" and levels().Sound_MusicVolume == 0.2, "(and the rest of the December setup beside it)")
+  for _, title in ipairs({ "Interface layout", "Keybindings", "Game settings", "Quest and vendor helpers", "Map marks", "Other addons' setup" }) do
+    local n = 0
+    for _, text in ipairs(chat) do if text:find("|cffaaaaaa"..title.."|r", 1, true) then n = n + 1 end end
+    assert(n == 1, title..": "..n.." lines in chat at the first login")
+  end
+  lt("help"); pagesFit("both profiles with the whole setup"); clean("the whole setup")
+  login("Aly"); settle(); assert(#chat == 0 and questieSwitches == 0, "the whole setup: nothing at the second login: "..table.concat(chat, " | "))
+  -- (Baganator's profile does not wait for Questie)
+  profileWorld({ db = only }); world.addons.Baganator = true; questieSlow = 100; login("Aly", { wait = false }); runTimers(60)
+  assert(on() == "Default" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle", "waiting for Questie does not hold the Baganator profile back")
+  assert((questieReloadsEver or 0) == 0, "Questie never had to reload the UI in any of this")
+  end
 
-  profileWorld(false)
-  world.addons = copy(everyAddon)
-  world.addons.Baganator = true
-  LittleTurtleDB = nil
-  login("Aly"); runTimers()
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle")
-  assert(OpenMapDB.worldmap.pinsShareGroup and OpenMapDB.worldmap.pinsGroupAdd)
-  assert(world.cvars.Sound_MusicVolume == "1" and levels().Sound_MusicVolume == 0.2 and #errors == 0)
-  lt("help"); pagesFit("both addon profiles with the complete setup")
-
-  profileWorld(nil); world.questieSwitchFails = true
-  login("Aly")
-  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == nil and #errors == 0)
-  profileWorld(nil); login("Aly", { combat = true })
-  assert(Questie.db:GetCurrentProfile() == "Default")
-  combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers()
-  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
-
+  do
     fresh({ Spoken = true })
     LittleTurtleDB = copy(only)
     promptsTweak = function(when)
