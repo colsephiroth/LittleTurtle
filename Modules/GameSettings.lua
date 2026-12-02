@@ -236,11 +236,9 @@ function M:Describe()
     local bars = {}
     for _, index in ipairs(ns.gameSettingsActionBars or {}) do bars[#bars + 1] = tostring(index) end
     local lines = { #bars > 0 and ("Shows action %s %s and turns on:"):format(#bars == 1 and "bar" or "bars", table.concat(bars, " and ")) or "Turns on:" }
-    local help = ns.gameSettingsHelp or {}
-    for _, line in ipairs(help) do
+    for _, line in ipairs(ns.gameSettingsHelp or {}) do
         if Shown(line) then lines[#lines + 1] = "- " .. line[1] end
     end
-    if help.off and Shown(help.off) then lines[#lines + 1] = help.off[1] end
     local blocks = { table.concat(lines, "\n") }
 
     blocks[#blocks + 1] = ns.Listed("Not on this client:", missing)

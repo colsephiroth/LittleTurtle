@@ -104,6 +104,17 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
     "apply all of this again now", also over what the player changed in that feature.
   - `/lt addons` is the exception: it never answers a question the player answered.
   - Full text: `setup-framework.md`.
+- **The tutorials are left as the game has them** (the owner's decision, 2026-12-01). The
+  owner's words: the addon is "primarily optimized towards a better out of the box experience
+  for players who will probably never hit level 60", so "we should actually probably not
+  disable the tutorial by default".
+  - It replaces what v1, v2 and v3-beta1 did: Game settings switched `showTutorials` and
+    `showNPETutorials` off.
+  - `Modules/GameSettingsData.lua` no longer has the two settings. `Modules/BaselineData.lua`
+    keeps them, and that is what gives them back.
+  - A character one of those versions set up gets the saved value back at its next login,
+    where the setting is still as LittleTurtle wrote it. Off before LittleTurtle stays off.
+  - Full text: "A dropped setting in practice: the tutorials" in `setup-framework.md`.
 - **Do not trample other keybinds** (the owner's decision, 2026-11-30, the third way the
   keybinding feature has worked). The owner's words: "for the keybinds rather than full default
   just worry about things which are set by default (that way it won't conflict with other
@@ -298,6 +309,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   - The rewritten help window, the minimap button's right-click, the power bars on party
     frames, Questie's nameplate icons, the baseline for v1 and v2 records.
   - The Other addons feature.
+- After the beta, and not in it: Game settings no longer switch the tutorials off
+  (2026-12-01).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted

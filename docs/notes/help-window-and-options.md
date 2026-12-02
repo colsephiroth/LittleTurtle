@@ -68,3 +68,6 @@
     signature, were left as they are (the dropdown still reads "Pet, stance or totem bar").
   - A line of a short list is only shown while a setting it stands for is still set and exists on
     this client.
+  - Until 2026-12-01 the Game settings list had a sentence under it, "Tutorials are off." (the
+    `off` entry of `ns.gameSettingsHelp`). It went with the two tutorial settings (the owner's
+    decision, see `bundled-data.md`), and nothing else used the entry.

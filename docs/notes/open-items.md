@@ -33,6 +33,8 @@
   v1 and v2 records), and the Other addons feature (item 12; it went in from the branch
   `other-addons` and is on `main` since a85af3c).
 - All of it harness only.
+- After the beta, and not in it: Game settings no longer switch the tutorials off (the owner's
+  decision, 2026-12-01). A beta character gets them back at its first login with the next version.
 - The CurseForge description already says that updates need no action, so it should be pasted with
   that release, not before.
 - New on 2026-12-01: `v3-beta1` was tagged at 6e96a1c at the owner's request and uploaded
@@ -135,10 +137,12 @@
 - Keeping the setup up to date (2026-12-01, harness only; see `setup-framework.md` and
   `unverified.md`).
 - Still to do in game.
-- With this version over a character that v2 set up: log in, and check that nothing changes and chat
-  stays silent, that `/dump LittleTurtleDB.account.ours` has a table per feature, and that
-  `/dump LittleTurtleDB.account.theirs` holds only what was really changed by hand (in particular
-  not `layout`: if it does on an untouched layout, the layout's measure does not work on Forever).
+- With this version over a character that v2 set up: log in, and check that nothing changes but
+  what is new or dropped since v2 (the power bars on, Questie's nameplate icons off, the tutorials
+  back on), with one line in chat, that `/dump LittleTurtleDB.account.ours` has a table per
+  feature, and that `/dump LittleTurtleDB.account.theirs` holds only what was really changed by
+  hand (in particular not `layout`: if it does on an untouched layout, the layout's measure does
+  not work on Forever).
 - Change a setting, a key and a Questie pin by hand and relog: nothing.
 - Disable OpenMap and relog (OneForAll's entrances back, one line in chat), enable it and relog (off
   again).
@@ -171,6 +175,11 @@
     LittleTurtle is `/lt <feature>`, which sets all of that feature
   - (k) two characters that share a OneForAll profile, one with OpenMap and one without, switch
     OneForAll's entrances back and forth at each other's logins.
+  - (l) new 2026-12-01, with the tutorials no longer switched off: an earlier version's character
+    gets back what the tutorials were before LittleTurtle. Where nothing was saved they stay off,
+    which includes the owner's own characters (LittleTurtle had been applied by hand before their
+    backup was taken). Whether LittleTurtle should switch them on there is the owner's call. See
+    "A dropped setting in practice: the tutorials" in `setup-framework.md`.
 
 ## 10. The help window, the minimap button and the nameplates
 
