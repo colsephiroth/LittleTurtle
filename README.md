@@ -807,10 +807,9 @@ Baganator:
 - A later character is pointed at the profile that is there. That shows after a reload, and the
   help window offers one.
 - A profile called "LittleTurtle" that you made yourself is used as it is. Nothing is written
-  into it, also not by `/lt addons`.
+  into it.
 - The profile is yours once it is made. An update of LittleTurtle does not change it.
-- `/lt addons` makes the profile again from LittleTurtle's values, over your changes in it, where
-  LittleTurtle made it.
+- `/lt addons` makes the profile again from LittleTurtle's values, over your changes in it.
 - To get back: switch Other addons' setup off. A character that is still on the profile goes back
   to the one it was on, after a reload. Or pick a profile yourself in Baganator's settings, under
   "Profiles". The "LittleTurtle" profile stays in that list.
