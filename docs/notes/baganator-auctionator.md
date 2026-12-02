@@ -23,3 +23,13 @@
     no desktop app.
   - OneForAll 6.5.0 reads auction prices from it (its "Auction prices from" option, Auto by default)
     and sends shopping lists to it.
+
+
+## LittleTurtle's Baganator profile
+
+Other addons' setup creates the LittleTurtle profile through Baganator's import API when it
+is missing. It switches the first character live and points later characters at the same
+profile, with a reload for Baganator to pick it up. A profile already named LittleTurtle
+is reused. The prior selection is saved per character and restored if the character is
+still on LittleTurtle. The bundled values omit saved positions and character data. Check
+the welcome window, the first import and the later-character reload with the game client.

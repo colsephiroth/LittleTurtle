@@ -213,6 +213,7 @@ The main page has only on/off switches and two buttons:
 | Question mark button | Shows or hides the question mark button |
 | **Tooltip** | |
 | Hide the mouse tooltip at once | At your mouse, the tooltip goes away as soon as you point elsewhere (see Quest and vendor helpers) |
+| Hide the tooltip's health bar | Hides the health bar beneath unit tooltips |
 
 - A row that depends on another sits under it, and is grey while that one is off: Modifier keys
   under Keybindings, Keep other buttons behind it under Turtle button, Share button on new quests
@@ -334,11 +335,14 @@ the default Alt:
 The step also:
 
 - binds `G` to interact with your target, and `A` and `D` to strafe instead of turn
+- binds mouse button 5 to ping
 - unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys
 - turns self-cast on a modifier key off, so every modifier is free for a bar
 - leaves sheathe weapon without a key
 
 ## Game settings
+
+Group loot rolls sit above the player frame while using the bundled interface layout.
 
 Shows action bars 2 and 3 (bottom left and bottom right), and sets these options:
 
@@ -359,6 +363,18 @@ Shows action bars 2 and 3 (bottom left and bottom right), and sets these options
 - power bars (mana, rage, energy) on party and raid frames
 - power bars for every role, not only healers
 - floating combat text
+- interact key enabled for keyboard and gamepad
+- action targeting enabled for keyboard and gamepad
+- horizontal camera following while moving
+- player silhouette when obscured
+- mature language filter off
+- automatically accept quick-join requests
+- Relaxed Ping mode
+- sound in the background
+- 128 audio channels
+- music at 100%
+- ambience at 100%
+- Lua error pop-ups off
 
 Good to know:
 
@@ -410,6 +426,12 @@ Good to know:
     at once. It is not part of the profile, and saves nothing.
 
 ## Map marks
+
+OpenMap sends each new pin and its note to your party or raid and adds pins they share.
+To turn either off, open OpenMap's menu and choose **Pins and quill**. The game and OpenMap
+coordinate displays are off. Shortest Path's arrow shows both time and distance, and its
+journey tracker starts locked at the top left.
+
 
 Several of the addons draw the same marks. The Map marks step gives each kind one source:
 
@@ -582,8 +604,9 @@ asks about: Forever Fishing's sound levels and the look of Questie's quest track
 | OpenMap | "Choose your map", the first time the map opens | "OpenMap", which changes nothing |
 | OpenMap | "Share where you are", the next time | Yes. See below |
 | OpenMap | "What's new" in chat and a pulsing button, after an update | Marked as seen |
-| Spoken | "Welcome to Spoken" | Marked as seen. Its settings stay on their defaults |
+| Spoken | "Welcome to Spoken" | Marked as seen |
 | Spoken | An invitation in chat to rate voices, at every login | Hidden |
+| Spoken | Narration and subtitle layout | Read quest lines once per account, hide map stories and previously found places, stop books on close, and lock subtitles above the cast bar |
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
 | Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |

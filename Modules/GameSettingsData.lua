@@ -1,7 +1,6 @@
 -- LittleTurtle: bundled game settings, applied in order by /lt settings.
--- Deliberately left out: graphics, sound and frame rate (hardware-specific), the profanity
--- filter and Lua error display (personal), and anything OneForAll manages itself
--- (camera zoom, soft-target interact, loot outline).
+-- The December 2 setup includes targeting, ping, audio and selected social settings.
+-- Graphics, frame rate, and OneForAll's camera zoom and loot outline stay with their owners.
 -- The tutorials too (showTutorials, showNPETutorials): v1, v2 and v3-beta1 switched them off,
 -- and the owner took that out on 2026-12-01, because the addon is for new players ("we should
 -- actually probably not disable the tutorial by default"). They are left as the game has them.
@@ -37,6 +36,18 @@ ns.gameSettings = {
     { "raidFramesDisplayPowerBars", "1", "power bars (mana, rage, energy) on party and raid frames" },
     { "raidFramesDisplayOnlyHealerPowerBars", "0", "power bars for every role, not only healers" },
     { "enableFloatingCombatText", "1", "floating combat text" },
+    { "SoftTargetInteract", "3", "interact key enabled for keyboard and gamepad" },
+    { "SoftTargetEnemy", "3", "action targeting enabled for keyboard and gamepad" },
+    { "cameraSmoothStyle", "1", "horizontal camera following while moving" },
+    { "occludedSilhouettePlayer", "1", "player silhouette when obscured" },
+    { "profanityFilter", "0", "mature language filter off" },
+    { "autoAcceptQuickJoinRequests", "1", "automatically accept quick-join requests" },
+    { "pingMode", "1", "Relaxed Ping mode" },
+    { "Sound_EnableSoundWhenGameIsInBG", "1", "sound in the background" },
+    { "Sound_NumChannels", "128", "128 audio channels" },
+    { "Sound_MusicVolume", "1", "music at 100%" },
+    { "Sound_AmbienceVolume", "1", "ambience at 100%" },
+    { "scriptErrors", "0", "Lua error pop-ups off" },
 }
 
 -- Extra action bars to show. 2 = bottom left, 3 = bottom right (the Ctrl and Shift keybinds use them).
@@ -57,4 +68,5 @@ ns.gameSettingsHelp = {
     { "Swing timer, only in combat", "showSwingTimer" },
     { "Party power bars", "raidFramesDisplayPowerBars" },
     { "Floating combat text", "enableFloatingCombatText" },
+    { "Interact key, action targeting and Relaxed Ping", "SoftTargetInteract", "SoftTargetEnemy", "pingMode" },
 }

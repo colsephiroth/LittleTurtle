@@ -209,6 +209,7 @@ function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, .
 UIParent = mock("UIParent"); UIParent._height = 768; UIParent._width = 1024
 -- what hooksecurefunc does to a method of a table: the hook runs after it, with the same arguments
 function hooksecurefunc(object, method, hook)
+  if type(object) == "string" then object, method, hook = _G, object, method end
   local original = object[method]
   assert(type(original) == "function", "hooksecurefunc: no function "..tostring(method))
   rawset(object, method, function(...) local a, b, c, d, e = original(...) hook(...) return a, b, c, d, e end)
@@ -242,6 +243,7 @@ function GameTooltip:Hide() self.owner, self.lines, self.fading = nil, {}, nil; 
 function GameTooltip:FadeOut() self.fading = true; self.fades = (self.fades or 0) + 1 end
 function GameTooltip:GetPoint(i) assert(i == 1) if self.anchor then return unpack(self.anchor) end end
 gameTooltipFadeOut = GameTooltip.FadeOut; realFadeOut = gameTooltipFadeOut   -- (a new session has the game's own function again: see login)
+GameTooltipStatusBar = { SetAlpha = function(self, value) self.alpha = value end }
 GameTooltipDefaultContainer = { name = "GameTooltipDefaultContainer" }
 function GameTooltip:IsOwned(frame) return self.owner == frame end
 
@@ -476,6 +478,7 @@ function allCommands()
   table.sort(rest)
   for _, command in ipairs(rest) do add(command) end
   add("OTHERADDON_TOGGLE")
+  add("TOGGLEPINGLISTENER")
   return list
 end
 -- A player who has made the keybindings their own, in the game's key bindings panel and in other
@@ -503,12 +506,15 @@ end
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
   statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0",
   enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
+  SoftTargetInteract="3", cameraSmoothStyle="1", occludedSilhouettePlayer="1", profanityFilter="0",
+  autoAcceptQuickJoinRequests="1", pingMode="1", Sound_EnableSoundWhenGameIsInBG="1", Sound_NumChannels="128",
+  Sound_MusicVolume="1", Sound_AmbienceVolume="1", scriptErrors="0",
   chatBubbles="1" }   -- the last one is not among the settings LittleTurtle sets: a later version of it may (see the last block but one)
 -- (the raid frames' settings are the character's on the real client; of the two for the power
 -- bars, the second already has the value LittleTurtle sets)
 charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0",   -- bar 2 shown, bar 3 hidden
   raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0", raidFramesDisplayOnlyHealerPowerBars="0",
-  lootUnderMouse="0" }   -- not set by LittleTurtle either
+  SoftTargetEnemy="3", lootUnderMouse="0" }   -- not set by LittleTurtle either
 -- OneForAll's saved data: a stored profile and the live settings that match it
 local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
   browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
@@ -530,7 +536,22 @@ questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false,
 openMapDefaults = { enabled = true, icons = true, boats = true, zeppelins = true, flight = true, routes = false, foundOnly = false,
   guild = true, friends = true, friendsShare = false, group = true, playerArrow = true, coords = true, zoneLevels = true,
   dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false },
-  presetAsked = true, shareAsked = true }
+  presetAsked = true, shareAsked = true,
+  -- (the owner's settings of 2026-12-02, as OpenMap has them by default. reopenView has no
+  -- default in OpenMap: it writes "player" the first time the map asks, which this save has
+  -- seen. The two markers say that its Migrate has switched those two settings off once: this
+  -- is a save that is not new. openMapUntouched below is a new install, without the three.)
+  playerArrowOnTop = false, updateNotice = true, pinsShareGroup = false, pinsGroupAdd = false, zoomHidePins = false, moveFade = 0,
+  soften = false, explore = false, minimapButton = false, chart = false,
+  reopenView = "player", zoomHidePinsOff = true, softenOff = true }
+openMapUntouched = { reopenView = true, zoomHidePinsOff = true, softenOff = true }   -- what a new install does not have yet
+-- what Map marks saves of the settings of 2026-12-02 on that save: each had another value. omb{...}
+-- is a backup with these in it.
+openMapOwners = { playerArrowOnTop = false, allQuests = true, updateNotice = true, pinsShareGroup = false, pinsGroupAdd = false, coords = true,
+  zoomHidePins = false, moveFade = 0, soften = false, reopenView = "player", explore = false, minimapButton = false, chart = false }
+function omb(t) for k, v in pairs(openMapOwners) do if t[k] == nil then t[k] = v end end return t end
+-- OpenMap holds these two of the game's settings at "0" while its own coordinates show
+openMapCoords = { "worldMapShowPlayerCoords", "worldMapShowCursorCoords" }
 -- The tracking list in the game's order, with the names it shows (not the filters' names, and not
 -- in the filters' order: a kind is only known by its filter). The first one is a tracking spell.
 trackingTypes = { { name = "Erzsuche", spell = 2580 }, { name = "Bankier", filter = "Banker" }, { name = "Briefkasten", filter = "Mailbox" },
@@ -659,12 +680,30 @@ function login(name, o)
     local newInstall = not (world.openmap and world.openmap.worldmap)   -- what OpenMap calls `fresh`
     world.openmap = plain(world.openmap or {})
     world.openmap.worldmap = world.openmap.worldmap or {}
-    for k, v in pairs(world.prompts and openMapNew or openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
+    -- (its mod.Migrate, for a save that is not new: two settings are switched off once, each
+    -- behind a marker. Then its defaults fill in what is missing; a new install has neither
+    -- marker, and no reopenView until its map asks for one)
+    local om = world.openmap.worldmap
+    -- (a world without prompts starts from a save that is not new, unless world.openMapFresh says so)
+    local untouched = newInstall and (world.prompts or world.openMapFresh)
+    if not newInstall then
+      if not om.zoomHidePinsOff then om.zoomHidePins, om.zoomHidePinsOff = false, true end
+      if not om.softenOff then om.soften, om.softenOff = false, true end
+    end
+    if untouched then world.openMapNew = true end
+    for k, v in pairs(world.prompts and openMapNew or openMapDefaults) do
+      if om[k] == nil and not (world.openMapNew and openMapUntouched[k]) then om[k] = copy(v) end
+    end
     openMapFresh = world.prompts and newInstall or nil
     c.openmap = plain(c.openmap or {})
     c.openmap.worldmap = c.openmap.worldmap or {}
     OpenMapDB, OpenMapCharDB = world.openmap, c.openmap
-    openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
+    openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh,
+      RefreshLauncher = openMapLauncher }
+    -- (at its PLAYER_LOGIN: its minimap button as the setting says, and the game's two map
+    -- coordinates held off while its own show)
+    openMapButton = OpenMapDB.worldmap.enabled and OpenMapDB.worldmap.minimapButton and true or false
+    if OpenMapDB.worldmap.enabled then openMapHolds(openMapModule) end
     OpenMap = { GetModule = function(self, key) assert(self == OpenMap and key == "worldmap", 'OpenMap:GetModule("worldmap")') return openMapModule end,
       MapStitch = { IsBuilt = function() return openMapBuilt end } }
     if world.prompts then openMapModule.fresh, OpenMap.MapChangelog = openMapFresh, { { version = openMapVersion }, { version = "v0.8.3" } } end
@@ -678,7 +717,7 @@ function login(name, o)
   mapButtonRefreshes = 0
   nameplateHides, nameplatesInCombat = 0, false
   levelResets, levelDraws, levelAttempts, levelDrawn, levelsInCombat, levelsEarly = 0, 0, 0, nil, false, false
-  openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
+  openMapRefreshes, openMapDrawn, openMapInCombat, openMapLaunchers, openMapLauncherError = 0, nil, false, 0, nil
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
   overrides, registered, timers, frames, chat, errors = {}, {}, {}, {}, {}, {}
@@ -895,11 +934,45 @@ local function openMapDraws(module)
   if char and char.unexploredOwn and char.unexplored then drawn.unexplored = char.unexplored end
   return drawn
 end
+-- The game's two map coordinates (its Map/Extras.lua, 0.8.15): while OpenMap's own coordinates
+-- are on it holds them at "0" and keeps the player's values in its per-character table
+-- (char.cvars); when its coordinates go off, and at logout, the kept values go back. A setting
+-- this client does not have is not held.
+function openMapHolds(module)
+  -- (the real one makes its table of kept values at once; here only when there is one to keep,
+  -- so that a client without the two settings leaves no trace)
+  for _, name in ipairs(openMapCoords) do
+    local kept = module.char.cvars
+    if module.db.coords then
+      local was = C_CVar.GetCVar(name)
+      if was ~= nil then
+        if not (kept and kept[name] ~= nil) and was ~= "0" then
+          if not kept then kept = {}; module.char.cvars = kept end
+          kept[name] = was
+        end
+        C_CVar.SetCVar(name, "0")
+      end
+    elseif kept and kept[name] ~= nil then
+      local was = kept[name]; kept[name] = nil; C_CVar.SetCVar(name, was)
+    end
+  end
+end
+function openMapLetsGo(module)
+  for name, was in pairs(module.char.cvars or {}) do module.char.cvars[name] = nil; C_CVar.SetCVar(name, was) end
+end
 function openMapRefresh(self)
   assert(self == openMapModule and openMapBuilt, "mod:Refresh(), on a map that is built")
   if openMapError then error(openMapError) end
   if combat then openMapInCombat = true end
   openMapRefreshes = openMapRefreshes + 1; openMapDrawn = openMapDraws(self)
+  openMapHolds(self)
+end
+-- its minimap button follows the setting (mod.RefreshLauncher(), a plain function; not a public one)
+function openMapLauncher(...)
+  assert(select("#", ...) == 0, "mod.RefreshLauncher(), without arguments")
+  if openMapLauncherError then error(openMapLauncherError) end
+  openMapLaunchers = openMapLaunchers + 1
+  openMapButton = openMapModule.db.minimapButton and true or false
 end
 -- what OpenMap does by itself a little after login: it builds its map and draws it with its settings
 function openMapBuilds() openMapBuilt = true; openMapDrawn = openMapDraws(openMapModule) end
@@ -917,6 +990,8 @@ function logout()
   profile.qol = copy(world.ofa.qol)
   profile.windowAlpha, profile.nearbyAlertsEnabled = world.ofa.window.alpha, world.ofa.nearbyAlertsEnabled
   world.ofa.profiles[me.ofa.profile] = profile
+  -- (and OpenMap gives the game's two map coordinates back what it kept of them)
+  if openMapModule then openMapLetsGo(openMapModule) end
   -- (and Forever Fishing, where it has run, puts back what its fishing bar applied)
   if world.prompts and ForeverFishing and ForeverFishing.db then ffCloseBar() end
 end
@@ -1360,11 +1435,11 @@ featureKeys = { "layout", "keybinds", "settings", "oneforall" }
 function scheme(p1, p2, p3, px, base)
   local e = copy(base or defaultBindings)
   -- unbound by command: action bar paging, the default pet bar keys, the six displaced defaults
-  local displaced = { TOGGLEUI = true, SITORSTAND = true, TOGGLECHARACTER0 = true, NAMEPLATES = true, TARGETLASTHOSTILE = true, REPLY = true }
+  local displaced = { TOGGLEUI = true, SITORSTAND = true, TOGGLECHARACTER0 = true, NAMEPLATES = true, TARGETLASTHOSTILE = true, REPLY = true, TOGGLEPINGLISTENER = true }
   for k, c in pairs(copy(e)) do
     if c:find("^ACTIONPAGE%d$") or c == "PREVIOUSACTIONPAGE" or c == "NEXTACTIONPAGE" or c:find("^BONUSACTIONBUTTON%d+$") or displaced[c] then e[k] = nil end
   end
-  e.G, e.A, e.D = "INTERACTTARGET", "STRAFELEFT", "STRAFERIGHT"
+  e.G, e.A, e.D, e.BUTTON5 = "INTERACTTARGET", "STRAFELEFT", "STRAFERIGHT", "TOGGLEPINGLISTENER"
   for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do e[k] = nil end
   for i, k in ipairs({ "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "4" }) do
     e[p1..k], e[p2..k], e[p3..k] = "ACTIONBUTTON"..i, "MULTIACTIONBAR1BUTTON"..i, "MULTIACTIONBAR2BUTTON"..i
@@ -1459,7 +1534,7 @@ do
   -- every checkbox and dropdown is on a page, once
   local VARIABLES = { "LittleTurtle_Layout_enabled", "LittleTurtle_Keybinds_enabled", "LittleTurtle_GameSettings_enabled", "LittleTurtle_OneForAllSetup_enabled",
     "LittleTurtle_MapMarks_enabled", "LittleTurtle_OtherAddons_enabled", "LittleTurtle_MinimapButtons_enabled", "LittleTurtle_MinimapButtons_button",
-    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled" }
+    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled", "LittleTurtle_Tooltip_hideHealthBar" }
   local DROPDOWNS = { "LittleTurtle_Keybinds_bar1", "LittleTurtle_Keybinds_bar2", "LittleTurtle_Keybinds_bar3", "LittleTurtle_Keybinds_extra" }
   local function allThere(what, withDropdowns)
     local count, total = {}, 0
@@ -1487,7 +1562,8 @@ do
   local buttons = { "# Minimap buttons", turtleBox, "> "..keep }
   local areaRow = "LittleTurtle_PartyQuests_area=Only quests for this area"
   local tipRow = "LittleTurtle_Tooltip_enabled=Hide the mouse tooltip at once"
-  local party = { "# Party quest sharing", share, "> "..shareButton, "> "..areaRow, mark, "# Tooltip", tipRow }
+  local tipHealth = "LittleTurtle_Tooltip_hideHealthBar=Hide the tooltip's health bar"
+  local party = { "# Party quest sharing", share, "> "..shareButton, "> "..areaRow, mark, "# Tooltip", tipRow, tipHealth }
   -- the tree the owner approved (2026-12-01): a main page of switches and two buttons, and the
   -- modifier dropdowns on a page of their own
   local main = list(help, "# Set up for you", layout, keybinds, "> "..change, afterKeys, buttons, party)
@@ -1520,7 +1596,7 @@ do
     { "Modifier keys [Change]", "Pick the key you hold for each action bar: none, Ctrl, Shift or Alt." },
     { "Game settings", "Shows action bars 2 and 3 and turns on handy options such as auto-loot. Off: the values you had before come back." },
     { "Quest and vendor helpers", "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before." },
-    { "Map marks", "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before." },
+    { "Map marks", "OpenMap sends new pins and notes to your party or raid and adds group pins. Change it under Pins and quill. Off: settings go back to how they were before." },
     -- (the one switch that makes an addon send something to other players says so where it is flipped)
     { "Other addons' setup", "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before." },
     { "Minimap buttons" },
@@ -1533,6 +1609,7 @@ do
     { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
     { "Tooltip" },
     { "Hide the mouse tooltip at once", "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does." },
+    { "Hide the tooltip's health bar" },
   }, "the main page's texts")
   local swaps = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two."
   identical(texts(subpanel), {
@@ -1759,7 +1836,7 @@ do
   -- A client without parent and child rows: every row is there, flat, and a label that leaned
   -- on the row above it stands by itself.
   local keepFlat = "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind the turtle"
-  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, areaRow, mark, "# Tooltip", tipRow }
+  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, areaRow, mark, "# Tooltip", tipRow, tipHealth }
   noNesting = true
   fallback("without parent and child rows", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {}); allThere("without parent and child rows")
   local flatDropdowns = { "LittleTurtle_Keybinds_bar1:Keybindings: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybindings: Action bar 2",
@@ -1802,18 +1879,18 @@ do
   -- a client without the game's header: the same rows in the same order, on both pages
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow)
+  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow, tipHealth)
   fallback("without the header function", noHeaders, dropdowns, 8, keyRows); allThere("without the header function")
   CreateSettingsListSectionHeaderInitializer = realHeader
   -- when the category comes back without a layout there is nothing to add headers or a button
   -- to: the dropdowns sit on the main page
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow), nil, 7, DROPDOWNS); allThere("without a layout")
+  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow, tipHealth), nil, 7, DROPDOWNS); allThere("without a layout")
   Settings.RegisterVerticalLayoutCategory = realRegister
   -- and with nothing but the checkboxes: one flat list of the thirteen, nothing raised
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = true, nil, nil, nil, nil
-  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow), nil, 0, {}); allThere("with nothing but checkboxes", false)
+  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow, tipHealth), nil, 0, {}); allThere("with nothing but checkboxes", false)
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = false, realButton, realHeader, realSub, realDropdown
   -- without the Settings functions the page is skipped, and nothing is raised
   local realAddOn = Settings.RegisterAddOnSetting
@@ -1837,7 +1914,7 @@ do
   -- flat, an option names its module; without headers the switch reads as the module's title
   noNesting, CreateSettingsListSectionHeaderInitializer = true, nil
   rebuild()
-  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow,
+  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow, tipHealth,
     "LittleTurtle_Scratch_enabled=Scratch feature", "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", "LittleTurtle_Joiner_pick:Joiner: Pick"), "two more modules, flat")
   noNesting, CreateSettingsListSectionHeaderInitializer = false, realHeader
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
@@ -1864,7 +1941,12 @@ do
     assert((hidden == 1) == (tip.owner == nil and not tip.fading))
     return hidden == 1
   end
-  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 0, "on by default, one switch, no options")
+  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 1 and T.db.hideHealthBar, "both tooltip settings on by default")
+  assert(GameTooltipStatusBar.alpha == 0, "the health bar is hidden")
+  tick("LittleTurtle_Tooltip_hideHealthBar", false)
+  assert(GameTooltipStatusBar.alpha == 1, "turning off the health bar option restores it")
+  tick("LittleTurtle_Tooltip_hideHealthBar", true)
+  assert(GameTooltipStatusBar.alpha == 0, "turning on the option hides it again")
   local hookedFade = tip.FadeOut
   assert(hookedFade ~= gameTooltipFadeOut, "hooked at login")
   assert(leave(atMouse), "at the mouse: hidden at once")
@@ -1875,7 +1957,7 @@ do
   SharedTooltipDefaultContainer = nil
   -- the switch: off is the game's behaviour at once, on is back at once; the hook is put in once
   tick("LittleTurtle_Tooltip_enabled", false)
-  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading, "off: the game fades it")
+  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading and GameTooltipStatusBar.alpha == 1, "off: default fade and health bar")
   assert(tip.FadeOut == hookedFade, "switching off takes no hook out")
   tick("LittleTurtle_Tooltip_enabled", true)
   assert(T.enabled and tip.FadeOut == hookedFade and leave(atMouse), "on again: no second hook, and hidden once")
@@ -2304,7 +2386,7 @@ do
   -- LittleTurtle's keys win over what was on them, and the commands it moves lose their other
   -- keys, also one the player gave them (sit, which goes to Alt-X)
   assert(bound.Q == "ACTIONBUTTON5" and bound.V == "ACTIONBUTTON4" and bound["ALT-T"] == "REPLY" and bound["SHIFT-MOUSEWHEELUP"] == nil and bound["SHIFT-UP"] == nil)
-  assert(bound.BUTTON5 == nil and bound["ALT-X"] == "SITORSTAND" and select("#", GetBindingKey("SITORSTAND")) == 1)
+  assert(bound.BUTTON5 == "TOGGLEPINGLISTENER" and bound["ALT-X"] == "SITORSTAND" and select("#", GetBindingKey("SITORSTAND")) == 1)
   -- what is written down as changed: every key that now differs from the snapshot, and no other
   identical(store().touched, differing(mine, bound), "the changed keys")
   local touched = store().touched
@@ -3210,9 +3292,9 @@ do
   local function keysPage(modifiers, others)
     local lines = { "Every action bar uses the same keys, laid out like your keyboard:", "    1 2 3 4", "    Q E R F", "    Z X C V", "Modifiers:" }
     for _, line in ipairs(modifiers) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- A / D: strafe"
+    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- BUTTON5: ping"; lines[#lines + 1] = "- A / D: strafe"
     for _, line in ipairs(others) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Change the modifiers in the options. Your old keys come back when you switch this off."
+    lines[#lines + 1] = "Change modifiers in Options. Off restores your old keys."
     return lines
   end
   reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Ctrl", "- Action bar 3: Shift", "- Pet/Stance/Totem: Alt + 1 2 3 4 Q E R F" },
@@ -3236,7 +3318,7 @@ do
   reads(w.body._text, {
     "Shows action bars 2 and 3 and turns on:",
     "- Auto-loot", "- Class-coloured nameplates", "- Health and mana numbers", "- Experience bar text", "- Target of target", "- Cooldown numbers", "- Combined bags",
-    "- Party power bars", "- Floating combat text",
+    "- Party power bars", "- Floating combat text", "- Interact key, action targeting and Relaxed Ping",
     "",
     "Not on this client:",          -- real information: two of the settings do not exist here
     "- swing timer",
@@ -3445,6 +3527,25 @@ do
   for _, entry in ipairs(ns.keybindData.extraTail) do assert(help.commands[entry[2]], "no word for "..entry[2]) end
   for _, section in ipairs(ns.keybindData.sections) do assert(help.sections[section.key], "no name for "..section.key) end
   assert(help.sections.extra == "Pet/Stance/Totem")
+  do
+    newWorld()
+    local roll = { ClearAllPoints = function(self) self.anchor = nil end, SetPoint = function(self, ...) self.anchor = { ... } end }
+    GroupLootContainer = { rollFrames = { roll } }
+    GroupLootContainer_Update = function(container) container.rollFrames[1]:SetPoint("CENTER", container, "BOTTOM", 0, 50) end
+    login("Aly"); runTimers()
+    assert(roll.anchor[1] == "BOTTOM" and roll.anchor[2] == UIParent and roll.anchor[4] == -398 and roll.anchor[5] == -716)
+    combat = true; GroupLootContainer_Update(GroupLootContainer)
+    assert(roll.anchor[1] == "CENTER", "never move roll frames in combat")
+    combat = false; fire("PLAYER_REGEN_ENABLED")
+    assert(roll.anchor[1] == "BOTTOM")
+    me.activeLayout = 1; fire("EDIT_MODE_LAYOUTS_UPDATED")
+    assert(roll.anchor[1] == "CENTER", "another layout uses the game's anchors")
+    me.activeLayout = 3; fire("EDIT_MODE_LAYOUTS_UPDATED")
+    assert(roll.anchor[1] == "BOTTOM")
+    lt("restore layout")
+    assert(roll.anchor[1] == "CENTER")
+    GroupLootContainer, GroupLootContainer_Update = nil, nil
+  end
   say("INTRO OK")
 end
 ''')
@@ -3991,10 +4092,14 @@ do
   end
   local fiveParts = copy(allParts); fiveParts.openmap = { "applied" }
   -- its entrances are on already when it is first installed, so they are not in the backup
-  local openMapBackup = { flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }
+  local openMapBackup = omb{ flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }
   local landmarksBackup = { lmFlight = true, lmTransport = true, lmDungeons = true }
   want = {}; for _, icon in ipairs(data().openMap) do want[icon[1]] = icon[2] end
-  identical(want, { flight = false, boats = false, zeppelins = false, guild = false, icons = true, unexplored = "hide" }, "OpenMap's settings")
+  identical(want, { flight = false, boats = false, zeppelins = false, guild = false, icons = true, unexplored = "hide",
+    -- the owner's own settings, for everyone (2026-12-02)
+    playerArrowOnTop = true, allQuests = false, updateNotice = false, pinsShareGroup = true, pinsGroupAdd = true, coords = false, zoomHidePins = true,
+    moveFade = 0.8, soften = true, reopenView = "zoom", explore = true, minimapButton = true, chart = true }, "OpenMap's settings")
+  local function owners(t) for k in pairs(openMapOwners) do t[k] = want[k] end return t end   -- t with those thirteen as they are set
 
   -- the first login: its targets are set, each saved first; OpenMap is told through its own
   -- refresh, so no reload is wanted. The player had already switched its zeppelins off.
@@ -4010,9 +4115,9 @@ do
   -- its entrances end on, unexplored areas hidden; the backup holds only what had another value,
   -- and the text "show" as it was, not a boolean
   assert(icons().icons == true and icons().unexplored == "hide")
-  identical(store().openmap, { flight = true, boats = true, guild = true, unexplored = "show" }, "OpenMap's backup: only what had another value")
+  identical(store().openmap, omb{ flight = true, boats = true, guild = true, unexplored = "show" }, "OpenMap's backup: only what had another value")
   local expectedIcons = copy(openMapDefaults); expectedIcons.flight, expectedIcons.boats, expectedIcons.zeppelins, expectedIcons.guild = false, false, false, false
-  expectedIcons.unexplored = "hide"
+  expectedIcons.unexplored = "hide"; owners(expectedIcons)
   identical(icons(), expectedIcons, "nothing else of OpenMap's: its level ranges, routes, friends, the group, the coordinates, zone levels, its townsfolk")
   assert(openMapRefreshes == 1 and equal(openMapDrawn, expectedIcons), "OpenMap drew again, once, after every value was written")
   identical(OpenMapCharDB, { worldmap = {} }, "nothing is written into OpenMap's per-character settings")
@@ -4056,9 +4161,9 @@ do
   -- unexplored areas darkened by now: both are saved as they are, and come back as they were
   icons().icons = false; icons().unexplored = "dim"
   tick("LittleTurtle_MapMarks_enabled", true)
-  assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a fresh backup")
+  assert(iconsSet()); identical(store().openmap, omb{ flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a fresh backup")
   -- the backup goes through the saved variables file and back
-  logout(); login("Aly"); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a text survives the file")
+  logout(); login("Aly"); identical(store().openmap, omb{ flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a text survives the file")
   lt("restore mapmarks")
   assert(icons().icons == false and icons().unexplored == "dim" and icons().zeppelins == false and icons().flight == true and icons().boats == true and icons().guild == true and store() == nil)
   assert(landmark("lmDungeons") == true, "and OneForAll draws the entrances again")
@@ -4136,6 +4241,10 @@ do
   table.insert(toCome, 9, "- Dungeon entrances: OneForAll"); table.insert(toCome, 10, "- The map itself: OpenMap")
   reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
   local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
+  for _, line in ipairs({ "", "- New pins and their notes go to your party or raid.",
+    "- Pins from your group are added automatically.", "- Switch these off under OpenMap menu > Pins and quill." }) do
+    withMap[#withMap + 1] = line
+  end
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false)
   chat, ofaRefreshes = {}, 0
@@ -4218,14 +4327,14 @@ do
   -- a setting this version of OpenMap does not have: the others are set, and the remark names it
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.guild = nil; runTimers()
   assert(icons().guild == nil and icons().flight == false and icons().icons == true and icons().unexplored == "hide" and #errors == 0)
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show" })
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show" })
   assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
   lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and icons().unexplored == "show" and store() == nil)
   -- a version without the two that are not switched off. Without its switch for the entrances
   -- there is no knowing that it draws them, so OneForAll's stay
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.icons = nil; OpenMapDB.worldmap.unexplored = nil; runTimers()
   assert(icons().icons == nil and icons().unexplored == nil and icons().flight == false and #errors == 0)
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, guild = true })
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, guild = true })
   assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: dungeon and raid entrances, unexplored areas)")
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }), "OneForAll's entrances are left alone")
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false, "also after /lt oneforall")
@@ -4368,24 +4477,27 @@ do
   local function before()
     marksWorld(withOpenMap); login("Aly")
     icons().icons, icons().unexplored = false, "show"; store().openmap = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
+    for key, old in pairs(openMapOwners) do icons()[key] = old end   -- (and nothing of the owner's settings of 2026-12-02 yet)
     realOneForAll.QoL.Set("lmDungeons", nil); store().oneforall.LittleTurtle.lmDungeons = nil
     legacy()   -- that version kept no ledger: the first login with this one takes things as they are
     logout(); login("Aly")
   end
   before()
-  -- nothing by itself, and until it is applied again OneForAll keeps the entrances (also after /lt oneforall)
-  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 0 and ofaRefreshes == 0 and #chat == 0)
+  -- neither moves by itself, and until it is applied again OneForAll keeps the entrances (also
+  -- after /lt oneforall). What v2 did not set at all comes in at that login, each thing saved first.
+  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 1 and ofaRefreshes == 0)
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = true, guild = true }); openMapRefreshes = 0
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and icons().icons == false)
   -- /lt mapmarks moves to the new targets; the backup keeps what was there before LittleTurtle
   lt("mapmarks")
   assert(iconsSet() and marksSet() and openMapRefreshes == 1 and openMapDrawn.icons == true and openMapDrawn.unexplored == "hide")
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = true, guild = true, unexplored = "show" }, "the first backup of the entrances stays; unexplored areas join it")
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = true, guild = true, unexplored = "show" }, "the first backup of the entrances stays; unexplored areas join it")
   identical(store().oneforall, { LittleTurtle = landmarksBackup })
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true and store() == nil, "everything as it was before LittleTurtle")
   -- the same account when the player had OpenMap's entrances off before LittleTurtle: that
   -- version saved nothing for them, so this one saves the "off" it finds, and puts that back
   before(); store().openmap.icons = nil
-  lt("mapmarks"); assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = false, guild = true, unexplored = "show" })
+  lt("mapmarks"); assert(iconsSet()); identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = false, guild = true, unexplored = "show" })
   lt("restore mapmarks"); assert(icons().icons == false and icons().flight == true and icons().unexplored == "show" and landmark("lmDungeons") == true)
   -- and a second character on that account leaves it all as it is, like any part that is set already
   before(); logout(); login("Bo")
@@ -4473,8 +4585,7 @@ do
   world.addons.ShortestPathForever = nil; ShortestPathForeverDB = nil
   local worst = helpPage("Map marks")
   assert(begins(worst, "|cffffd100Couldn't be brought up to date: this did not work") and worst:find("...|r\n- /lt mapmarks tries again.\n\n|cffffd100The town marks are missing: this needs Shortest Path.|r\n- Enable it again, or switch Map marks off.\n\nOne addon draws", 1, true)
-    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- Questie's nameplate icons: failed (this did not work at all and...).\n"
-      .. "- OneForAll: failed (this did not work at all and...).\n- OpenMap: not in this version of it: guild members.\n- /lt mapmarks tries again.\n\n", 1, true)
+    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- and 4 more\n\n", 1, true)
     and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
     and worst:sub(-15) == "OpenMap choice.", worst)
   fits("everything gone wrong at once")
@@ -4863,7 +4974,34 @@ do
   some[9] = questIcon({ kind = "complete" }); assert(some[9]:GetName() == "QuestieFrame10")
   lt("restore mapmarks"); assert(#errors == 0); identical(levels(some), { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036, 2056 })
   marksWorld(withOpenMap); login("Aly")
-  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true), "the switch's tooltip")
+  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("OpenMap sends new pins and notes to your party or raid", 1, true), "the switch's tooltip")
+  do
+    marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks)
+    local player, cursor, minimap = "worldMapShowPlayerCoords", "worldMapShowCursorCoords", "minimapShowPlayerCoords"
+    world.cvars[player], world.cvars[cursor], world.cvars[minimap] = "1", "0", "1"
+    login("Aly", { wait = false })
+    assert(world.cvars[player] == "0" and OpenMapCharDB.worldmap.cvars[player] == "1", "OpenMap starts by holding the game's coordinates")
+    world.spf.arrowLabel = "distance"
+    local tracker = { placement = "under", attached = true, locked = false }
+    ForeverTrackerHost = {
+      GetSettings = function() return tracker end,
+      SavePosition = function(x, y) tracker.x, tracker.y, tracker.attached = x, y, false end,
+      SetPlacement = function(placement) tracker.placement, tracker.x, tracker.y, tracker.attached = placement, nil, nil, true end,
+      SetLocked = function(value) tracker.locked = value end,
+    }
+    runTimers()
+    assert(OpenMapDB.worldmap.coords == false and OpenMapCharDB.worldmap.cvars[player] == nil,
+      ("OpenMap coordinates: %s / held %s / refreshes %d / reason %s / errors %s"):format(tostring(OpenMapDB.worldmap.coords),
+        tostring(OpenMapCharDB.worldmap.cvars[player]), openMapRefreshes, tostring(st("mapmarks").reason), table.concat(errors, " | ")))
+    assert(world.cvars[player] == "0" and world.cvars[cursor] == "0" and world.cvars[minimap] == "0",
+      ("coordinate values: %s / %s / %s (%s)"):format(world.cvars[player], world.cvars[cursor], world.cvars[minimap], tostring(st("mapmarks").reason)))
+    identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "the original game values, before OpenMap held them")
+    assert(tracker.x == 0 and tracker.y == 0 and tracker.locked and world.spf.arrowLabel == "both")
+    lt("restore mapmarks")
+    assert(OpenMapDB.worldmap.coords == true and world.cvars[minimap] == "1" and OpenMapCharDB.worldmap.cvars[player] == "1")
+    assert(tracker.x == nil and tracker.y == nil and not tracker.locked and world.spf.arrowLabel == "distance")
+    ForeverTrackerHost = nil
+  end
   say("MARKS OK")
 end
 ''')
@@ -5408,7 +5546,7 @@ do
   identical(mstore().oneforall, { Default = { lmFlight = true, lmDungeons = true } })
   -- OpenMap: a text, a new switch, and one given back; told once
   assert(icons().unexplored == "dim" and icons().routes == true and icons().guild == true and icons().flight == false and icons().icons == true)
-  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  identical(mstore().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
   assert(openMapRefreshes == 1 and openMapDrawn.unexplored == "dim" and openMapDrawn.routes == true and openMapDrawn.guild == true)
   local marks = LittleTurtleDB.account.ours.mapmarks
   assert(marks["sp.level"] == "important" and marks["sp.townServiceRepair"] == nil and marks["q.Repair"] == true and marks["q.Mailbox"] == nil and marks["om.unexplored"] == "dim"
@@ -5480,7 +5618,7 @@ do
   identical(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true } }); identical(LittleTurtleDB.account.theirs, { mapmarks = { ["om.icons"] = true } })
   assert(line():find("brought up to date: Map marks. What you had changed by hand was left as you have it.", 1, true), line())
   t = page(6)
-  assert(t:find("\n- Dungeon entrances: OneForAll\n- The map itself: OpenMap\n- Everything else: OneForAll\n\nLeft as you have it:\n- Your changes in OpenMap.", 1, true) and not t:find("nobody", 1, true), t)
+  assert(t:find("\n- Dungeon entrances: OneForAll\n- The map itself: OpenMap\n", 1, true) and t:find("\n\nLeft as you have it:\n- Your changes in OpenMap.", 1, true) and not t:find("nobody", 1, true), t)
   intro().close:Click()
   logout(); login("Aly"); assert(line() == "" and icons().icons == false)
   -- switched on again in OpenMap by the player: the next login hands the entrances back to OpenMap
@@ -5640,6 +5778,7 @@ do
     LittleTurtleDB = { enabled = { Keybinds = false } }
     login("Aly", { layout = 2 }); logout(); legacy()
     local layered, keys = scheme("", "CTRL-", "SHIFT-", "ALT-", mine), {}
+    layered.BUTTON5 = nil -- the v1 scheme moved sit away from this key and had no ping binding
     for key in pairs(layered) do if layered[key] ~= mine[key] then keys[key] = mine[key] or "" end end
     for key in pairs(mine) do if layered[key] ~= mine[key] then keys[key] = mine[key] end end
     for _, key in ipairs({ "ALT-1", "ALT-2", "ALT-3", "ALT-4", "ALT-Q", "ALT-E", "ALT-R", "ALT-F" }) do if keys[key] == nil then keys[key] = "" end end
@@ -5673,7 +5812,7 @@ do
   -- each key's earlier command is written into its backup the first time it is changed
   logout(); newVersion = keysV2
   login("Aly")
-  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"] = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil
+  local expected = copy(layered); expected.BUTTON5 = "TOGGLEPINGLISTENER"; expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"] = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil
   identical(bound, expected, "the later scheme on a v1 setup"); identical(world.bindings, bound); assert(resets == 0 and ops[#ops] == "save 1" and bound.NUMLOCK == "MACRO Autorun")
   local stored = kstore()
   assert(stored.snapshot == nil and stored.keys.H == "OTHERADDON_TOGGLE" and stored.keys.G == "TARGETLASTHOSTILE" and stored.keys["5"] == nil and stored.keys["ALT-T"] == nil and stored.keys["ALT-V"] == nil and stored.keys.Q == "TOGGLEAUTORUN")
@@ -5682,7 +5821,8 @@ do
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle"); identical(world.bindings, mine); assert(clicks.SELFCAST == "CTRL")
   -- /lt keybinds on such a setup still turns it into this version's, as before
   mine, layered = v1Install(); login("Aly"); lt("keybinds")
-  identical(bound, applied(mine)); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
+  local forcedV2 = applied(mine); forcedV2.BUTTON5 = nil
+  identical(bound, forcedV2); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
   -- a v1 player who has changed things by hand: left alone, like on v2
   mine, layered = v1Install(); world.bindings.Z = "MACRO Mine"; world.cvars.statusTextDisplay = "PERCENT"; pins().Mailbox = true
   login("Aly")
@@ -6017,13 +6157,13 @@ do
   newVersion = function(ns) keysV2(ns) settingsV2(ns) marksV2(ns) end
   world.cvars.nameplateShowClassColor = "0"; pins().Innkeeper = true; world.bindings.Z = "MACRO Mine"
   login("Aly")
-  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"], expected.Z = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil, "MACRO Mine"
+  local expected = copy(layered); expected.BUTTON5 = "TOGGLEPINGLISTENER"; expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"], expected.Z = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil, "MACRO Mine"
   identical(bound, expected, "the later scheme on a v1 setup, at its first login with it"); assert(resets == 0 and defaultKeys() == nil and bound.NUMLOCK == "MACRO Autorun", "no default key is put back, and none looked up")
   assert(kstore().snapshot == nil and kstore().keys.H == "OTHERADDON_TOGGLE" and kstore().keys.G == "TARGETLASTHOSTILE" and kstore().keys["5"] == nil and kstore().keys["ALT-T"] == nil, "its backup is kept its own way")
   assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.chatBubbles == "0" and LittleTurtleDB.account.cvars.chatBubbles == "1" and world.cvars.xpBarText == "0" and world.cvars.nameplateShowClassColor == "0", "the settings")
   assert(world.spf.townServices == "important" and pins().Repair == true and pins().Innkeeper == true and me.tracking.Stablemaster == false, "the marks v1 set")
   assert(icons().unexplored == "dim" and icons().routes == true and icons().flight == false and icons().guild == true and landmark("lmDungeons") == false, "OpenMap's part, new to this account, as the later version has it")
-  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  identical(mstore().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
   identical(LittleTurtleDB.account.theirs, { settings = { nameplateShowClassColor = true }, keybinds = { Z = true }, mapmarks = { ["q.Innkeeper"] = true } })
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle, also on the key bound by hand since")
@@ -6061,9 +6201,9 @@ do
   login("Bo"); assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and line():find("brought up to date: Game settings", 1, true))
   -- and so does a setup of v1
   v1Install(); newVersion = nil; login("Aly")
-  assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and #ops == 0, "the power bars; its keys are left alone")
+  assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and bound.BUTTON5 == "TOGGLEPINGLISTENER" and ops[#ops] == "save 1", "the power bars and ping arrive without a command")
   assert(world.questie.nameplateEnabled == false and equal(mstore().nameplates, { nameplateEnabled = true }), "and Questie's nameplate icons, see below")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro(), line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro(), line())
 
   -- Questie's quest icons on nameplates, which v2 left on: off at the first login with this
   -- version where OneForAll draws its own quest marks, saved first, without a command
@@ -6075,7 +6215,7 @@ do
   assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == false, "off, and LittleTurtle's from now on")
   identical(mstore().nameplates, { nameplateEnabled = true }, "what they were is saved first")
   assert(pins().Innkeeper == true and questieRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Innkeeper"] == true, "the pin the player switched back on stays")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   login("Aly"); assert(line() == "" and nameplateHides == 0, "once")
   lt("restore mapmarks"); assert(world.questie.nameplateEnabled == true and mstore() == nil, "and the switch brings them back")
   -- a v2 player whose OneForAll draws no quest marks keeps Questie's (the one line is for the
@@ -6113,7 +6253,8 @@ do
   logout(); legacy(); newVersion = nil; login("Aly", { wait = false })
   assert(world.questie.lowLevelStyle == 1 and me.tracking.TrivialQuests == false, "not before the pass"); runTimers()
   lowLevels("a v2 record"); assert(line() == upToDate, line())
-  assert(trackingSets == 1 and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "and nothing else is set again")
+  -- (OpenMap is told once: its settings of 2026-12-02 are as new to a v2 record, and come in the same way)
+  assert(trackingSets == 1 and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 1, "and nothing else is set again")
   login("Aly"); assert(line() == "" and levelDraws == 0 and trackingSets == 0, "once")
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == 1 and levelDrawn == 1 and me.tracking.TrivialQuests == false and mstore() == nil, "and the switch puts both back")
   -- a record of v1 (no OpenMap part)
@@ -6332,7 +6473,7 @@ do
     assert(tutorials() == "0 0" and LittleTurtleDB.account.cvars.showTutorials == "1" and LittleTurtleDB.account.ours == nil)
     names = written(function() login("Aly") end)
     assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1, "v1: the tutorials are back on, without a command"); letGo("v1")
-    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
     names = written(function() login("Aly") end); assert(line() == "" and next(names) == nil)
     -- with one changed by hand, and the other off before LittleTurtle (so v1 saved nothing for it)
     v1Install(); newVersion = nil
@@ -6407,7 +6548,7 @@ do
   lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
   eachPage(function(heading, text) seen[heading] = text end)
-  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 14 more", 1, true), seen["Game settings"])
+  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 26 more", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
   assert(seen["Quest and vendor helpers"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["Quest and vendor helpers"])
@@ -6529,7 +6670,7 @@ do
     logout(); legacy(); assert(LittleTurtleDB.account.ours == nil)
     newVersion = nil; login("Aly")
     assert(turtle().sum == newest and layoutSaves == 1 and me.activeLayout == 3 and world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0", "v2: the layout it installed is replaced")
-    assert(line():find("brought up to date: Interface layout and Game settings.", 1, true), line())
+    assert(line():find("brought up to date: Interface layout, Keybindings and Game settings.", 1, true), line())
     login("Aly"); assert(line() == "" and layoutSaves == 0)
     -- a v2 install with an edited layout: left
     swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true; logout(); legacy()
@@ -6582,8 +6723,16 @@ do
   local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
   -- what the other addons have saved, as plain data
   local function saved()
+    -- (OpenMap's two markers are its own: its second login writes them beside a setting that is
+    -- off. They are left out here while that is so; beside a setting that is on they are Map marks')
+    local openmap = plain(world.openmap)
+    local map = type(openmap) == "table" and openmap.worldmap
+    if type(map) == "table" then
+      if not map.zoomHidePins then map.zoomHidePinsOff = nil end
+      if not map.soften then map.softenOff = nil end
+    end
     return plain({ ofa = { welcomeSeen = world.ofa.welcomeSeen, newsSeen = world.ofa.newsSeen }, questie = world.questie, questieGlobal = world.questieGlobal,
-      trace = QuestieTrace, openmap = world.openmap, spoken = world.spoken, profile = me.spoken, spf = world.spf, ff = ForeverFishingDB, poi = world.cvars.questPOI })
+      trace = QuestieTrace, openmap = openmap, spoken = world.spoken, profile = me.spoken, spf = world.spf, ff = ForeverFishingDB, poi = world.cvars.questPOI })
   end
 
   -- The mock by itself, with the feature switched off: this is what a new player met. A window
@@ -6599,7 +6748,7 @@ do
   login("Aly"); identical(shown, { ofaNews = 1, traceConsent = 1, spokenInvite = 1 }, "and at the second: OneForAll's news; QuestieTrace and Spoken's line again")
   assert(ForeverFishing.db.soundFocusVolumes == nil); ffOpenBar()
   assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0" and world.cvars.Sound_DialogVolume == "0" and world.cvars.Sound_SFXVolume == "0.9", "Forever Fishing mutes the other sounds while fishing")
-  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_SFXVolume == "0.5")
+  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "1" and world.cvars.Sound_SFXVolume == "0.5")
 
   -- With the feature (on by default), a new install's first login: none of it. The one thing
   -- left is QuestieTrace's line in chat that it is disabled, which nothing of its own hides.
@@ -7995,6 +8144,16 @@ do
   runTimers()
   assert(Questie.db:GetCurrentProfile() == "LittleTurtle", "Questie switches after startup")
 
+  profileWorld(false)
+  world.addons = copy(everyAddon)
+  world.addons.Baganator = true
+  LittleTurtleDB = nil
+  login("Aly"); runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle")
+  assert(OpenMapDB.worldmap.pinsShareGroup and OpenMapDB.worldmap.pinsGroupAdd)
+  assert(world.cvars.Sound_MusicVolume == "1" and levels().Sound_MusicVolume == 0.2 and #errors == 0)
+  lt("help"); pagesFit("both addon profiles with the complete setup")
+
   profileWorld(nil); world.questieSwitchFails = true
   login("Aly")
   assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == nil and #errors == 0)
@@ -8003,6 +8162,42 @@ do
   combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers()
   assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
 
+    fresh({ Spoken = true })
+    LittleTurtleDB = copy(only)
+    promptsTweak = function(when)
+      if when ~= "late" then return end
+      local spoken = SpokenEnv.Addon.db
+      spoken.profile.Modules = { Places = { showMapPanel = true, autoplayExplored = true }, Readables = { stopOnClose = false } }
+      spoken.profile.Frame = { LockFrame = false }
+      SpokenEnv.Subtitle = { frame = {}, Place = function(self) self.placed = true end }
+      VoiceOver = { Addon = { db = { global = {} }, SetSkipsHeardQuestLines = function(self, value) self.db.global.SkipHeardQuestLines = value end } }
+    end
+    login("Aly")
+    local spoken = SpokenEnv.Addon.db
+    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines and spoken.profile.Frame.LockFrame)
+    assert(not spoken.profile.Modules.Places.showMapPanel and not spoken.profile.Modules.Places.autoplayExplored)
+    assert(spoken.profile.Modules.Readables.stopOnClose and SpokenEnv.Subtitle.placed)
+    identical(spoken.global.Layout.Subtitle, { top = 528, x = 0 })
+    lt("restore addons")
+    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines == nil and not spoken.profile.Frame.LockFrame)
+    assert(spoken.profile.Modules.Places.showMapPanel and spoken.profile.Modules.Places.autoplayExplored)
+    assert(not spoken.profile.Modules.Readables.stopOnClose and spoken.global.Layout.Subtitle == nil)
+    VoiceOver = nil
+
+    fresh({ ForeverFishing = true })
+    LittleTurtleDB = copy(only)
+    LittleTurtleDB.enabled.GameSettings, LittleTurtleDB.enabled.OtherAddons = true, false
+    login("Aly", { fishing = true })
+    assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0")
+    assert(not (LittleTurtleDB.account.cvars or {}).Sound_MusicVolume, "do not back up the temporary mix")
+    ffCloseBar()
+    login("Aly")
+    assert(world.cvars.Sound_MusicVolume == "1" and world.cvars.Sound_AmbienceVolume == "1")
+    assert(LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4" and LittleTurtleDB.account.cvars.Sound_AmbienceVolume == "0.6")
+    login("Bo")
+    assert(LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4", "keep the original account backup")
+    lt("restore settings")
+    assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_AmbienceVolume == "0.6")
   end
   say("ADDONS OK")
 end

@@ -110,6 +110,14 @@ ns.otherAddons = {
         -- The chat line at every login that invites to rate voices: hidden.
         hideFeedback = true,
     },
+    spokenPlayback = {
+        SkipHeardQuestLines = true,
+        showMapPanel = false,
+        autoplayExplored = false,
+        stopOnClose = true,
+        LockFrame = true,
+        Subtitle = { top = 528, x = 0 },
+    },
 
     shortestPath = {
         -- Its "updated to ..." notice after an update (about three releases a day): off.

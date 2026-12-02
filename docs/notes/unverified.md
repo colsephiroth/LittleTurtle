@@ -579,3 +579,16 @@
   - Totem detection walks `GetNumBindings()`/`GetBinding(i)` looking for `MULTICASTACTIONBUTTON1`.
   - The key order of the action bars depends on the bundled layout (see "The scheme" in
     `keybindings.md`).
+
+
+## December 2 settings
+
+- Verify OpenMap's two coordinate holds and the minimap coordinate display through login,
+  opening the map and restore. Check the Pins and quill sharing switches with a group.
+- Check placement and restore of Shortest Path's shared tracker with another Forever addon
+  installed, including whether anything overlaps the top-left corner at the player's UI scale.
+- Check Spoken's map panel, book playback and locked subtitle above the cast bar.
+- Check loot rolls with the bundled layout, a custom layout and combat. Check health-bar visibility
+  for both cursor and corner tooltips.
+- Verify Relaxed Ping, the interact key with OneForAll's node glow, and whether 128 sound channels
+  takes effect without a client restart.

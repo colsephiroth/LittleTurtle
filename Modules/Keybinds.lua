@@ -1061,7 +1061,7 @@ function M:Describe(state)
             lines[#lines + 1] = ("- %s: %s"):format(Shown(modifiers.extra, entry[1]), help.commands[entry[2]] or entry[3]:match("^[^;]+"))
         end
     end
-    lines[#lines + 1] = "Change the modifiers in the options. Your old keys come back when you switch this off."
+    lines[#lines + 1] = "Change modifiers in Options. Off restores your old keys."
     local blocks = { table.concat(lines, "\n") }
 
     -- Keys the game would not take at the last apply.

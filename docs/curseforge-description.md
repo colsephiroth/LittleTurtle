@@ -66,6 +66,9 @@ Use the CurseForge app so these are installed automatically.
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
 
+OpenMap sends new pins and their notes to your party or raid and automatically adds pins they
+share. Turn either off under **Pins and quill** in OpenMap's menu.
+
 ## About this addon
 
 - I made this with Claude Fable 5.2 for my friends and I. We are new players, and it gives us all the same setup the easy way.
