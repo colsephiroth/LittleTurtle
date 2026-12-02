@@ -21,7 +21,12 @@
 --       title = "Party quest sharing",
 --       status = function() return "applied", "On" end, -- a kind (its colour) and a word for the first page
 --       text = function() return "- What it does." end,
+--       icon = "Interface\\...",                         -- optional: the art beside its title
+--       iconAtlas = "...",                               -- optional: used instead where the client has that atlas
 --   })
+-- The art beside a page's title is LittleTurtle's turtle, unless the page names its own (the
+-- owner, 2026-12-01, of the Party quest sharing page: "our icon in the box for the quest
+-- sharing's title should be something about quest sharing not littleturtle").
 local _, ns = ...
 
 ns.introPages = {} -- by key
@@ -30,6 +35,7 @@ function ns:RegisterIntroPage(page)
     self.introPages[page.key] = page
 end
 
+local LOGO = "Interface\\AddOns\\LittleTurtle\\Media\\Logo"
 local WIDTH, MIN_HEIGHT = 480, 360
 local CHROME = 176 -- the height of everything above and below the page's text
 local COLOURS = { applied = "|cff40ff40", failed = "|cffff4040", waiting = "|cffffd100", needs = "|cffffd100", stale = "|cffffd100", off = "|cff999999", notyet = "|cff999999" }
@@ -95,7 +101,7 @@ local function BuildPages()
         pages[#pages + 1] = { title = feature.title, text = function() return FeaturePage(feature) end }
     end
     for _, page in ipairs(ExtraPages()) do
-        pages[#pages + 1] = { title = page.title, text = page.text }
+        pages[#pages + 1] = { title = page.title, text = page.text, icon = page.icon, iconAtlas = page.iconAtlas }
     end
 end
 
@@ -146,7 +152,7 @@ local function CreateWindow()
     f.icon = f:CreateTexture(nil, "ARTWORK")
     f.icon:SetSize(40, 40)
     f.icon:SetPoint("TOPLEFT", 22, -40)
-    f.icon:SetTexture("Interface\\AddOns\\LittleTurtle\\Media\\Logo")
+    f.icon:SetTexture(LOGO)
 
     f.heading = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     f.heading:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 12, -2)
@@ -205,8 +211,24 @@ local function ReloadButton()
     return reload
 end
 
+-- The art beside the title: the page's own, or the turtle. An atlas is only used where the
+-- client says it has it; a file is set either way, so the box is never empty.
+local function HasAtlas(name)
+    if not (name and C_Texture and C_Texture.GetAtlasInfo) then return false end
+    local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+    return ok and info ~= nil
+end
+
+local function SetIcon(icon, page)
+    icon:SetTexture(page.icon or LOGO)
+    if icon.SetAtlas and HasAtlas(page.iconAtlas) then
+        pcall(icon.SetAtlas, icon, page.iconAtlas)
+    end
+end
+
 local function Render()
     local f, page = frame, pages[pageIndex]
+    SetIcon(f.icon, page)
     f.heading:SetText(page.title)
     f.progress:SetText(("Page %d of %d"):format(pageIndex, #pages))
     f.body:SetText(page.text())

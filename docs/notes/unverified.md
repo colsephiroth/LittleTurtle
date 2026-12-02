@@ -437,6 +437,10 @@
     `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
     does nothing.
 
+- The art beside the Party quest sharing page's title in the help window (2026-12-01):
+  `C_Texture.GetAtlasInfo("QuestTurnin")` and `SetAtlas` on a texture that had a file, and how
+  the question mark looks at 40 pixels (the file is 16). See `party-quest-sharing.md`.
+
 ## `Modules/Tooltip.lua`
 
 - All of it (2026-12-01, harness only). The list is at the end of `tooltip.md`: the hook being

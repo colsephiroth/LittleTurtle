@@ -33,6 +33,9 @@ local M = ns:NewModule("PartyQuests", {
 -- The game's own yellow quest question mark, the one a quest giver shows for a quest that is
 -- ready to hand in. The game's code on Forever uses this file itself (QuestUtil.GetQuestIconActive).
 local ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
+-- The same question mark as the game draws it on the map, which is larger art: used beside the
+-- title of the help window's page where the client has it (the file above is 16 pixels).
+local ICON_ATLAS = "QuestTurnin"
 local ANGLE_FROM_TURTLE = -25 -- degrees: its first place on the rim, beside the turtle button
 local PENDING_LIFETIME = 300 -- seconds a queued quest waits for a click before it is dropped
 
@@ -318,6 +321,7 @@ end
 ns:RegisterIntroPage({
     key = "party", order = 50,
     title = M.title,
+    icon = ICON, iconAtlas = ICON_ATLAS, -- beside the page's title: about quests, not the turtle
     status = function()
         if M.enabled then return "applied", "On" end
         return "off", "Off"
