@@ -25,6 +25,9 @@ local M = ns:NewModule("Tooltip", {
     label = "Hide the mouse tooltip at once",
     desc = "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does.",
     defaultEnabled = true,
+    options = {
+        { key = "hideHealthBar", name = "Hide the tooltip's health bar", default = true },
+    },
 })
 
 local hooked = false -- the hook is in: it is never put in twice
@@ -57,4 +60,20 @@ end
 -- On a client that lacks one of the pieces nothing is hooked, and the next switch-on looks again.
 function M:OnEnable()
     Install()
+    self:UpdateHealthBar()
+end
+
+function M:UpdateHealthBar()
+    local bar = GameTooltipStatusBar or (GameTooltip and GameTooltip.StatusBar)
+    if bar and type(bar.SetAlpha) == "function" then
+        pcall(bar.SetAlpha, bar, self.enabled and self.db.hideHealthBar and 0 or 1)
+    end
+end
+
+function M:OnOptionChanged(key)
+    if key == "hideHealthBar" then self:UpdateHealthBar() end
+end
+
+function M:OnDisable()
+    self:UpdateHealthBar()
 end

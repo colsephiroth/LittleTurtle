@@ -32,7 +32,10 @@ local announced = false
 do
     local frame = CreateFrame("Frame")
     if pcall(frame.RegisterEvent, frame, "EDIT_MODE_LAYOUTS_UPDATED") then
-        frame:SetScript("OnEvent", function() announced = true end)
+        frame:SetScript("OnEvent", function()
+            announced = true
+            if M.enabled then M:RefreshLootRolls() end
+        end)
     else
         announced = true
     end
@@ -110,6 +113,48 @@ end
 -- The signature of the bundled layout text.
 local function Bundle()
     return ns.Signature(ns.layoutString)
+end
+
+local lootHooked = false
+
+local function PositionLootRolls(container)
+    local position = ns.layoutLootRolls
+    if not M.enabled or not position or not UIParent or container ~= GroupLootContainer
+        or type(container.rollFrames) ~= "table" or (InCombatLockdown and InCombatLockdown())
+        or (InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()) then return end
+    local ledger = ns:Ours(KEY, true)
+    if ledger.bundle ~= Bundle() or not (C_EditMode and C_EditMode.GetLayouts) then return end
+    local data = ReadLayouts()
+    local active = data and data.layouts[data.activeLayout - NumPresets()]
+    if not active or active.layoutName ~= LAYOUT_NAME or Print(active) ~= ledger.layout then return end
+    for index, frame in pairs(container.rollFrames) do
+        if type(index) == "number" and type(frame.ClearAllPoints) == "function" and type(frame.SetPoint) == "function" then
+            frame:ClearAllPoints()
+            frame:SetPoint("BOTTOM", UIParent, "TOP", position.x, position.y + position.spacing * (index - 1))
+        end
+    end
+end
+
+function M:RefreshLootRolls()
+    if type(GroupLootContainer_Update) ~= "function" or not GroupLootContainer
+        or (InCombatLockdown and InCombatLockdown()) then return end
+    if not lootHooked and self.enabled and type(hooksecurefunc) == "function" then
+        lootHooked = pcall(hooksecurefunc, "GroupLootContainer_Update", function(container)
+            pcall(PositionLootRolls, container)
+        end)
+    end
+    if lootHooked and type(GroupLootContainer.rollFrames) == "table" and next(GroupLootContainer.rollFrames) then
+        pcall(GroupLootContainer_Update, GroupLootContainer)
+    end
+end
+
+function M:OnEnable()
+    pcall(self.RegisterEvent, self, "PLAYER_REGEN_ENABLED", "RefreshLootRolls")
+    self:RefreshLootRolls()
+end
+
+function M:OnDisable()
+    self:RefreshLootRolls()
 end
 
 function M:Apply(state, force)
@@ -231,6 +276,9 @@ function M:Apply(state, force)
     else
         mine:Settle("active", verdict, true)
     end
+    if GroupLootContainer and C_Timer and C_Timer.After then
+        C_Timer.After(0, function() self:RefreshLootRolls() end)
+    end
 
     return true, message:format(LAYOUT_NAME) .. " If anything looks out of place, /reload."
 end
@@ -273,7 +321,10 @@ end
 -- account's ledger goes, and a later apply looks at the layout afresh.
 function M:Restore(state)
     local done, message = PutBack(state)
-    if done then ns:Forget(KEY) end
+    if done then
+        ns:Forget(KEY)
+        self:RefreshLootRolls()
+    end
     return done, message
 end
 

@@ -50,6 +50,7 @@ local PAGE = {
     { module = "PartyQuests", option = "minimap" },
     { header = "Tooltip" },
     { module = "Tooltip" },
+    { module = "Tooltip", option = "hideHealthBar" },
 }
 
 local HELP = { "What LittleTurtle set up", "Show", "Opens the help window: what was set up on this character, one page per part. Also /lt help." }

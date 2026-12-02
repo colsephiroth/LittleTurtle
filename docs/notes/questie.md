@@ -84,6 +84,18 @@
     settings at once, but it only starts drawing at `PLAYER_LOGIN` or through `QoL.Set`.
   - Neither draws inside instances on Forever.
 
+## Named profile
+
+Other addons' setup creates the LittleTurtle profile once and switches each character after Questie
+has started. It copies Questie's migration version and leaves the prior profile in the list.
+Map marks owns townsfolk pins, low-level quests and nameplate marks. If an earlier beta wrote
+those or tracker settings into the old profile, still-managed values go back to their backups.
+The named profile uses both Blizzard and Questie objectives, limits the tracker to the current
+zone where available, and keeps the tracker's usual position on the right. The width is 15%;
+at 1920 pixels that is 288, with the disabled focus buttons returning 17 units to each line.
+The exported profile's screen positions and character data are excluded. Check the first switch,
+the live coordinates text, and a relog against the game client.
+
 ## Low-level quests
 
 - Read at 12.17.0 on 2026-12-01. Not seen in game.

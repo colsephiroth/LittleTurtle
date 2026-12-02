@@ -209,6 +209,7 @@ function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, .
 UIParent = mock("UIParent"); UIParent._height = 768; UIParent._width = 1024
 -- what hooksecurefunc does to a method of a table: the hook runs after it, with the same arguments
 function hooksecurefunc(object, method, hook)
+  if type(object) == "string" then object, method, hook = _G, object, method end
   local original = object[method]
   assert(type(original) == "function", "hooksecurefunc: no function "..tostring(method))
   rawset(object, method, function(...) local a, b, c, d, e = original(...) hook(...) return a, b, c, d, e end)
@@ -242,6 +243,7 @@ function GameTooltip:Hide() self.owner, self.lines, self.fading = nil, {}, nil; 
 function GameTooltip:FadeOut() self.fading = true; self.fades = (self.fades or 0) + 1 end
 function GameTooltip:GetPoint(i) assert(i == 1) if self.anchor then return unpack(self.anchor) end end
 gameTooltipFadeOut = GameTooltip.FadeOut; realFadeOut = gameTooltipFadeOut   -- (a new session has the game's own function again: see login)
+GameTooltipStatusBar = { SetAlpha = function(self, value) self.alpha = value end }
 GameTooltipDefaultContainer = { name = "GameTooltipDefaultContainer" }
 function GameTooltip:IsOwned(frame) return self.owner == frame end
 
@@ -476,6 +478,7 @@ function allCommands()
   table.sort(rest)
   for _, command in ipairs(rest) do add(command) end
   add("OTHERADDON_TOGGLE")
+  add("TOGGLEPINGLISTENER")
   return list
 end
 -- A player who has made the keybindings their own, in the game's key bindings panel and in other
@@ -503,12 +506,15 @@ end
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
   statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0",
   enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
+  SoftTargetInteract="3", cameraSmoothStyle="1", occludedSilhouettePlayer="1", profanityFilter="0",
+  autoAcceptQuickJoinRequests="1", pingMode="1", Sound_EnableSoundWhenGameIsInBG="1", Sound_NumChannels="128",
+  Sound_MusicVolume="1", Sound_AmbienceVolume="1", scriptErrors="0",
   chatBubbles="1" }   -- the last one is not among the settings LittleTurtle sets: a later version of it may (see the last block but one)
 -- (the raid frames' settings are the character's on the real client; of the two for the power
 -- bars, the second already has the value LittleTurtle sets)
 charDefaults = { enableMultiActionBars="1", autoLootDefault="0", showTargetOfTarget="0", combinedBags="0",   -- bar 2 shown, bar 3 hidden
   raidFramesDisplayClassColor="0", raidFramesDisplayPowerBars="0", raidFramesDisplayOnlyHealerPowerBars="0",
-  lootUnderMouse="0" }   -- not set by LittleTurtle either
+  SoftTargetEnemy="3", lootUnderMouse="0" }   -- not set by LittleTurtle either
 -- OneForAll's saved data: a stored profile and the live settings that match it
 local function ofaDefault() return { qol = { autoAccept = false, sellJunk = false, lootFeed = false }, nearbyAlertsEnabled = false, windowAlpha = 1,
   browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
@@ -530,7 +536,22 @@ questieDefaults = { Repair = false, Innkeeper = true, ["Class Trainer"] = false,
 openMapDefaults = { enabled = true, icons = true, boats = true, zeppelins = true, flight = true, routes = false, foundOnly = false,
   guild = true, friends = true, friendsShare = false, group = true, playerArrow = true, coords = true, zoneLevels = true,
   dungeonLevels = true, allQuests = true, unexplored = "show", townsfolk = { repair = false, innkeeper = false },
-  presetAsked = true, shareAsked = true }
+  presetAsked = true, shareAsked = true,
+  -- (the owner's settings of 2026-12-02, as OpenMap has them by default. reopenView has no
+  -- default in OpenMap: it writes "player" the first time the map asks, which this save has
+  -- seen. The two markers say that its Migrate has switched those two settings off once: this
+  -- is a save that is not new. openMapUntouched below is a new install, without the three.)
+  playerArrowOnTop = false, updateNotice = true, pinsShareGroup = false, pinsGroupAdd = false, zoomHidePins = false, moveFade = 0,
+  soften = false, explore = false, minimapButton = false, chart = false,
+  reopenView = "player", zoomHidePinsOff = true, softenOff = true }
+openMapUntouched = { reopenView = true, zoomHidePinsOff = true, softenOff = true }   -- what a new install does not have yet
+-- what Map marks saves of the settings of 2026-12-02 on that save: each had another value. omb{...}
+-- is a backup with these in it.
+openMapOwners = { playerArrowOnTop = false, allQuests = true, updateNotice = true, pinsShareGroup = false, pinsGroupAdd = false, coords = true,
+  zoomHidePins = false, moveFade = 0, soften = false, reopenView = "player", explore = false, minimapButton = false, chart = false }
+function omb(t) for k, v in pairs(openMapOwners) do if t[k] == nil then t[k] = v end end return t end
+-- OpenMap holds these two of the game's settings at "0" while its own coordinates show
+openMapCoords = { "worldMapShowPlayerCoords", "worldMapShowCursorCoords" }
 -- The tracking list in the game's order, with the names it shows (not the filters' names, and not
 -- in the filters' order: a kind is only known by its filter). The first one is a tracking spell.
 trackingTypes = { { name = "Erzsuche", spell = 2580 }, { name = "Bankier", filter = "Banker" }, { name = "Briefkasten", filter = "Mailbox" },
@@ -567,13 +588,14 @@ function newWorld()
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
   -- the other addons' first-time windows: nothing of an earlier world is left
   QuestieTrace, QuestieTraceCore, ForeverFishing, ForeverFishingDB, SpokenEnv, BAGANATOR_CONFIG = nil, nil, nil, nil, nil, nil
+  BAGANATOR_CURRENT_PROFILE, Baganator, Baganator_WelcomeFrame, bagsRan, bagsImportError, bagsWelcomeBroken = nil, nil, nil, false, nil, nil
   ofaWelcomeId, ofaNewsId, openMapVersion, spfVersion, ffSchema, questieSlow = "6.0.0", "6.5.0", "v0.8.15", "1.51.2", 6, 5
-  questieThemeError, questieResetError, baganatorTouched, promptsTweak = nil, nil, 0, nil
+  questieThemeError, questieResetError, promptsTweak = nil, nil, nil
   trackerError = nil
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
--- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars. For the session: combat,
+-- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars, bags (its Baganator profile). For the session: combat,
 -- layouts=false (Edit Mode has not announced its layouts), world=false (still on the loading
 -- screen), wait=false (the timers have not run yet), noOneForAll, tracking=false (the game has not
 -- loaded its minimap tracking yet).
@@ -582,7 +604,8 @@ function login(name, o)
   local c = world.chars[name]
   if not c then
     c = { class = o.class or "WARRIOR", set = o.set or 1, cvars = copy(charDefaults), activeLayout = o.layout or 1,
-      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } }, tracking = copy(trackingDefaults) }
+      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } }, tracking = copy(trackingDefaults),
+      bagsProfile = o.bags }   -- (o.bags: the Baganator profile the character is on already)
     if c.set == 2 then c.bindings, c.clicks = copy(o.bindings or world.bindings), copy(o.clicks or world.clicks) end
     for k, v in pairs(o.cvars or {}) do c.cvars[k] = v end
     world.chars[name] = c
@@ -592,6 +615,8 @@ function login(name, o)
   if world.prompts and lastWorld == world then
     world.trace = type(QuestieTrace) == "table" and plain(QuestieTrace) or nil
     world.ff = type(ForeverFishingDB) == "table" and plain(ForeverFishingDB) or nil
+    -- (and Baganator's two, where it ran: the account's settings and the last character's profile name)
+    if bagsRan then world.bags, me.bagsProfile = type(BAGANATOR_CONFIG) == "table" and plain(BAGANATOR_CONFIG) or nil, BAGANATOR_CURRENT_PROFILE end
   end
   lastWorld = world
   me, playerName = c, name
@@ -655,12 +680,30 @@ function login(name, o)
     local newInstall = not (world.openmap and world.openmap.worldmap)   -- what OpenMap calls `fresh`
     world.openmap = plain(world.openmap or {})
     world.openmap.worldmap = world.openmap.worldmap or {}
-    for k, v in pairs(world.prompts and openMapNew or openMapDefaults) do if world.openmap.worldmap[k] == nil then world.openmap.worldmap[k] = copy(v) end end
+    -- (its mod.Migrate, for a save that is not new: two settings are switched off once, each
+    -- behind a marker. Then its defaults fill in what is missing; a new install has neither
+    -- marker, and no reopenView until its map asks for one)
+    local om = world.openmap.worldmap
+    -- (a world without prompts starts from a save that is not new, unless world.openMapFresh says so)
+    local untouched = newInstall and (world.prompts or world.openMapFresh)
+    if not newInstall then
+      if not om.zoomHidePinsOff then om.zoomHidePins, om.zoomHidePinsOff = false, true end
+      if not om.softenOff then om.soften, om.softenOff = false, true end
+    end
+    if untouched then world.openMapNew = true end
+    for k, v in pairs(world.prompts and openMapNew or openMapDefaults) do
+      if om[k] == nil and not (world.openMapNew and openMapUntouched[k]) then om[k] = copy(v) end
+    end
     openMapFresh = world.prompts and newInstall or nil
     c.openmap = plain(c.openmap or {})
     c.openmap.worldmap = c.openmap.worldmap or {}
     OpenMapDB, OpenMapCharDB = world.openmap, c.openmap
-    openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh }
+    openMapModule = { db = OpenMapDB.worldmap, char = OpenMapCharDB.worldmap, enabled = OpenMapDB.worldmap.enabled and true or nil, Refresh = openMapRefresh,
+      RefreshLauncher = openMapLauncher }
+    -- (at its PLAYER_LOGIN: its minimap button as the setting says, and the game's two map
+    -- coordinates held off while its own show)
+    openMapButton = OpenMapDB.worldmap.enabled and OpenMapDB.worldmap.minimapButton and true or false
+    if OpenMapDB.worldmap.enabled then openMapHolds(openMapModule) end
     OpenMap = { GetModule = function(self, key) assert(self == OpenMap and key == "worldmap", 'OpenMap:GetModule("worldmap")') return openMapModule end,
       MapStitch = { IsBuilt = function() return openMapBuilt end } }
     if world.prompts then openMapModule.fresh, OpenMap.MapChangelog = openMapFresh, { { version = openMapVersion }, { version = "v0.8.3" } } end
@@ -674,7 +717,7 @@ function login(name, o)
   mapButtonRefreshes = 0
   nameplateHides, nameplatesInCombat = 0, false
   levelResets, levelDraws, levelAttempts, levelDrawn, levelsInCombat, levelsEarly = 0, 0, 0, nil, false, false
-  openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
+  openMapRefreshes, openMapDrawn, openMapInCombat, openMapLaunchers, openMapLauncherError = 0, nil, false, 0, nil
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
   overrides, registered, timers, frames, chat, errors = {}, {}, {}, {}, {}, {}
@@ -891,11 +934,45 @@ local function openMapDraws(module)
   if char and char.unexploredOwn and char.unexplored then drawn.unexplored = char.unexplored end
   return drawn
 end
+-- The game's two map coordinates (its Map/Extras.lua, 0.8.15): while OpenMap's own coordinates
+-- are on it holds them at "0" and keeps the player's values in its per-character table
+-- (char.cvars); when its coordinates go off, and at logout, the kept values go back. A setting
+-- this client does not have is not held.
+function openMapHolds(module)
+  -- (the real one makes its table of kept values at once; here only when there is one to keep,
+  -- so that a client without the two settings leaves no trace)
+  for _, name in ipairs(openMapCoords) do
+    local kept = module.char.cvars
+    if module.db.coords then
+      local was = C_CVar.GetCVar(name)
+      if was ~= nil then
+        if not (kept and kept[name] ~= nil) and was ~= "0" then
+          if not kept then kept = {}; module.char.cvars = kept end
+          kept[name] = was
+        end
+        C_CVar.SetCVar(name, "0")
+      end
+    elseif kept and kept[name] ~= nil then
+      local was = kept[name]; kept[name] = nil; C_CVar.SetCVar(name, was)
+    end
+  end
+end
+function openMapLetsGo(module)
+  for name, was in pairs(module.char.cvars or {}) do module.char.cvars[name] = nil; C_CVar.SetCVar(name, was) end
+end
 function openMapRefresh(self)
   assert(self == openMapModule and openMapBuilt, "mod:Refresh(), on a map that is built")
   if openMapError then error(openMapError) end
   if combat then openMapInCombat = true end
   openMapRefreshes = openMapRefreshes + 1; openMapDrawn = openMapDraws(self)
+  openMapHolds(self)
+end
+-- its minimap button follows the setting (mod.RefreshLauncher(), a plain function; not a public one)
+function openMapLauncher(...)
+  assert(select("#", ...) == 0, "mod.RefreshLauncher(), without arguments")
+  if openMapLauncherError then error(openMapLauncherError) end
+  openMapLaunchers = openMapLaunchers + 1
+  openMapButton = openMapModule.db.minimapButton and true or false
 end
 -- what OpenMap does by itself a little after login: it builds its map and draws it with its settings
 function openMapBuilds() openMapBuilt = true; openMapDrawn = openMapDraws(openMapModule) end
@@ -913,6 +990,8 @@ function logout()
   profile.qol = copy(world.ofa.qol)
   profile.windowAlpha, profile.nearbyAlertsEnabled = world.ofa.window.alpha, world.ofa.nearbyAlertsEnabled
   world.ofa.profiles[me.ofa.profile] = profile
+  -- (and OpenMap gives the game's two map coordinates back what it kept of them)
+  if openMapModule then openMapLetsGo(openMapModule) end
   -- (and Forever Fishing, where it has run, puts back what its fishing bar applied)
   if world.prompts and ForeverFishing and ForeverFishing.db then ffCloseBar() end
 end
@@ -1024,8 +1103,83 @@ function ffCloseBar()
   end
   db.soundRestore = nil
 end
--- Baganator's settings: LittleTurtle leaves them alone, also unread
-local function untouchable() return setmetatable({}, { __index = function() baganatorTouched = baganatorTouched + 1 end, __newindex = function() baganatorTouched = baganatorTouched + 1 end }) end
+-- Baganator (871), written from docs/notes/baganator-auctionator.md, not from its code.
+-- BAGANATOR_CONFIG.Profiles[name] is a profile, for the account; BAGANATOR_CURRENT_PROFILE is the
+-- name of the character's. It reads both once, at its own load, which comes before LittleTurtle's:
+-- a name it does not have becomes "DEFAULT". `bagsLive` is the profile it works with from then on:
+-- a name written into BAGANATOR_CURRENT_PROFILE later changes nothing until the next load.
+-- A profile it starts to use gets every setting it lacks (top-level only) and its migrations.
+bagsDefaults = { seen_welcome = 0, bag_view_type = "single", bank_view_type = "single", sort_method = "type", current_skin = "blizzard", reduce_spacing = false,
+  category_horizontal_spacing_2 = 0.3, auto_sort_on_open = false, icon_grey_junk = false, icon_mark_unusable = false, bag_view_width = 12, junk_plugin = "poor_quality",
+  migrated_sort_method = false, category_migration = 0, category_default_import = 0, category_display_order = {}, category_sections = {}, auto_open = {},
+  icon_top_left_corner_array = { "junk", "item_level" }, icon_corners_auto_insert_applied = {}, bag_view_position = { "BOTTOMRIGHT", -30, 85 },
+  buttons = { bank = "default", guild = "hide", allCharacters = "default", bagSlots = "default", lockItems = "hide", swap = "hide", toggleGrouping = "hide", transfer = "default", sort = "default", customise = "default" } }
+bagsDefaultOrder = { "default_auto_recents", "----", "default_hearthstone", "_1", "default_weapon", "__end", "default_other" }
+local function bagsSettle(profile)
+  for key, value in pairs(bagsDefaults) do if profile[key] == nil then profile[key] = copy(value) end end
+  -- a profile in an older category format: its sections end up named by their numbers
+  if profile.category_migration < 5 then
+    for _, entry in ipairs(profile.category_display_order) do
+      local number = entry:match("^_(%d+)$")
+      if number then profile.category_sections[number] = { name = number } end
+    end
+    profile.category_migration = 5
+  end
+  -- a list that has not had its newest default, and that it takes for untouched: replaced, "Recent" first
+  if profile.category_default_import < 3 then
+    if #profile.category_display_order == 0 then profile.category_display_order, profile.category_sections = copy(bagsDefaultOrder), { ["1"] = { name = "EQUIPMENT" } } end
+    profile.category_default_import = 3
+  end
+  -- its sort method moved to a newer setting, once per profile
+  if not profile.migrated_sort_method then profile.migrated_sort_method = true; bagsSortMoves = bagsSortMoves + 1 end
+  -- a junk source that is not registered gives way to one that is
+  if not bagsJunk[profile.junk_plugin] and next(bagsJunk) then profile.junk_plugin = next(bagsJunk) end
+end
+-- Baganator.API.ImportString(text, name), its public function: the JSON form of its profile
+-- export. It makes the profile, or replaces one of that name, switches to it at once, and says
+-- thanks in chat. It raises an error when the text is not an export of its own. A test can make
+-- it fail: bagsImportError "early" (before anything is done), "late" (the profile is made and
+-- switched to, then a listener breaks), "nothing" (it returns without doing anything).
+local function bagsImport(text, name)
+  assert(type(text) == "string" and type(name) == "string", "Baganator.API.ImportString(text, name)")
+  bagsImports = bagsImports + 1
+  if combat then bagsInCombat = true end
+  if not bagsBuilt then bagsTooEarly = true end   -- (a change of theme rebuilds windows that are only built at its PLAYER_LOGIN)
+  if bagsImportError == "early" then error("Invalid Baganator import") end
+  if bagsImportError == "nothing" then return end
+  local data = text:sub(1, 1) == "{" and jsonDecode(text) or nil
+  if type(data) ~= "table" or data.addon ~= "Baganator" then error("Invalid Baganator import") end
+  if data.version <= 2 or data.kind ~= "profile" then bagsNotAProfile = true return end   -- (taken for a category list: no profile is made)
+  data.addon, data.version, data.kind = nil, nil, nil
+  bagsImported = copy(data)
+  BAGANATOR_CONFIG.Profiles[name] = data
+  BAGANATOR_CURRENT_PROFILE, bagsLive = name, data
+  if bagsImportError == "late" then error("a listener broke") end
+  bagsSettle(data)
+  print("Baganator: thanks")
+end
+-- its load
+local function bagsLoad()
+  if type(BAGANATOR_CONFIG) ~= "table" then BAGANATOR_CONFIG = { Profiles = { DEFAULT = {} }, CharacterSpecific = {}, Version = 1 } end
+  if BAGANATOR_CURRENT_PROFILE == nil or BAGANATOR_CONFIG.Profiles[BAGANATOR_CURRENT_PROFILE] == nil then BAGANATOR_CURRENT_PROFILE = "DEFAULT" end
+  bagsLive = BAGANATOR_CONFIG.Profiles[BAGANATOR_CURRENT_PROFILE]
+  bagsSettle(bagsLive)
+  bagsWelcomeDue = bagsLive.seen_welcome < 1
+  Baganator = { API = { ImportString = bagsImport } }
+end
+-- its welcome window: opening it marks it as seen and leaves the bag view of the profile in use
+-- on one grid; each "Choose" button writes both view types of the profile in use and closes it
+local function bagsWelcome()
+  bagsLive.seen_welcome, bagsLive.bag_view_type = 1, "single"
+  show("bagsWelcome")
+  Baganator_WelcomeFrame = { shown = true, IsShown = function(self)
+    assert(self == Baganator_WelcomeFrame, "frame:IsShown()")
+    if bagsWelcomeBroken then error("the frame broke") end
+    return self.shown
+  end }
+end
+function bagsChoose(view) bagsLive.bag_view_type, bagsLive.bank_view_type = view, view; Baganator_WelcomeFrame.shown = false end
+function bagsCloseWelcome() Baganator_WelcomeFrame.shown = false end
 
 -- The addons that load before LittleTurtle, once their files and their own ADDON_LOADED have run.
 function promptsEarly(c, o)
@@ -1046,12 +1200,36 @@ function promptsEarly(c, o)
     for name, value in pairs(trackerDefaults) do if world.questie[name] == nil then world.questie[name] = value end end
     world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
     Questie.db.global, Questie.started = world.questieGlobal, nil
+    if world.questieProfiles then
+      local db, profiles = Questie.db, world.questieProfiles
+      db.sv = { profiles = profiles }
+      local current = c.questieProfile or "Default"
+      local function use(name)
+        local profile = profiles[name] or {}
+        profiles[name] = profile
+        for key, value in pairs(world.questieProfileDefaults) do
+          if profile[key] == nil then profile[key] = copy(value) end
+        end
+        current, c.questieProfile, db.profile = name, name, profile
+      end
+      function db:GetCurrentProfile() return current end
+      function db:SetProfile(name)
+        assert(Questie.started == true and not combat, "a profile switch must wait for Questie and combat")
+        if world.questieSwitchFails then error("Questie could not switch") end
+        use(name)
+      end
+      use(current)
+    end
   end
   -- QuestieTrace: its code's table, and its saved variables, which are nil on a new install
   if world.addons.QuestieTrace then QuestieTraceCore, QuestieTrace = {}, world.trace end
   -- Forever Fishing: its namespace; its settings are only built at its PLAYER_LOGIN
   if world.addons.ForeverFishing then ForeverFishing, ForeverFishingDB = {}, world.ff end
-  if world.addons.Baganator then BAGANATOR_CONFIG = untouchable() end
+  -- Baganator: its saved variables are loaded and its own ADDON_LOADED has run
+  BAGANATOR_CONFIG, BAGANATOR_CURRENT_PROFILE, Baganator, Baganator_WelcomeFrame, bagsLive = nil, nil, nil, nil, nil
+  bagsImports, bagsInCombat, bagsTooEarly, bagsBuilt, bagsNotAProfile, bagsImported, bagsSortMoves, bagsJunk = 0, false, false, false, false, nil, 0, {}
+  bagsRan = world.addons.Baganator and true or false
+  if bagsRan then BAGANATOR_CONFIG, BAGANATOR_CURRENT_PROFILE = world.bags and plain(world.bags) or nil, c.bagsProfile; bagsLoad() end
   ofaOwnNews = OneForAll and OneForAll.ShowNews   -- OneForAll's own function, to tell it from a stand-in
   if promptsTweak then promptsTweak("early", c) end   -- a test's own changes to what the addons are like
 end
@@ -1073,6 +1251,24 @@ function promptsLogin(o)
     local okDue, due = pcall(function() return OneForAll.WelcomeDue() end)
     if okDue and due then C_Timer.After(4, OneForAll.ShowWelcome)
     elseif OneForAll.ShowNews and OneForAllDB.newsSeen ~= ofaNewsId then C_Timer.After(6, OneForAll.ShowNews) end
+  end
+  -- Baganator: its bag windows are built now, and the one in use fills in when the bags open by
+  -- themselves, where the profile in use does not say. Its welcome window opens a frame later
+  -- when it was due at its load. OneForAll registers its junk source and its upgrade arrow now:
+  -- the arrow goes into the profile in use once (a profile made later is not offered it), and a
+  -- junk source that is not registered gives way to it.
+  if Baganator then
+    bagsBuilt = true
+    for what, opens in pairs({ merchant = true, bank = true, mail = false }) do if bagsLive.auto_open[what] == nil then bagsLive.auto_open[what] = opens end end
+    if bagsWelcomeDue then C_Timer.After(0, bagsWelcome) end
+    if OneForAll then
+      bagsJunk.oneforall_junk = true
+      if not bagsJunk[bagsLive.junk_plugin] then bagsLive.junk_plugin = "oneforall_junk" end
+      if not bagsLive.icon_corners_auto_insert_applied.oneforall_upgrade then
+        bagsLive.icon_corners_auto_insert_applied.oneforall_upgrade = true
+        table.insert(bagsLive.icon_top_left_corner_array, 1, "oneforall_upgrade")
+      end
+    end
   end
   -- OpenMap: a new install is asked to choose its map when the map first opens; an install that
   -- had settings is never asked. After an update it says so, unless the notes were seen.
@@ -1239,11 +1435,11 @@ featureKeys = { "layout", "keybinds", "settings", "oneforall" }
 function scheme(p1, p2, p3, px, base)
   local e = copy(base or defaultBindings)
   -- unbound by command: action bar paging, the default pet bar keys, the six displaced defaults
-  local displaced = { TOGGLEUI = true, SITORSTAND = true, TOGGLECHARACTER0 = true, NAMEPLATES = true, TARGETLASTHOSTILE = true, REPLY = true }
+  local displaced = { TOGGLEUI = true, SITORSTAND = true, TOGGLECHARACTER0 = true, NAMEPLATES = true, TARGETLASTHOSTILE = true, REPLY = true, TOGGLEPINGLISTENER = true }
   for k, c in pairs(copy(e)) do
     if c:find("^ACTIONPAGE%d$") or c == "PREVIOUSACTIONPAGE" or c == "NEXTACTIONPAGE" or c:find("^BONUSACTIONBUTTON%d+$") or displaced[c] then e[k] = nil end
   end
-  e.G, e.A, e.D = "INTERACTTARGET", "STRAFELEFT", "STRAFERIGHT"
+  e.G, e.A, e.D, e.BUTTON5 = "INTERACTTARGET", "STRAFELEFT", "STRAFERIGHT", "TOGGLEPINGLISTENER"
   for _, k in ipairs({ "5", "6", "7", "8", "9", "0", "-", "=" }) do e[k] = nil end
   for i, k in ipairs({ "Z", "X", "C", "V", "Q", "E", "R", "F", "1", "2", "3", "4" }) do
     e[p1..k], e[p2..k], e[p3..k] = "ACTIONBUTTON"..i, "MULTIACTIONBAR1BUTTON"..i, "MULTIACTIONBAR2BUTTON"..i
@@ -1283,6 +1479,19 @@ function allApplied()
 end
 ''')
 lua.globals().tocFiles = lua.table_from([f"{root}/{f}" for f in files])
+# the game's JSON reader, as Baganator uses it for an import: strict JSON, or nil
+import json
+def _lua_value(v):
+    if isinstance(v, dict): return lua.table_from({k: _lua_value(x) for k, x in v.items()})
+    if isinstance(v, list): return lua.table_from([_lua_value(x) for x in v])
+    return v
+def _json_decode(text):
+    def bad(_): raise ValueError("not JSON")
+    try: return _lua_value(json.loads(text, parse_constant=bad))
+    except ValueError: return None
+lua.globals().jsonDecode = _json_decode
+# the Baganator profile's data file as text: nothing personal may be in it
+lua.globals().bagsDataFile = open(f"{root}/Modules/OtherAddonsBaganatorData.lua", encoding="utf-8").read()
 # what players read outside the game: the help window sends them there for how things work
 lua.globals().readme = open(f"{root}/README.md", encoding="utf-8").read()
 lua.globals().curseforge = open(f"{root}/docs/curseforge-description.md", encoding="utf-8").read()
@@ -1325,7 +1534,7 @@ do
   -- every checkbox and dropdown is on a page, once
   local VARIABLES = { "LittleTurtle_Layout_enabled", "LittleTurtle_Keybinds_enabled", "LittleTurtle_GameSettings_enabled", "LittleTurtle_OneForAllSetup_enabled",
     "LittleTurtle_MapMarks_enabled", "LittleTurtle_OtherAddons_enabled", "LittleTurtle_MinimapButtons_enabled", "LittleTurtle_MinimapButtons_button",
-    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled" }
+    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled", "LittleTurtle_Tooltip_hideHealthBar" }
   local DROPDOWNS = { "LittleTurtle_Keybinds_bar1", "LittleTurtle_Keybinds_bar2", "LittleTurtle_Keybinds_bar3", "LittleTurtle_Keybinds_extra" }
   local function allThere(what, withDropdowns)
     local count, total = {}, 0
@@ -1353,7 +1562,8 @@ do
   local buttons = { "# Minimap buttons", turtleBox, "> "..keep }
   local areaRow = "LittleTurtle_PartyQuests_area=Only quests for this area"
   local tipRow = "LittleTurtle_Tooltip_enabled=Hide the mouse tooltip at once"
-  local party = { "# Party quest sharing", share, "> "..shareButton, "> "..areaRow, mark, "# Tooltip", tipRow }
+  local tipHealth = "LittleTurtle_Tooltip_hideHealthBar=Hide the tooltip's health bar"
+  local party = { "# Party quest sharing", share, "> "..shareButton, "> "..areaRow, mark, "# Tooltip", tipRow, tipHealth }
   -- the tree the owner approved (2026-12-01): a main page of switches and two buttons, and the
   -- modifier dropdowns on a page of their own
   local main = list(help, "# Set up for you", layout, keybinds, "> "..change, afterKeys, buttons, party)
@@ -1386,7 +1596,7 @@ do
     { "Modifier keys [Change]", "Pick the key you hold for each action bar: none, Ctrl, Shift or Alt." },
     { "Game settings", "Shows action bars 2 and 3 and turns on handy options such as auto-loot. Off: the values you had before come back." },
     { "Quest and vendor helpers", "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before." },
-    { "Map marks", "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before." },
+    { "Map marks", "OpenMap sends new pins and notes to your party or raid and adds group pins. Change it under Pins and quill. Off: settings go back to how they were before." },
     -- (the one switch that makes an addon send something to other players says so where it is flipped)
     { "Other addons' setup", "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before." },
     { "Minimap buttons" },
@@ -1399,6 +1609,7 @@ do
     { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
     { "Tooltip" },
     { "Hide the mouse tooltip at once", "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does." },
+    { "Hide the tooltip's health bar" },
   }, "the main page's texts")
   local swaps = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two."
   identical(texts(subpanel), {
@@ -1625,7 +1836,7 @@ do
   -- A client without parent and child rows: every row is there, flat, and a label that leaned
   -- on the row above it stands by itself.
   local keepFlat = "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind the turtle"
-  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, areaRow, mark, "# Tooltip", tipRow }
+  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, areaRow, mark, "# Tooltip", tipRow, tipHealth }
   noNesting = true
   fallback("without parent and child rows", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {}); allThere("without parent and child rows")
   local flatDropdowns = { "LittleTurtle_Keybinds_bar1:Keybindings: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybindings: Action bar 2",
@@ -1668,18 +1879,18 @@ do
   -- a client without the game's header: the same rows in the same order, on both pages
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow)
+  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow, tipHealth)
   fallback("without the header function", noHeaders, dropdowns, 8, keyRows); allThere("without the header function")
   CreateSettingsListSectionHeaderInitializer = realHeader
   -- when the category comes back without a layout there is nothing to add headers or a button
   -- to: the dropdowns sit on the main page
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow), nil, 7, DROPDOWNS); allThere("without a layout")
+  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow, tipHealth), nil, 7, DROPDOWNS); allThere("without a layout")
   Settings.RegisterVerticalLayoutCategory = realRegister
   -- and with nothing but the checkboxes: one flat list of the thirteen, nothing raised
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = true, nil, nil, nil, nil
-  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow), nil, 0, {}); allThere("with nothing but checkboxes", false)
+  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow, tipHealth), nil, 0, {}); allThere("with nothing but checkboxes", false)
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = false, realButton, realHeader, realSub, realDropdown
   -- without the Settings functions the page is skipped, and nothing is raised
   local realAddOn = Settings.RegisterAddOnSetting
@@ -1703,7 +1914,7 @@ do
   -- flat, an option names its module; without headers the switch reads as the module's title
   noNesting, CreateSettingsListSectionHeaderInitializer = true, nil
   rebuild()
-  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow,
+  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow, tipHealth,
     "LittleTurtle_Scratch_enabled=Scratch feature", "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", "LittleTurtle_Joiner_pick:Joiner: Pick"), "two more modules, flat")
   noNesting, CreateSettingsListSectionHeaderInitializer = false, realHeader
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
@@ -1730,7 +1941,12 @@ do
     assert((hidden == 1) == (tip.owner == nil and not tip.fading))
     return hidden == 1
   end
-  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 0, "on by default, one switch, no options")
+  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 1 and T.db.hideHealthBar, "both tooltip settings on by default")
+  assert(GameTooltipStatusBar.alpha == 0, "the health bar is hidden")
+  tick("LittleTurtle_Tooltip_hideHealthBar", false)
+  assert(GameTooltipStatusBar.alpha == 1, "turning off the health bar option restores it")
+  tick("LittleTurtle_Tooltip_hideHealthBar", true)
+  assert(GameTooltipStatusBar.alpha == 0, "turning on the option hides it again")
   local hookedFade = tip.FadeOut
   assert(hookedFade ~= gameTooltipFadeOut, "hooked at login")
   assert(leave(atMouse), "at the mouse: hidden at once")
@@ -1741,7 +1957,7 @@ do
   SharedTooltipDefaultContainer = nil
   -- the switch: off is the game's behaviour at once, on is back at once; the hook is put in once
   tick("LittleTurtle_Tooltip_enabled", false)
-  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading, "off: the game fades it")
+  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading and GameTooltipStatusBar.alpha == 1, "off: default fade and health bar")
   assert(tip.FadeOut == hookedFade, "switching off takes no hook out")
   tick("LittleTurtle_Tooltip_enabled", true)
   assert(T.enabled and tip.FadeOut == hookedFade and leave(atMouse), "on again: no second hook, and hidden once")
@@ -2170,7 +2386,7 @@ do
   -- LittleTurtle's keys win over what was on them, and the commands it moves lose their other
   -- keys, also one the player gave them (sit, which goes to Alt-X)
   assert(bound.Q == "ACTIONBUTTON5" and bound.V == "ACTIONBUTTON4" and bound["ALT-T"] == "REPLY" and bound["SHIFT-MOUSEWHEELUP"] == nil and bound["SHIFT-UP"] == nil)
-  assert(bound.BUTTON5 == nil and bound["ALT-X"] == "SITORSTAND" and select("#", GetBindingKey("SITORSTAND")) == 1)
+  assert(bound.BUTTON5 == "TOGGLEPINGLISTENER" and bound["ALT-X"] == "SITORSTAND" and select("#", GetBindingKey("SITORSTAND")) == 1)
   -- what is written down as changed: every key that now differs from the snapshot, and no other
   identical(store().touched, differing(mine, bound), "the changed keys")
   local touched = store().touched
@@ -3076,9 +3292,9 @@ do
   local function keysPage(modifiers, others)
     local lines = { "Every action bar uses the same keys, laid out like your keyboard:", "    1 2 3 4", "    Q E R F", "    Z X C V", "Modifiers:" }
     for _, line in ipairs(modifiers) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- A / D: strafe"
+    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- BUTTON5: ping"; lines[#lines + 1] = "- A / D: strafe"
     for _, line in ipairs(others) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Change the modifiers in the options. Your old keys come back when you switch this off."
+    lines[#lines + 1] = "Change modifiers in Options. Off restores your old keys."
     return lines
   end
   reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Ctrl", "- Action bar 3: Shift", "- Pet/Stance/Totem: Alt + 1 2 3 4 Q E R F" },
@@ -3102,7 +3318,7 @@ do
   reads(w.body._text, {
     "Shows action bars 2 and 3 and turns on:",
     "- Auto-loot", "- Class-coloured nameplates", "- Health and mana numbers", "- Experience bar text", "- Target of target", "- Cooldown numbers", "- Combined bags",
-    "- Party power bars", "- Floating combat text",
+    "- Party power bars", "- Floating combat text", "- Interact key, action targeting and Relaxed Ping",
     "",
     "Not on this client:",          -- real information: two of the settings do not exist here
     "- swing timer",
@@ -3311,6 +3527,25 @@ do
   for _, entry in ipairs(ns.keybindData.extraTail) do assert(help.commands[entry[2]], "no word for "..entry[2]) end
   for _, section in ipairs(ns.keybindData.sections) do assert(help.sections[section.key], "no name for "..section.key) end
   assert(help.sections.extra == "Pet/Stance/Totem")
+  do
+    newWorld()
+    local roll = { ClearAllPoints = function(self) self.anchor = nil end, SetPoint = function(self, ...) self.anchor = { ... } end }
+    GroupLootContainer = { rollFrames = { roll } }
+    GroupLootContainer_Update = function(container) container.rollFrames[1]:SetPoint("CENTER", container, "BOTTOM", 0, 50) end
+    login("Aly"); runTimers()
+    assert(roll.anchor[1] == "BOTTOM" and roll.anchor[2] == UIParent and roll.anchor[4] == -398 and roll.anchor[5] == -716)
+    combat = true; GroupLootContainer_Update(GroupLootContainer)
+    assert(roll.anchor[1] == "CENTER", "never move roll frames in combat")
+    combat = false; fire("PLAYER_REGEN_ENABLED")
+    assert(roll.anchor[1] == "BOTTOM")
+    me.activeLayout = 1; fire("EDIT_MODE_LAYOUTS_UPDATED")
+    assert(roll.anchor[1] == "CENTER", "another layout uses the game's anchors")
+    me.activeLayout = 3; fire("EDIT_MODE_LAYOUTS_UPDATED")
+    assert(roll.anchor[1] == "BOTTOM")
+    lt("restore layout")
+    assert(roll.anchor[1] == "CENTER")
+    GroupLootContainer, GroupLootContainer_Update = nil, nil
+  end
   say("INTRO OK")
 end
 ''')
@@ -3857,10 +4092,14 @@ do
   end
   local fiveParts = copy(allParts); fiveParts.openmap = { "applied" }
   -- its entrances are on already when it is first installed, so they are not in the backup
-  local openMapBackup = { flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }
+  local openMapBackup = omb{ flight = true, boats = true, zeppelins = true, guild = true, unexplored = "show" }
   local landmarksBackup = { lmFlight = true, lmTransport = true, lmDungeons = true }
   want = {}; for _, icon in ipairs(data().openMap) do want[icon[1]] = icon[2] end
-  identical(want, { flight = false, boats = false, zeppelins = false, guild = false, icons = true, unexplored = "hide" }, "OpenMap's settings")
+  identical(want, { flight = false, boats = false, zeppelins = false, guild = false, icons = true, unexplored = "hide",
+    -- the owner's own settings, for everyone (2026-12-02)
+    playerArrowOnTop = true, allQuests = false, updateNotice = false, pinsShareGroup = true, pinsGroupAdd = true, coords = false, zoomHidePins = true,
+    moveFade = 0.8, soften = true, reopenView = "zoom", explore = true, minimapButton = true, chart = true }, "OpenMap's settings")
+  local function owners(t) for k in pairs(openMapOwners) do t[k] = want[k] end return t end   -- t with those thirteen as they are set
 
   -- the first login: its targets are set, each saved first; OpenMap is told through its own
   -- refresh, so no reload is wanted. The player had already switched its zeppelins off.
@@ -3876,9 +4115,9 @@ do
   -- its entrances end on, unexplored areas hidden; the backup holds only what had another value,
   -- and the text "show" as it was, not a boolean
   assert(icons().icons == true and icons().unexplored == "hide")
-  identical(store().openmap, { flight = true, boats = true, guild = true, unexplored = "show" }, "OpenMap's backup: only what had another value")
+  identical(store().openmap, omb{ flight = true, boats = true, guild = true, unexplored = "show" }, "OpenMap's backup: only what had another value")
   local expectedIcons = copy(openMapDefaults); expectedIcons.flight, expectedIcons.boats, expectedIcons.zeppelins, expectedIcons.guild = false, false, false, false
-  expectedIcons.unexplored = "hide"
+  expectedIcons.unexplored = "hide"; owners(expectedIcons)
   identical(icons(), expectedIcons, "nothing else of OpenMap's: its level ranges, routes, friends, the group, the coordinates, zone levels, its townsfolk")
   assert(openMapRefreshes == 1 and equal(openMapDrawn, expectedIcons), "OpenMap drew again, once, after every value was written")
   identical(OpenMapCharDB, { worldmap = {} }, "nothing is written into OpenMap's per-character settings")
@@ -3922,9 +4161,9 @@ do
   -- unexplored areas darkened by now: both are saved as they are, and come back as they were
   icons().icons = false; icons().unexplored = "dim"
   tick("LittleTurtle_MapMarks_enabled", true)
-  assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a fresh backup")
+  assert(iconsSet()); identical(store().openmap, omb{ flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a fresh backup")
   -- the backup goes through the saved variables file and back
-  logout(); login("Aly"); identical(store().openmap, { flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a text survives the file")
+  logout(); login("Aly"); identical(store().openmap, omb{ flight = true, boats = true, guild = true, icons = false, unexplored = "dim" }, "a text survives the file")
   lt("restore mapmarks")
   assert(icons().icons == false and icons().unexplored == "dim" and icons().zeppelins == false and icons().flight == true and icons().boats == true and icons().guild == true and store() == nil)
   assert(landmark("lmDungeons") == true, "and OneForAll draws the entrances again")
@@ -4002,6 +4241,10 @@ do
   table.insert(toCome, 9, "- Dungeon entrances: OneForAll"); table.insert(toCome, 10, "- The map itself: OpenMap")
   reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
   local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
+  for _, line in ipairs({ "", "- New pins and their notes go to your party or raid.",
+    "- Pins from your group are added automatically.", "- Switch these off under OpenMap menu > Pins and quill." }) do
+    withMap[#withMap + 1] = line
+  end
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false)
   chat, ofaRefreshes = {}, 0
@@ -4084,14 +4327,14 @@ do
   -- a setting this version of OpenMap does not have: the others are set, and the remark names it
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.guild = nil; runTimers()
   assert(icons().guild == nil and icons().flight == false and icons().icons == true and icons().unexplored == "hide" and #errors == 0)
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show" })
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show" })
   assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: guild members)" and said("Except: OpenMap, not in this version of it: guild members"))
   lt("restore mapmarks"); assert(icons().guild == nil and icons().flight == true and icons().unexplored == "show" and store() == nil)
   -- a version without the two that are not switched off. Without its switch for the entrances
   -- there is no knowing that it draws them, so OneForAll's stay
   marksWorld(withOpenMap); login("Aly", { wait = false }); OpenMapDB.worldmap.icons = nil; OpenMapDB.worldmap.unexplored = nil; runTimers()
   assert(icons().icons == nil and icons().unexplored == nil and icons().flight == false and #errors == 0)
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, guild = true })
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, guild = true })
   assert(noted("mapmarks") == "Applied (OpenMap, not in this version of it: dungeon and raid entrances, unexplored areas)")
   assert(world.ofa.qol.lmDungeons == nil and ofaRefreshes == 2 and equal(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }), "OneForAll's entrances are left alone")
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false, "also after /lt oneforall")
@@ -4234,24 +4477,27 @@ do
   local function before()
     marksWorld(withOpenMap); login("Aly")
     icons().icons, icons().unexplored = false, "show"; store().openmap = { flight = true, boats = true, zeppelins = true, icons = true, guild = true }
+    for key, old in pairs(openMapOwners) do icons()[key] = old end   -- (and nothing of the owner's settings of 2026-12-02 yet)
     realOneForAll.QoL.Set("lmDungeons", nil); store().oneforall.LittleTurtle.lmDungeons = nil
     legacy()   -- that version kept no ledger: the first login with this one takes things as they are
     logout(); login("Aly")
   end
   before()
-  -- nothing by itself, and until it is applied again OneForAll keeps the entrances (also after /lt oneforall)
-  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 0 and ofaRefreshes == 0 and #chat == 0)
+  -- neither moves by itself, and until it is applied again OneForAll keeps the entrances (also
+  -- after /lt oneforall). What v2 did not set at all comes in at that login, each thing saved first.
+  assert(icons().icons == false and icons().unexplored == "show" and world.ofa.qol.lmDungeons == nil and openMapRefreshes == 1 and ofaRefreshes == 0)
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = true, guild = true }); openMapRefreshes = 0
   lt("oneforall"); assert(world.ofa.qol.lmDungeons == nil and world.ofa.qol.lmFlight == false and icons().icons == false)
   -- /lt mapmarks moves to the new targets; the backup keeps what was there before LittleTurtle
   lt("mapmarks")
   assert(iconsSet() and marksSet() and openMapRefreshes == 1 and openMapDrawn.icons == true and openMapDrawn.unexplored == "hide")
-  identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = true, guild = true, unexplored = "show" }, "the first backup of the entrances stays; unexplored areas join it")
+  identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = true, guild = true, unexplored = "show" }, "the first backup of the entrances stays; unexplored areas join it")
   identical(store().oneforall, { LittleTurtle = landmarksBackup })
   lt("restore mapmarks"); assert(equal(icons(), openMapDefaults) and landmark("lmDungeons") == true and store() == nil, "everything as it was before LittleTurtle")
   -- the same account when the player had OpenMap's entrances off before LittleTurtle: that
   -- version saved nothing for them, so this one saves the "off" it finds, and puts that back
   before(); store().openmap.icons = nil
-  lt("mapmarks"); assert(iconsSet()); identical(store().openmap, { flight = true, boats = true, zeppelins = true, icons = false, guild = true, unexplored = "show" })
+  lt("mapmarks"); assert(iconsSet()); identical(store().openmap, omb{ flight = true, boats = true, zeppelins = true, icons = false, guild = true, unexplored = "show" })
   lt("restore mapmarks"); assert(icons().icons == false and icons().flight == true and icons().unexplored == "show" and landmark("lmDungeons") == true)
   -- and a second character on that account leaves it all as it is, like any part that is set already
   before(); logout(); login("Bo")
@@ -4339,8 +4585,7 @@ do
   world.addons.ShortestPathForever = nil; ShortestPathForeverDB = nil
   local worst = helpPage("Map marks")
   assert(begins(worst, "|cffffd100Couldn't be brought up to date: this did not work") and worst:find("...|r\n- /lt mapmarks tries again.\n\n|cffffd100The town marks are missing: this needs Shortest Path.|r\n- Enable it again, or switch Map marks off.\n\nOne addon draws", 1, true)
-    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- Questie's nameplate icons: failed (this did not work at all and...).\n"
-      .. "- OneForAll: failed (this did not work at all and...).\n- OpenMap: not in this version of it: guild members.\n- /lt mapmarks tries again.\n\n", 1, true)
+    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- and 4 more\n\n", 1, true)
     and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
     and worst:sub(-15) == "OpenMap choice.", worst)
   fits("everything gone wrong at once")
@@ -4729,7 +4974,34 @@ do
   some[9] = questIcon({ kind = "complete" }); assert(some[9]:GetName() == "QuestieFrame10")
   lt("restore mapmarks"); assert(#errors == 0); identical(levels(some), { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036, 2056 })
   marksWorld(withOpenMap); login("Aly")
-  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true), "the switch's tooltip")
+  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("OpenMap sends new pins and notes to your party or raid", 1, true), "the switch's tooltip")
+  do
+    marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks)
+    local player, cursor, minimap = "worldMapShowPlayerCoords", "worldMapShowCursorCoords", "minimapShowPlayerCoords"
+    world.cvars[player], world.cvars[cursor], world.cvars[minimap] = "1", "0", "1"
+    login("Aly", { wait = false })
+    assert(world.cvars[player] == "0" and OpenMapCharDB.worldmap.cvars[player] == "1", "OpenMap starts by holding the game's coordinates")
+    world.spf.arrowLabel = "distance"
+    local tracker = { placement = "under", attached = true, locked = false }
+    ForeverTrackerHost = {
+      GetSettings = function() return tracker end,
+      SavePosition = function(x, y) tracker.x, tracker.y, tracker.attached = x, y, false end,
+      SetPlacement = function(placement) tracker.placement, tracker.x, tracker.y, tracker.attached = placement, nil, nil, true end,
+      SetLocked = function(value) tracker.locked = value end,
+    }
+    runTimers()
+    assert(OpenMapDB.worldmap.coords == false and OpenMapCharDB.worldmap.cvars[player] == nil,
+      ("OpenMap coordinates: %s / held %s / refreshes %d / reason %s / errors %s"):format(tostring(OpenMapDB.worldmap.coords),
+        tostring(OpenMapCharDB.worldmap.cvars[player]), openMapRefreshes, tostring(st("mapmarks").reason), table.concat(errors, " | ")))
+    assert(world.cvars[player] == "0" and world.cvars[cursor] == "0" and world.cvars[minimap] == "0",
+      ("coordinate values: %s / %s / %s (%s)"):format(world.cvars[player], world.cvars[cursor], world.cvars[minimap], tostring(st("mapmarks").reason)))
+    identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "the original game values, before OpenMap held them")
+    assert(tracker.x == 0 and tracker.y == 0 and tracker.locked and world.spf.arrowLabel == "both")
+    lt("restore mapmarks")
+    assert(OpenMapDB.worldmap.coords == true and world.cvars[minimap] == "1" and OpenMapCharDB.worldmap.cvars[player] == "1")
+    assert(tracker.x == nil and tracker.y == nil and not tracker.locked and world.spf.arrowLabel == "distance")
+    ForeverTrackerHost = nil
+  end
   say("MARKS OK")
 end
 ''')
@@ -5274,7 +5546,7 @@ do
   identical(mstore().oneforall, { Default = { lmFlight = true, lmDungeons = true } })
   -- OpenMap: a text, a new switch, and one given back; told once
   assert(icons().unexplored == "dim" and icons().routes == true and icons().guild == true and icons().flight == false and icons().icons == true)
-  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  identical(mstore().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
   assert(openMapRefreshes == 1 and openMapDrawn.unexplored == "dim" and openMapDrawn.routes == true and openMapDrawn.guild == true)
   local marks = LittleTurtleDB.account.ours.mapmarks
   assert(marks["sp.level"] == "important" and marks["sp.townServiceRepair"] == nil and marks["q.Repair"] == true and marks["q.Mailbox"] == nil and marks["om.unexplored"] == "dim"
@@ -5346,7 +5618,7 @@ do
   identical(mstore().oneforall, { Default = { lmFlight = true, lmTransport = true } }); identical(LittleTurtleDB.account.theirs, { mapmarks = { ["om.icons"] = true } })
   assert(line():find("brought up to date: Map marks. What you had changed by hand was left as you have it.", 1, true), line())
   t = page(6)
-  assert(t:find("\n- Dungeon entrances: OneForAll\n- The map itself: OpenMap\n- Everything else: OneForAll\n\nLeft as you have it:\n- Your changes in OpenMap.", 1, true) and not t:find("nobody", 1, true), t)
+  assert(t:find("\n- Dungeon entrances: OneForAll\n- The map itself: OpenMap\n", 1, true) and t:find("\n\nLeft as you have it:\n- Your changes in OpenMap.", 1, true) and not t:find("nobody", 1, true), t)
   intro().close:Click()
   logout(); login("Aly"); assert(line() == "" and icons().icons == false)
   -- switched on again in OpenMap by the player: the next login hands the entrances back to OpenMap
@@ -5506,6 +5778,7 @@ do
     LittleTurtleDB = { enabled = { Keybinds = false } }
     login("Aly", { layout = 2 }); logout(); legacy()
     local layered, keys = scheme("", "CTRL-", "SHIFT-", "ALT-", mine), {}
+    layered.BUTTON5 = nil -- the v1 scheme moved sit away from this key and had no ping binding
     for key in pairs(layered) do if layered[key] ~= mine[key] then keys[key] = mine[key] or "" end end
     for key in pairs(mine) do if layered[key] ~= mine[key] then keys[key] = mine[key] end end
     for _, key in ipairs({ "ALT-1", "ALT-2", "ALT-3", "ALT-4", "ALT-Q", "ALT-E", "ALT-R", "ALT-F" }) do if keys[key] == nil then keys[key] = "" end end
@@ -5539,7 +5812,7 @@ do
   -- each key's earlier command is written into its backup the first time it is changed
   logout(); newVersion = keysV2
   login("Aly")
-  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"] = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil
+  local expected = copy(layered); expected.BUTTON5 = "TOGGLEPINGLISTENER"; expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"] = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil
   identical(bound, expected, "the later scheme on a v1 setup"); identical(world.bindings, bound); assert(resets == 0 and ops[#ops] == "save 1" and bound.NUMLOCK == "MACRO Autorun")
   local stored = kstore()
   assert(stored.snapshot == nil and stored.keys.H == "OTHERADDON_TOGGLE" and stored.keys.G == "TARGETLASTHOSTILE" and stored.keys["5"] == nil and stored.keys["ALT-T"] == nil and stored.keys["ALT-V"] == nil and stored.keys.Q == "TOGGLEAUTORUN")
@@ -5548,7 +5821,8 @@ do
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle"); identical(world.bindings, mine); assert(clicks.SELFCAST == "CTRL")
   -- /lt keybinds on such a setup still turns it into this version's, as before
   mine, layered = v1Install(); login("Aly"); lt("keybinds")
-  identical(bound, applied(mine)); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
+  local forcedV2 = applied(mine); forcedV2.BUTTON5 = nil
+  identical(bound, forcedV2); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
   -- a v1 player who has changed things by hand: left alone, like on v2
   mine, layered = v1Install(); world.bindings.Z = "MACRO Mine"; world.cvars.statusTextDisplay = "PERCENT"; pins().Mailbox = true
   login("Aly")
@@ -5883,13 +6157,13 @@ do
   newVersion = function(ns) keysV2(ns) settingsV2(ns) marksV2(ns) end
   world.cvars.nameplateShowClassColor = "0"; pins().Innkeeper = true; world.bindings.Z = "MACRO Mine"
   login("Aly")
-  local expected = copy(layered); expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"], expected.Z = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil, "MACRO Mine"
+  local expected = copy(layered); expected.BUTTON5 = "TOGGLEPINGLISTENER"; expected.H, expected.G, expected["5"], expected["ALT-T"], expected["ALT-V"], expected.Z = "INTERACTTARGET", nil, "ACTIONBUTTON5", "MACRO Focus", nil, "MACRO Mine"
   identical(bound, expected, "the later scheme on a v1 setup, at its first login with it"); assert(resets == 0 and defaultKeys() == nil and bound.NUMLOCK == "MACRO Autorun", "no default key is put back, and none looked up")
   assert(kstore().snapshot == nil and kstore().keys.H == "OTHERADDON_TOGGLE" and kstore().keys.G == "TARGETLASTHOSTILE" and kstore().keys["5"] == nil and kstore().keys["ALT-T"] == nil, "its backup is kept its own way")
   assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.chatBubbles == "0" and LittleTurtleDB.account.cvars.chatBubbles == "1" and world.cvars.xpBarText == "0" and world.cvars.nameplateShowClassColor == "0", "the settings")
   assert(world.spf.townServices == "important" and pins().Repair == true and pins().Innkeeper == true and me.tracking.Stablemaster == false, "the marks v1 set")
   assert(icons().unexplored == "dim" and icons().routes == true and icons().flight == false and icons().guild == true and landmark("lmDungeons") == false, "OpenMap's part, new to this account, as the later version has it")
-  identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
+  identical(mstore().openmap, omb{ flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
   identical(LittleTurtleDB.account.theirs, { settings = { nameplateShowClassColor = true }, keybinds = { Z = true }, mapmarks = { ["q.Innkeeper"] = true } })
   assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle, also on the key bound by hand since")
@@ -5927,9 +6201,9 @@ do
   login("Bo"); assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and line():find("brought up to date: Game settings", 1, true))
   -- and so does a setup of v1
   v1Install(); newVersion = nil; login("Aly")
-  assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and #ops == 0, "the power bars; its keys are left alone")
+  assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and bound.BUTTON5 == "TOGGLEPINGLISTENER" and ops[#ops] == "save 1", "the power bars and ping arrive without a command")
   assert(world.questie.nameplateEnabled == false and equal(mstore().nameplates, { nameplateEnabled = true }), "and Questie's nameplate icons, see below")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro(), line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro(), line())
 
   -- Questie's quest icons on nameplates, which v2 left on: off at the first login with this
   -- version where OneForAll draws its own quest marks, saved first, without a command
@@ -5941,7 +6215,7 @@ do
   assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == false, "off, and LittleTurtle's from now on")
   identical(mstore().nameplates, { nameplateEnabled = true }, "what they were is saved first")
   assert(pins().Innkeeper == true and questieRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Innkeeper"] == true, "the pin the player switched back on stays")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   login("Aly"); assert(line() == "" and nameplateHides == 0, "once")
   lt("restore mapmarks"); assert(world.questie.nameplateEnabled == true and mstore() == nil, "and the switch brings them back")
   -- a v2 player whose OneForAll draws no quest marks keeps Questie's (the one line is for the
@@ -5979,7 +6253,8 @@ do
   logout(); legacy(); newVersion = nil; login("Aly", { wait = false })
   assert(world.questie.lowLevelStyle == 1 and me.tracking.TrivialQuests == false, "not before the pass"); runTimers()
   lowLevels("a v2 record"); assert(line() == upToDate, line())
-  assert(trackingSets == 1 and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "and nothing else is set again")
+  -- (OpenMap is told once: its settings of 2026-12-02 are as new to a v2 record, and come in the same way)
+  assert(trackingSets == 1 and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 1, "and nothing else is set again")
   login("Aly"); assert(line() == "" and levelDraws == 0 and trackingSets == 0, "once")
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == 1 and levelDrawn == 1 and me.tracking.TrivialQuests == false and mstore() == nil, "and the switch puts both back")
   -- a record of v1 (no OpenMap part)
@@ -6198,7 +6473,7 @@ do
     assert(tutorials() == "0 0" and LittleTurtleDB.account.cvars.showTutorials == "1" and LittleTurtleDB.account.ours == nil)
     names = written(function() login("Aly") end)
     assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1, "v1: the tutorials are back on, without a command"); letGo("v1")
-    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
     names = written(function() login("Aly") end); assert(line() == "" and next(names) == nil)
     -- with one changed by hand, and the other off before LittleTurtle (so v1 saved nothing for it)
     v1Install(); newVersion = nil
@@ -6273,7 +6548,7 @@ do
   lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
   eachPage(function(heading, text) seen[heading] = text end)
-  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 14 more", 1, true), seen["Game settings"])
+  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 26 more", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
   assert(seen["Quest and vendor helpers"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["Quest and vendor helpers"])
@@ -6395,7 +6670,7 @@ do
     logout(); legacy(); assert(LittleTurtleDB.account.ours == nil)
     newVersion = nil; login("Aly")
     assert(turtle().sum == newest and layoutSaves == 1 and me.activeLayout == 3 and world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0", "v2: the layout it installed is replaced")
-    assert(line():find("brought up to date: Interface layout and Game settings.", 1, true), line())
+    assert(line():find("brought up to date: Interface layout, Keybindings and Game settings.", 1, true), line())
     login("Aly"); assert(line() == "" and layoutSaves == 0)
     -- a v2 install with an edited layout: left
     swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true; logout(); legacy()
@@ -6422,7 +6697,8 @@ end
 # audible; everything is recorded and put back by the switch
 lua.execute(r'''
 do
-  local everyAddon = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true, QuestieTrace = true, Spoken = true, ForeverFishing = true, Baganator = true }
+  -- (Baganator has a part of its own at the end of this block, with worlds of its own)
+  local everyAddon = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true, QuestieTrace = true, Spoken = true, ForeverFishing = true }
   -- A new install of everything, as the CurseForge app leaves it: no addon has saved anything.
   -- The game has its own quest objectives on, and the player's sound levels are their own.
   local function fresh(addons)
@@ -6447,8 +6723,16 @@ do
   local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
   -- what the other addons have saved, as plain data
   local function saved()
+    -- (OpenMap's two markers are its own: its second login writes them beside a setting that is
+    -- off. They are left out here while that is so; beside a setting that is on they are Map marks')
+    local openmap = plain(world.openmap)
+    local map = type(openmap) == "table" and openmap.worldmap
+    if type(map) == "table" then
+      if not map.zoomHidePins then map.zoomHidePinsOff = nil end
+      if not map.soften then map.softenOff = nil end
+    end
     return plain({ ofa = { welcomeSeen = world.ofa.welcomeSeen, newsSeen = world.ofa.newsSeen }, questie = world.questie, questieGlobal = world.questieGlobal,
-      trace = QuestieTrace, openmap = world.openmap, spoken = world.spoken, profile = me.spoken, spf = world.spf, ff = ForeverFishingDB, poi = world.cvars.questPOI })
+      trace = QuestieTrace, openmap = openmap, spoken = world.spoken, profile = me.spoken, spf = world.spf, ff = ForeverFishingDB, poi = world.cvars.questPOI })
   end
 
   -- The mock by itself, with the feature switched off: this is what a new player met. A window
@@ -6460,11 +6744,11 @@ do
   openMapChoose(false); openTheMap(); assert(shown.openMapShare == 1, "then its second"); openMapAnswer(false)
   questieChoose("questie")
   identical(trackerShows, trackerOwn, "Questie's tracker in its own sizes, with play buttons"); identical(tracker(), trackerOwn)
-  assert(account() == nil and st("addons") == nil and mine() == nil and baganatorTouched == 0, "and LittleTurtle has no part in it")
+  assert(account() == nil and st("addons") == nil and mine() == nil, "and LittleTurtle has no part in it")
   login("Aly"); identical(shown, { ofaNews = 1, traceConsent = 1, spokenInvite = 1 }, "and at the second: OneForAll's news; QuestieTrace and Spoken's line again")
   assert(ForeverFishing.db.soundFocusVolumes == nil); ffOpenBar()
   assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0" and world.cvars.Sound_DialogVolume == "0" and world.cvars.Sound_SFXVolume == "0.9", "Forever Fishing mutes the other sounds while fishing")
-  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_SFXVolume == "0.5")
+  ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "1" and world.cvars.Sound_SFXVolume == "0.5")
 
   -- With the feature (on by default), a new install's first login: none of it. The one thing
   -- left is QuestieTrace's line in chat that it is disabled, which nothing of its own hides.
@@ -6500,7 +6784,7 @@ do
   assert(#chat == 0 and not intro(), "and nothing is said yet")
   runTimers()
   identical(shown, { traceLine = 1 }, "no window, no question, no invitation")
-  assert(#errors == 0 and baganatorTouched == 0, "Baganator is left alone, also unread")
+  assert(#errors == 0)
   -- OneForAll: its window never opened, so nothing was switched on in it; its news were asked for and not shown
   assert(world.ofa.welcomeSeen == "6.0.0" and OneForAll.WelcomeDue() == false and world.ofa.newsSeen == nil and OneForAll.ShowNews == ofaOwnNews, "and its own news function is back after the quiet seconds")
   -- Questie started with the answer, so nothing had to be redrawn
@@ -6553,9 +6837,6 @@ do
     "",
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
     "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }
   reads(helpPage("Other addons' setup"), fullPage, "the page after a new install's first login")
   assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff40ff40Applied|r\n", 1, true)); pagesFit("Other addons, everything answered")
@@ -6654,9 +6935,6 @@ do
     "- Spoken: feedback invitation hidden",
     "- Shortest Path: what's new off",
     "- Forever Fishing: music 50%, ambience 20%, dialogue 20% while fishing",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }, "the page of a player who had answered already")
   -- /lt addons answers no question a second time: the player's answers stand. It does set the
   -- settings again, also the level the player had chosen, which is saved first.
@@ -7250,9 +7528,6 @@ do
     "",
     "With this on, OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
     "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }, "the page while it is switched off")
   assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff999999Off|r\n", 1, true))
   -- The worst there is for its room: every addon there, its page under a status with a long
@@ -7273,7 +7548,7 @@ do
   eachPage(function(heading, text)
     if heading ~= "Other addons' setup" then return end
     local lines = intro().body:GetStringHeight() / 15
-    assert(lines >= 24 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
+    assert(lines >= 21 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
   end)
   -- the page has lists, short lines and no dash as an aside, like the others
   for _, text in ipairs({ worst, table.concat(fullPage, "\n") }) do
@@ -7322,23 +7597,23 @@ do
   -- Shortest Path were there for Map marks, OneForAll is a dependency.
   local deps = toc:match("## OptionalDeps:([^\n]*)") or ""
   for _, addon in ipairs({ "QuestieTrace", "OpenMap", "Questie", "ShortestPathForever" }) do assert((deps..","):find(" "..addon..",", 1, true), addon.." is not in the .toc's OptionalDeps: "..deps) end
-  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddons.lua\n", 1, true), "the two new files, the data first")
+  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddonsBaganatorData.lua\nModules\\OtherAddonsBaganator.lua\nModules\\OtherAddonsQuestie.lua\nModules\\OtherAddons.lua\n", 1, true), "the feature's files, the data first")
 
   -- The docs ------------------------------------------------------------------------------------
   -- The README has the feature, each answer, the sharing with its way out, the fishing levels
   -- and what the switch does; the CurseForge description says what is answered, that OpenMap
-  -- shares the player's place and where to stop that, that Baganator still asks, and the sizes.
+  -- shares the player's place and where to stop that, and the sizes.
   for _, words in ipairs({
     "## Other addons' setup", "`/lt addons`", "marked as seen, and nothing in it is switched on", "\"Blizzard Objectives\"", "data collection: no", "\"OpenMap\", which changes nothing",
     "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
-    "Baganator's welcome is left alone", "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
+    "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
     "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
     "Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4)", "| No play buttons |",
     "Questie's options > Tracker > \"Show Play Buttons\"", "the sizes and play buttons of Questie's tracker", "only set while it is on Questie's own default",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
-    "Baganator still asks once", "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
+    "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
     "sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
@@ -7410,6 +7685,520 @@ do
   assert(readme:find("\n## Quest and vendor helpers\n", 1, true) and readme:find("| Modifier keys [Change] | Opens the Keybindings page |", 1, true) and readme:find("`/lt debug` switches them", 1, true))
   assert(curseforge:find("\n## About this addon\n[^#]*$"), "About this addon stays the last section")
 
+  do
+  -- Baganator's profile ---------------------------------------------------------------------------
+  -- Other addons' setup makes a Baganator profile "LittleTurtle" from its data file, through
+  -- Baganator's public import, and puts each character on it (Modules\OtherAddonsBaganator.lua).
+  local bagsOnly = { Baganator = true }
+  local withBags = copy(everyAddon); withBags.Baganator = true
+  local NAME = "LittleTurtle"
+  local function profiles() return BAGANATOR_CONFIG.Profiles end
+  local function bags() return BAGANATOR_CONFIG.Profiles[NAME] end
+  local function onIt() return BAGANATOR_CURRENT_PROFILE == NAME end
+  local function liveOn(name) return bagsLive ~= nil and bagsLive == BAGANATOR_CONFIG.Profiles[name] end
+  local function views() return bags().bag_view_type .. " " .. bags().bank_view_type end
+  -- every value of the data file is in the profile as it is
+  local function bundled(profile, what) for key, value in pairs(ns.baganatorProfile) do identical(profile[key], value, (what or "the profile").." at "..key) end end
+  local bagsLine = "- Baganator: categories, sorted when opened"
+  local welcomeLeft = "\n\nLeft to you:\n- Baganator's welcome window: close it. A view picked there lasts until your next login."
+  local function bagsPage() return helpPage("Other addons' setup") end
+  local function has(text, words) return text:find(words, 1, true) ~= nil end
+  local thanks = "Baganator: thanks"
+  local function thanked() local n = 0 for _, text in ipairs(chat) do if text == thanks then n = n + 1 end end return n end
+
+  -- The mock by itself, with the feature off: a new install shows Baganator's welcome window a
+  -- frame after login, and the bags are one grid on its "DEFAULT" profile.
+  fresh(bagsOnly); LittleTurtleDB = copy(off); login("Aly")
+  assert(shown.bagsWelcome == 1 and Baganator_WelcomeFrame:IsShown() and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and liveOn("DEFAULT") and bagsLive.bag_view_type == "single" and bagsLive.seen_welcome == 1)
+  assert(bags() == nil and bagsImports == 0 and st("addons") == nil and mine() == nil, "and LittleTurtle has no part in it")
+  bagsChoose("single"); login("Aly"); assert(shown.bagsWelcome == nil and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT", "its welcome shows once; nothing of LittleTurtle's")
+
+  -- The data file: the owner's profile, and nothing personal in it. No window positions, no
+  -- open tabs, no currencies, no saved searches, no debug switches, and no text that could be a
+  -- character's name (those have a realm after a dash): only identifiers, and the divider.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(ns.baganatorProfileName == NAME and count(ns.baganatorProfile) == 25, "the profile's name, and "..count(ns.baganatorProfile).." settings")
+  local function clean(value, path)
+    if type(value) == "string" then assert(value == "----" or value:find("^[%a%d_]+$"), path.." holds \""..value.."\"") end
+    if type(value) ~= "table" then return end
+    for key, inner in pairs(value) do
+      if type(key) == "string" then
+        assert(key:find("^[%a%d_]+$"), path.." has the key \""..key.."\"")
+        for _, personal in ipairs({ "position", "current_tab", "currenc", "saved_searches", "debug", "CharacterSpecific" }) do assert(not key:find(personal, 1, true), path.." has "..key) end
+      end
+      clean(inner, path.."."..tostring(key))
+    end
+  end
+  clean(ns.baganatorProfile, "the Baganator profile")
+  assert(not bagsDataFile:find('%["[^"\n]*[ %-][^"\n]*"%]'), "a key with a space or a dash in the data file: a character's name?")
+  -- the owner's choices, each against Baganator's default
+  local data = ns.baganatorProfile
+  assert(data.bag_view_type == "category" and data.bank_view_type == "category" and data.category_horizontal_spacing_2 == 2 and data.reduce_spacing == true and data.current_skin == "blizzard_black"
+    and data.icon_grey_junk == true and data.icon_mark_unusable == true and data.auto_sort_on_open == true and data.sort_method == "blizzard" and data.seen_welcome == 1, "the owner's choices")
+  identical(data.buttons, { bank = "show", customise = "hide", allCharacters = "hide", bagSlots = "hide", swap = "show", sort = "show", guild = "hide", lockItems = "hide", toggleGrouping = "hide", transfer = "default" }, "the buttons, all ten")
+  for _, entry in ipairs(data.category_display_order) do assert(entry ~= "default_auto_recents", "the Recent category is in the list") end
+  assert(data.category_display_order[1] == "default_hearthstone" and #data.category_display_order == 26 and data.category_migration == 5 and data.category_default_import == 3 and data.category_sections["1"].name == "EQUIPMENT")
+  assert(data.automatic_categories_added.default_auto_recents == true and data.category_hidden.default_hearthstone == false and data.category_modifications.default_hearthstone.priority == -1, "the category keys travel with the list")
+  assert(data.junk_plugin == "oneforall_junk" and data.icon_top_left_corner_array[1] == "oneforall_upgrade" and data.icon_corners_auto_insert_applied.oneforall_upgrade == true, "OneForAll's two plugins")
+  assert(data.auto_open.merchant == true and data.auto_open.mail == false and count(data.auto_open) == 13)
+
+  -- The text handed to Baganator: strict JSON, an object with addon, version and kind beside
+  -- every setting of the data file; lists as arrays, the rest as objects; the same text each time.
+  local text = ns.bags.Text()
+  assert(text:sub(1, 20) == '{"addon":"Baganator"' and text == ns.bags.Text() and not text:find("\n", 1, true), text:sub(1, 60))
+  local decoded = jsonDecode(text); assert(type(decoded) == "table", "the text is not valid JSON")
+  assert(decoded.addon == "Baganator" and decoded.version == 3 and decoded.kind == "profile", "what Baganator's import looks at first")
+  decoded.addon, decoded.version, decoded.kind = nil, nil, nil
+  identical(decoded, ns.baganatorProfile, "every bundled key comes back out of the JSON, and nothing else")
+  assert(text:find('"category_display_order":["default_hearthstone","default_consumable"', 1, true) and text:find('"category_sections":{"1":{"name":"EQUIPMENT"},"2":', 1, true)
+    and text:find('"category_horizontal_spacing_2":2,', 1, true) and text:find('"seen_welcome":1,', 1, true) and text:find('"reduce_spacing":true', 1, true), "arrays, objects, numbers and switches as JSON has them")
+  -- text that needs escaping survives it
+  ns.baganatorProfile = { odd = "a \"quote\", a \\ and a\nline\tbreak\1", list = { 1.5, false, "x" } }
+  local odd = jsonDecode(ns.bags.Text()); assert(odd ~= nil and odd.odd == ns.baganatorProfile.odd and odd.list[1] == 1.5 and odd.list[2] == false and odd.list[3] == "x" and #odd.list == 3, "escaped text")
+  -- and something that is no data is refused, not written out
+  ns.baganatorProfile = { bad = function() end }; assert(not pcall(ns.bags.Text)); ns.baganatorProfile = { [5] = "x", [7] = "y" }; assert(not pcall(ns.bags.Text), "a key that is no text")
+
+  -- A new install's first character. Baganator's welcome opens a frame after login, before the
+  -- pass: it is not hidden. The pass then imports the profile behind it: made, switched to live,
+  -- with every bundled value, and Baganator's own defaults for the rest.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(bags() == nil and bagsImports == 0 and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil, "nothing of Baganator's before the pass: not at the load, not at login")
+  local movesBefore = bagsSortMoves
+  runTimers()
+  assert(shown.bagsWelcome == 1 and Baganator_WelcomeFrame:IsShown(), "Baganator's welcome is shown, and left open")
+  assert(bagsImports == 1 and not bagsInCombat and not bagsTooEarly and not bagsNotAProfile and #errors == 0, "one import, after its windows were built, taken as a profile")
+  identical(bagsImported, ns.baganatorProfile, "what Baganator was handed: the data file, nothing more")
+  assert(type(bags()) == "table" and onIt() and liveOn(NAME), "the profile is there, the character is on it, and Baganator works with it at once")
+  bundled(bags()); assert(bags().bag_view_width == 12 and bags().bag_view_position[2] == -30, "Baganator's own defaults for what the data file does not name")
+  assert(views() == "category category" and bags().seen_welcome == 1)
+  -- the keys that travel: the list keeps its sections' names and stays without "Recent", and the sort method is not migrated again
+  assert(bags().category_sections["1"].name == "EQUIPMENT" and bags().category_display_order[1] == "default_hearthstone" and bagsSortMoves == movesBefore, "none of Baganator's migrations ran on it")
+  -- OneForAll's two plugins are in it, though OneForAll registered them before the profile was made
+  assert(bags().junk_plugin == "oneforall_junk" and bags().icon_top_left_corner_array[1] == "oneforall_upgrade" and #bags().icon_top_left_corner_array == 3)
+  -- and the bags still open at a merchant: that table is whole
+  assert(bags().auto_open.merchant == true and bags().auto_open.bank == true)
+  -- "DEFAULT" is as Baganator left it
+  assert(profiles().DEFAULT.bag_view_type == "single" and profiles().DEFAULT.current_skin == "blizzard" and count(profiles()) == 2)
+  -- recorded: the profile the character was on, that it was put on this one, that LittleTurtle
+  -- made the profile, and that Baganator's welcome was open at that moment
+  identical(st("addons").backup, { ["bg.profile"] = { was = "DEFAULT" } }); identical(st("addons").ours, { ["bg.on"] = true })
+  assert(type(mine()["bg.profile"]) == "string" and mine()["bg.profile"]:sub(1, 1) == "#" and mine()["bg.welcome"] == true and theirs() == nil and st("addons").status == "applied")
+  identical(LittleTurtleDB, plain(LittleTurtleDB), "all of it plain data")
+  -- chat: Baganator's own thanks, once, and LittleTurtle's line; no reload is wanted
+  assert(thanked() == 1 and said("Other addons' setup|r - set up for you: OneForAll and Baganator.") and not said("/reload") and ns.reloadNeeded == false, table.concat(chat, " | "))
+  -- the page: the line, and what is left to the player while the welcome was open
+  reads(bagsPage(), {
+    "Set for you in the other addons, so they don't ask:",
+    "- OneForAll: setup window skipped, news popup off",
+    bagsLine,
+    "",
+    "Left to you:",
+    "- Baganator's welcome window: close it. A view picked there lasts until your next login.",
+  }, "the page after the first login with Baganator")
+  -- a second pass in the same session does nothing
+  chat = {}; ns:RunSetup(); assert(bagsImports == 1 and #chat == 0)
+  -- the welcome is closed with its X: the next login finds everything as it is, and does nothing
+  bagsCloseWelcome(); local profileBefore = plain(bags())
+  logout(); login("Aly")
+  assert(shown.bagsWelcome == nil and bagsImports == 0 and #chat == 0 and onIt() and liveOn(NAME) and ns.reloadNeeded == false and #errors == 0, "the next login: no welcome, nothing to do")
+  identical(bags(), profileBefore, "the profile as it was"); assert(mine()["bg.welcome"] == nil and mine()["bg.profile"] ~= nil, "the look is over")
+  assert(has(bagsPage(), "\n"..bagsLine) and not has(bagsPage(), "Left to you"), "and the page no longer speaks of the welcome")
+
+  -- A second character: the profile is there, so nothing is imported. Its pointer is set, which
+  -- Baganator reads at its next load, and one reload is asked for.
+  logout(); local accountBefore = plain(LittleTurtleDB.account); bags().bag_view_width = 20   -- (a hand change by the first character)
+  login("Bo")
+  assert(bagsImports == 0 and thanked() == 0 and onIt() and liveOn("DEFAULT") and ns.reloadNeeded == true, "pointed at it, not switched live, and a reload wanted")
+  assert(bags().bag_view_width == 20 and views() == "category category", "the profile is not written")
+  identical(st("addons").backup, { ["bg.profile"] = { was = "DEFAULT" } }); identical(st("addons").ours, { ["bg.on"] = true }); identical(LittleTurtleDB.account, accountBefore, "the account's record as it was")
+  assert(said("Other addons' setup|r - set up for you: Baganator. Baganator shows its bags that way after a /reload."), table.concat(chat, " | "))
+  assert(has(bagsPage(), "\n"..bagsLine) and intro().reload._shown, "the help window offers the reload")
+  chat = {}; ns.reloadNeeded = false; ns:RunSetup(); assert(#chat == 0 and ns.reloadNeeded == false and bagsImports == 0, "asked once")
+  login("Bo"); assert(liveOn(NAME) and onIt() and bagsImports == 0 and #chat == 0 and ns.reloadNeeded == false, "after the reload Baganator is on it, and nothing more is asked")
+  -- a character that was on a profile of its own goes back to that one (see the restore below)
+  login("Cy", { bags = "DEFAULT" }); assert(st("addons").backup["bg.profile"].was == "DEFAULT")
+
+  -- The owner's machine: a profile of that name made by hand, with the character on it. Nothing
+  -- is imported, nothing written, nothing saved, no reload; it is not LittleTurtle's profile.
+  local hand = { seen_welcome = 1, bag_view_type = "single", bank_view_type = "category", reduce_spacing = false,
+    bag_view_position = { "TOPLEFT", 10, -10 }, mine = "yes", auto_open = { merchant = true, bank = true, mail = false },
+    junk_plugin = "oneforall_junk", icon_top_left_corner_array = { "oneforall_upgrade", "junk", "item_level" },
+    icon_corners_auto_insert_applied = { oneforall_upgrade = true } }
+  local function ownerWorld()
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, [NAME] = copy(hand) }, CharacterSpecific = {}, Version = 1 }
+  end
+  local asLoaded
+  ownerWorld(); promptsTweak = function(when) if when == "early" then asLoaded = plain(BAGANATOR_CONFIG) end end
+  login("Aly", { bags = NAME })
+  assert(bagsImports == 0 and thanked() == 0 and onIt() and liveOn(NAME) and ns.reloadNeeded == false and #errors == 0)
+  identical(BAGANATOR_CONFIG, asLoaded, "Baganator's settings exactly as it loaded them"); assert(bags().mine == "yes" and bags().bag_view_type == "single")
+  assert(st("addons").backup["bg.profile"] == nil and st("addons").ours["bg.on"] == true and mine()["bg.profile"] == nil and mine()["bg.welcome"] == nil and not said("Baganator"), "a character already on it needs nothing")
+  -- its second character is pointed at the hand-made profile, which stays as it is
+  login("Bo"); assert(bagsImports == 0 and onIt() and liveOn("DEFAULT") and ns.reloadNeeded == true and bags().mine == "yes" and bags().bag_view_type == "single" and mine()["bg.profile"] == nil)
+  identical(bags(), asLoaded.Profiles[NAME], "the hand-made profile, untouched")
+  -- switched off: the first character was on it before LittleTurtle, and stays; the second goes back
+  login("Aly", { bags = NAME }); lt("disable addons"); assert(onIt() and ns.reloadNeeded == false and bags().mine == "yes", "not LittleTurtle's to move")
+  login("Bo"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and ns.reloadNeeded == true and bags().mine == "yes", "the second character goes back at its next login")
+  -- a later version with other values changes nothing in it, and says nothing
+  ownerWorld(); login("Aly", { bags = NAME }); logout()
+  newVersion = function(ns) ns.baganatorProfile.reduce_spacing = false; ns.baganatorProfile.sort_method = "type" end
+  login("Aly", { bags = NAME }); assert(#chat == 0 and bagsImports == 0 and bags().mine == "yes"); newVersion = nil
+
+  -- Switched off: a character that is still on the profile is pointed back at the one it was
+  -- on, and a reload is asked for. The profile stays in Baganator's list, as the player's.
+  local function mineWorld()   -- a player with a profile "Mine" of their own, and a new LittleTurtle
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, Mine = { seen_welcome = 1, bag_view_width = 9 } }, CharacterSpecific = {}, Version = 1 }
+  end
+  mineWorld(); login("Aly", { bags = "Mine" })
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and st("addons").backup["bg.profile"].was == "Mine" and shown.bagsWelcome == nil and mine()["bg.welcome"] == nil, "from a profile of the player's own, with no welcome open")
+  bags().bag_view_width = 20; chat = {}
+  lt("disable addons")
+  assert(BAGANATOR_CURRENT_PROFILE == "Mine" and ns.reloadNeeded == true and bagsImports == 1 and #errors == 0, "the pointer goes back, and a reload is wanted")
+  assert(type(bags()) == "table" and bags().bag_view_width == 20 and liveOn(NAME), "the profile stays in Baganator's list as it is; nothing is switched live")
+  assert(st("addons") == nil and mine() == nil and account() == nil, "nothing of LittleTurtle's is left")
+  login("Aly"); assert(liveOn("Mine") and bagsLive.bag_view_width == 9 and bagsImports == 0, "after the reload: the old profile")
+  -- switched on again: the profile is there, the player's by now. Not imported over.
+  lt("enable addons"); assert(bagsImports == 0 and onIt() and liveOn("Mine") and ns.reloadNeeded == true and bags().bag_view_width == 20 and mine()["bg.profile"] == nil and st("addons").backup["bg.profile"].was == "Mine")
+  -- the old profile is gone when it is time to go back: Baganator's "DEFAULT"
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Mine = nil; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and ns.reloadNeeded == true)
+  -- a character that had no profile name saved at all goes back to "DEFAULT" too
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); st("addons").backup["bg.profile"] = {}; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT")
+  -- the player has moved on to another profile since: left there, and no reload
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Other = { seen_welcome = 1 }; BAGANATOR_CURRENT_PROFILE = "Other"
+  assert(has(bagsPage(), "Left as you have it:\n- Your changes in Baganator.") and not has(bagsPage(), bagsLine), "the page says so"); intro().close:Click()
+  ns.reloadNeeded = false; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "Other" and ns.reloadNeeded == false and st("addons") == nil and type(bags()) == "table")
+  -- and while the feature stays on, a pass leaves that character where the player put it
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Other = { seen_welcome = 1 }; BAGANATOR_CURRENT_PROFILE = "Other"; logout()
+  newVersion = function(ns) ns.otherAddons.oneForAll.quietNews = nil end   -- (something else of the feature changed: the pass looks at it)
+  login("Aly"); assert(BAGANATOR_CURRENT_PROFILE == "Other" and liveOn("Other") and bagsImports == 0 and st("addons").theirs["bg.on"] == true and st("addons").ours["bg.on"] == nil and ns.reloadNeeded == false, "the player's choice of profile is kept")
+  assert(has(bagsPage(), "Left as you have it:\n- Your changes in Baganator.")); intro().close:Click(); newVersion = nil
+  -- /lt addons is "all of it again": the profile is made again and the character is back on it
+  bags().bag_view_width = 20; chat = {}; lt("addons")
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and bags().bag_view_width == 12 and thanked() == 1 and st("addons").ours["bg.on"] == true and st("addons").theirs == nil and mine()["bg.profile"] ~= nil, "imported over the player's changes, when they ask")
+  assert(st("addons").backup["bg.profile"].was == "Mine", "the first backup stands")
+  -- Baganator is not loaded when the feature is switched off: the pointer can't be written, the
+  -- backup stays, and /lt restore addons finishes it at a login that has Baganator
+  mineWorld(); login("Aly", { bags = "Mine" }); world.addons.Baganator = nil; login("Aly"); chat = {}
+  lt("disable addons"); assert(said("these could not be set back: Baganator's profile (it is not loaded)") and st("addons").backup["bg.profile"].was == "Mine" and st("addons").restoreError ~= nil, table.concat(chat, " | "))
+  world.addons.Baganator = true; login("Aly"); assert(onIt() and liveOn(NAME))
+  lt("restore addons"); assert(BAGANATOR_CURRENT_PROFILE == "Mine" and st("addons") == nil and ns.reloadNeeded == true)
+  -- a restore that is stuck on another addon still lets Baganator go, and forgets the claim
+  fresh({ Baganator = true, Spoken = true }); LittleTurtleDB = copy(only); login("Aly"); SpokenEnv = nil
+  lt("disable addons"); assert(st("addons") ~= nil and st("addons").restoreError ~= nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil, "Baganator's part of a half restore")
+
+  -- Guards. Baganator's API is missing or changed: nothing is done, the page says so, and it
+  -- is no error. It is set up at the first login that has the function.
+  for _, broken in ipairs({ "import", "api", "global", "profiles", "config" }) do
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    promptsTweak = function(when)
+      if when ~= "early" then return end
+      if broken == "import" then Baganator.API.ImportString = nil elseif broken == "api" then Baganator.API = nil elseif broken == "global" then Baganator = nil
+      elseif broken == "profiles" then BAGANATOR_CONFIG.Profiles = nil elseif broken == "config" then BAGANATOR_CONFIG = "old" end
+    end
+    login("Aly"); bagsRan = false   -- (what the test broke is not what Baganator saves)
+    assert(#errors == 0 and bagsImports == 0 and st("addons").status == "applied" and st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil and not said("Baganator"), "nothing done: "..broken)
+    assert(has(bagsPage(), "\n\nNot set:\n- Baganator's bags: not in this version of it.") and not has(bagsPage(), bagsLine), "the page: "..broken); intro().close:Click()
+    lt("disable addons"); assert(#errors == 0 and st("addons") == nil, "and nothing to put back: "..broken)
+    promptsTweak = nil; LittleTurtleDB.enabled.OtherAddons = true; login("Aly"); assert(bagsImports == 1 and onIt() and liveOn(NAME), "set up once the function is there: "..broken)
+  end
+  -- a Baganator whose settings raise an error when they are read
+  fresh(bagsOnly); LittleTurtleDB = copy(only)
+  promptsTweak = function(when) if when == "early" then BAGANATOR_CONFIG = setmetatable({}, { __index = function() error("baganator broke") end }) end end
+  login("Aly"); bagsRan = false; assert(#errors == 0 and bagsImports == 0 and st("addons").status == "applied" and world.ofa.welcomeSeen == "6.0.0", "no error, and the other addons are answered")
+  assert(has(bagsPage(), "Baganator's bags: not in this version of it.")); intro().close:Click(); lt("disable addons"); assert(#errors == 0)
+  -- the data file has no profile: Baganator is left to the player, and nothing is said of it
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.baganatorProfile = nil end
+  login("Aly"); assert(bagsImports == 0 and bags() == nil and not has(bagsPage(), "Baganator") and #errors == 0); intro().close:Click()
+  newVersion = function(ns) ns.baganatorProfileName = nil end; login("Bo"); assert(bagsImports == 0 and #errors == 0 and not has(bagsPage(), "Baganator")); newVersion = nil
+
+  -- The import fails. It raises an error before it does anything, or does nothing and says
+  -- nothing: not done, nothing recorded, the page says how to try again, and no error. It is
+  -- not tried again at every login.
+  for _, how in ipairs({ "early", "nothing" }) do
+    fresh(bagsOnly); LittleTurtleDB = copy(only); bagsImportError = how; login("Aly")
+    assert(bagsImports == 1 and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and #errors == 0 and st("addons").status == "applied" and ns.reloadNeeded == false, "the import failed: "..how)
+    assert(st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil and mine()["bg.profile"] == nil and mine()["bg.welcome"] == nil and not said("Baganator"), "nothing is recorded or said: "..how)
+    assert(has(bagsPage(), "\n\nNot set:\n- Baganator's bags: /lt addons tries again.") and not has(bagsPage(), bagsLine) and not has(bagsPage(), "Left to you"), "the page: "..how); intro().close:Click()
+    login("Aly"); assert(bagsImports == 0 and bags() == nil, "not tried again by itself: "..how)
+    bagsImportError = nil; lt("addons"); assert(bagsImports == 1 and onIt() and liveOn(NAME) and st("addons").backup["bg.profile"].was == "DEFAULT" and said("set up for you: Baganator."), "/lt addons tries again: "..how)
+  end
+  -- It raises an error after the profile was made and switched to: Baganator's saved data is on
+  -- the profile, so that counts, and a reload is asked for.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); bagsImportError = "late"; login("Aly")
+  assert(#errors == 0 and onIt() and type(bags()) == "table" and ns.reloadNeeded == true and st("addons").ours["bg.on"] == true and st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.profile"] ~= nil)
+  -- /lt addons on a character that is on the profile, and the import raises an error: that can't
+  -- be told from an import that did nothing. Not counted, nothing said, nothing lost.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); bagsCloseWelcome(); logout(); login("Aly")
+  local claim = mine()["bg.profile"]
+  for _, how in ipairs({ "early", "late" }) do
+    bagsImportError = how; chat = {}; ns.reloadNeeded = false; lt("addons")
+    assert(#errors == 0 and not said("Baganator") and ns.reloadNeeded == false and st("addons").ours["bg.on"] == true and st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.profile"] == claim and mine()["bg.welcome"] == nil, "a forced import that failed: "..how)
+  end
+  bagsImportError = nil
+  -- Baganator's settings are something LittleTurtle's text can't be made from: no import, no error
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.baganatorProfile.broken = function() end end
+  login("Aly"); assert(bagsImports == 0 and #errors == 0 and bags() == nil and has(bagsPage(), "Baganator's bags: /lt addons tries again.")); intro().close:Click(); newVersion = nil
+
+  -- Combat: the pass waits, and with it the import. Nothing of Baganator's is touched in combat.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { combat = true })
+  assert(bagsImports == 0 and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil, "in combat: nothing")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(bagsImports == 1 and not bagsInCombat and onIt() and liveOn(NAME), "when combat ends: imported")
+  -- and the way back waits for the end of combat too
+  combat = true; lt("disable addons"); assert(onIt(), "not pointed back in combat"); combat = false; fire("PLAYER_REGEN_ENABLED"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT")
+
+  -- Switched on in the middle of a session: imported at once, live
+  fresh(bagsOnly); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly"); bagsCloseWelcome()
+  assert(bagsImports == 0 and bags() == nil); lt("enable addons"); assert(bagsImports == 1 and onIt() and liveOn(NAME) and not bagsTooEarly and mine()["bg.welcome"] == nil and not has(bagsPage(), "Left to you"))
+
+  -- Baganator's welcome window. The import arrives behind it, and a click on one of its
+  -- "Choose" buttons then writes both view types of LittleTurtle's profile. The next login
+  -- looks once, before Baganator builds a bag window: when only the two view types differ from
+  -- the data file, they are set back.
+  local atBagsLogin
+  local plainLogin = promptsLogin
+  promptsLogin = function(o) atBagsLogin = BAGANATOR_CONFIG and bags() and views() or nil; plainLogin(o) end
+  local function behindWelcome() fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); assert(Baganator_WelcomeFrame:IsShown() and mine()["bg.welcome"] == true and views() == "category category") end
+  behindWelcome(); bagsChoose("single"); assert(views() == "single single" and liveOn(NAME), "the click lands in LittleTurtle's profile, and holds for the session")
+  logout(); login("Aly")
+  assert(atBagsLogin == "category category" and views() == "category category" and bagsLive.bag_view_type == "category", "put back before Baganator's own login, in the profile it works with")
+  assert(mine()["bg.welcome"] == nil and bagsImports == 0 and #chat == 0 and #errors == 0 and ns.reloadNeeded == false, "by a plain write: no import, nothing said, no reload")
+  -- once: a view the player picks in Baganator's settings afterwards stays
+  bags().bag_view_type, bags().bank_view_type = "single", "single"; logout(); login("Aly"); assert(views() == "single single" and atBagsLogin == "single single", "the player's own choice later stays")
+  -- only one of the two differs (the player changed the bank's view back by hand): still set back
+  behindWelcome(); bagsChoose("single"); bags().bank_view_type = "category"; logout(); login("Aly"); assert(views() == "category category")
+  -- something else in the profile was changed too: the profile is the player's, and is left
+  behindWelcome(); bagsChoose("single"); bags().reduce_spacing = false; logout(); login("Aly"); assert(views() == "single single" and mine()["bg.welcome"] == nil, "left, and not looked at again")
+  bags().reduce_spacing = true; logout(); login("Aly"); assert(views() == "single single", "one look only")
+  behindWelcome(); bagsChoose("single"); table.remove(bags().category_display_order, 1); logout(); login("Aly"); assert(views() == "single single", "a changed list counts as touched")
+  behindWelcome(); bagsChoose("single"); bags().buttons.extra = "show"; logout(); login("Aly"); assert(views() == "single single", "so does a value added to a table")
+  -- (what Baganator fills in beside the bundled values does not count as a change)
+  behindWelcome(); bagsChoose("single"); bags().bag_view_width = 20; logout(); login("Aly"); assert(views() == "category category")
+  -- the welcome closed with its X, or "category" chosen: nothing to set back, and the look is over
+  behindWelcome(); bagsCloseWelcome(); logout(); login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  behindWelcome(); bagsChoose("category"); logout(); login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- another character logs in next: the profile is the account's, so the look happens there
+  behindWelcome(); bagsChoose("single"); logout(); login("Bo"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- Baganator is not loaded at the next login: the look waits for one that has it
+  behindWelcome(); bagsChoose("single"); world.addons.Baganator = nil; login("Aly"); assert(mine()["bg.welcome"] == true and #errors == 0)
+  world.addons.Baganator = true; login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- the profile is gone by then (the player deleted it): nothing to do, and no error
+  behindWelcome(); bagsChoose("single"); BAGANATOR_CURRENT_PROFILE = "DEFAULT"; profiles()[NAME] = nil; logout(); login("Aly"); assert(#errors == 0 and bags() == nil and mine()["bg.welcome"] == nil)
+  -- the feature was switched off and on in between: the profile is the player's, with their click
+  behindWelcome(); bagsChoose("single"); lt("disable addons"); lt("enable addons"); logout(); login("Aly"); assert(views() == "single single")
+  -- no welcome was open when the profile was made (a player who closed it before the pass):
+  -- nothing is noted, and a view chosen later stays
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false }); runTimers(0); assert(Baganator_WelcomeFrame:IsShown()); bagsChoose("single"); runTimers()
+  assert(bagsImports == 1 and views() == "category category" and mine()["bg.welcome"] == nil and not has(bagsPage(), "Left to you"), "the import comes after the click: LittleTurtle's views")
+  bags().bag_view_type = "single"; logout(); login("Aly"); assert(bags().bag_view_type == "single")
+  -- /lt addons with the welcome closed takes an old note with it
+  behindWelcome(); bagsChoose("single"); lt("addons"); assert(mine()["bg.welcome"] == nil and views() == "category category")
+  -- a welcome frame that can't be asked whether it is shown: the import goes ahead without the note
+  fresh(bagsOnly); LittleTurtleDB = copy(only); bagsWelcomeBroken = true; login("Aly"); assert(bagsImports == 1 and onIt() and #errors == 0 and mine()["bg.welcome"] == nil)
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false }); runTimers(0); Baganator_WelcomeFrame = "odd"; runTimers(); assert(bagsImports == 1 and onIt() and #errors == 0 and mine()["bg.welcome"] == nil)
+  promptsLogin = plainLogin
+
+  -- A later version of LittleTurtle with other values in its data file. A profile that exists
+  -- is the player's: nothing in it changes, nothing is said, and the feature is not looked at
+  -- again for it. A new character is still only pointed at it. /lt addons imports the new values.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); bagsCloseWelcome(); logout(); login("Aly"); logout()
+  local sigBefore = st("addons").sig
+  local looked = 0
+  newVersion = function(ns)
+    ns.baganatorProfile.reduce_spacing = false; ns.baganatorProfile.brand_new = 7
+    local real = ns.features.addons.apply; ns.features.addons.apply = function(...) looked = looked + 1 return real(...) end
+  end
+  login("Aly")
+  assert(#chat == 0 and bagsImports == 0 and looked == 0 and st("addons").sig == sigBefore and bags().reduce_spacing == true and bags().brand_new == nil, "an existing profile is not brought up to date")
+  login("Bo"); assert(bagsImports == 0 and onIt() and bags().reduce_spacing == true and bags().brand_new == nil, "a new character: the profile as it is")
+  bags().bag_view_width = 20; lt("addons"); assert(bagsImports == 1 and bags().reduce_spacing == false and bags().brand_new == 7 and bags().bag_view_width == 12 and liveOn(NAME), "/lt addons: the new values, live")
+  newVersion = nil
+
+  -- An install that has the feature already (v3-beta) gets the Baganator part with the update:
+  -- the pass sees that there is something new to work with, and says its one line.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.bags.Around = function() return nil end; ns.bags.Apply = function() end end   -- (a version without the part)
+  login("Aly"); bagsCloseWelcome(); intro().close:Click(); assert(bags() == nil and st("addons").status == "applied")
+  newVersion = nil; logout(); login("Aly")
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and #chat == 2 and chat[1] == thanks and chat[2]:find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), table.concat(chat, " | "))
+  assert(st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.welcome"] == nil)
+  login("Aly"); assert(#chat == 0 and bagsImports == 0, "once")
+  -- Baganator is installed after the setup: the same at the first login that has it
+  fresh({}); LittleTurtleDB = copy(only); login("Aly"); world.addons.Baganator = true; login("Aly")
+  assert(bagsImports == 1 and onIt() and said("brought up to date: Other addons' setup."), table.concat(chat, " | "))
+  -- and removed again: nothing happens, and nothing is an error; with it back, the character is still on the profile
+  world.addons.Baganator = nil; login("Aly"); assert(#errors == 0 and not has(bagsPage(), "Baganator")); intro().close:Click()
+  world.addons.Baganator = true; login("Aly"); assert(bagsImports == 0 and onIt() and liveOn(NAME) and #errors == 0)
+
+  -- A new install with every addon and every feature: Baganator is named last in the one line,
+  -- the page has its line, and everything fits the window.
+  fresh(withBags); login("Aly")
+  assert(said("Other addons' setup|r - set up for you: OneForAll, Questie, QuestieTrace, OpenMap, Spoken, Shortest Path, Forever Fishing and Baganator. OpenMap now shares where you are"), table.concat(chat, " | "))
+  identical(shown, { traceLine = 1, bagsWelcome = 1 }, "the one window left is Baganator's welcome")
+  local everyPage = copy(fullPage); table.insert(everyPage, 9, bagsLine)
+  for _, extra in ipairs({ "", "Left to you:", "- Baganator's welcome window: close it. A view picked there lasts until your next login." }) do everyPage[#everyPage + 1] = extra end
+  reads(bagsPage(), everyPage, "the page with every addon"); pagesFit("a new install with Baganator")
+  for l in (bagsPage().."\n"):gmatch("(.-)\n") do assert(#l <= 120 and not l:find(" - ", 1, true), "a long line, or a dash as an aside: "..l) end
+  assert(onIt() and liveOn(NAME) and #errors == 0 and ns.reloadNeeded == true, "(the reload is OneForAll's profile's)")
+  -- switched off, the page says what it would do
+  lt("disable addons"); assert(has(bagsPage(), "Sets these in the other addons, so they don't ask:") and has(bagsPage(), "\n"..bagsLine)); intro().close:Click()
+  -- the worst page there is, with Baganator not set as well: it still fits
+  fresh(withBags); LittleTurtleDB = copy(only)
+  promptsTweak = function(when)
+    if when == "early" then OneForAll.WelcomeDue, OneForAll.ShowNews, OpenMap.MapChangelog, ShortestPathForeverDB.whatsNew, Baganator.API.ImportString = nil, nil, nil, nil, nil end
+    if when == "late" then SpokenEnv.Addon.db.profile.Contribute = nil end
+  end
+  login("Aly"); questieChoose("questie"); map().friendsShare = false
+  st("addons").updateError = ("an addon said this and that about its settings "):rep(8)
+  assert(has(bagsPage(), "\n- and 3 more\n")); pagesFit("Other addons at its worst, with Baganator")
+
+  -- The manifest: Baganator loads before LittleTurtle, so that the look after its welcome
+  -- window finds its settings at LittleTurtle's own load.
+  assert((deps..","):find(" Baganator,", 1, true), "Baganator is not in the .toc's OptionalDeps: "..deps)
+  -- The docs: what is set, how to get back, where Baganator's settings are now, the welcome
+  for _, words in ipairs({ "makes a Baganator profile called \"LittleTurtle\"", "Bags and bank as category groups", "The theme \"Blizzard Black\"", "sorted when they open", "Open Baganator's settings with `/bgr`",
+    "A later character is pointed at the profile that is there", "used as it is. Nothing is written into it", "An update of LittleTurtle does not change it", "`/lt addons` makes the profile again",
+    "goes back to the one it was on, after a reload", "Baganator's welcome window opens once on a new install", "A view picked in it lasts until your next login", "Not in the profile: where the windows are",
+    "`Modules\\OtherAddonsBaganatorData.lua`", "and the Baganator profile the character was on",
+  }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
+  assert(not readme:find("asks once which bag view", 1, true) and not curseforge:find("asks once which bag view", 1, true), "Baganator no longer asks for the view")
+  assert(curseforge:find("LittleTurtle sets it up with categories, sorted when opened", 1, true) and curseforge:find("Baganator's welcome window still opens once", 1, true))
+
+  end
+
+  do
+  -- Questie's AceDB integration, using the real profile method signatures.
+  local function profileWorld(zoneSetting)
+    fresh({ Questie = true, QuestieDB = true, ShortestPathForever = true })
+    LittleTurtleDB = copy(only)
+    LittleTurtleDB.enabled.MapMarks = true
+    questieSlow = 1
+    local defaults = { townsfolkConfig = copy(questieDefaults) }
+    defaults.iconTheme, defaults.enableObjectives, defaults.migrationVersion = "questie", true, 17
+    for name, value in pairs({ trackerFontSizeQuest = 10, trackerFontSizeObjective = 10,
+      trackerFontSizeHeader = 12, trackerQuestPadding = 4, trackerShowPlayButtons = true,
+      trackerWidthRatio = 0.20, trackerHeightRatio = 0.50 }) do defaults[name] = value end
+    defaults.mapCoordinatesEnabled, defaults.questObjectiveColors = true, false
+    defaults.questMinimapObjectiveColors, defaults.hideIconsOnContinents = false, false
+    defaults.trackerShowOnlyCurrentZoneQuests = zoneSetting
+    defaults.nameplateEnabled, defaults.lowLevelStyle = true, 1
+    world.questieProfileDefaults, world.questieProfiles = defaults, {}
+  end
+
+  profileWorld(false)
+  login("Aly", { wait = false })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  assert(Questie.db.global.tutorialObjectiveTypeChosen == true)
+  runTimers()
+  local questieProfile = world.questieProfiles.LittleTurtle
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and questieProfile.migrationVersion == 17)
+  assert(questieThemes == 0 and world.cvars.questPOI == "1" and questieProfile.enableObjectives == true)
+  assert(questieProfile.iconTheme == "custom" and questieProfile.questObjectiveColors == true)
+  assert(questieProfile.trackerWidthRatio == 0.15 and questieProfile.trackerShowOnlyCurrentZoneQuests == true)
+  assert(questieProfile.mapCoordinatesEnabled == false and questieProfile.townsfolkConfig.Mailbox == false)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(helpPage("Other addons' setup"):find("LittleTurtle profile", 1, true))
+  pagesFit("Questie's named profile")
+  login("Bo")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and world.questieProfiles.LittleTurtle == questieProfile)
+  login("Aly"); Questie.db:SetProfile("Mine"); logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.18 end
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Mine" and world.questieProfiles.Mine.trackerWidthRatio == 0.20)
+  login("Bo")
+  assert(questieProfile.trackerWidthRatio == 0.18)
+  questieProfile.trackerWidthRatio = 0.19; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Bo"); assert(questieProfile.trackerWidthRatio == 0.19)
+  lt("disable mapmarks")
+  assert(questieProfile.townsfolkConfig.Mailbox == true and Questie.db:GetCurrentProfile() == "LittleTurtle")
+  lt("disable addons")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == questieProfile)
+
+  profileWorld(false)
+  local defaults = world.questieProfileDefaults
+  world.questieProfiles = nil
+  login("Aly")
+  assert(world.questie.townsfolkConfig.Mailbox == false and world.questie.trackerFontSizeHeader == 14)
+  world.questie.trackerFontSizeQuest = 15
+  logout()
+  world.questieProfiles = { Default = world.questie }
+  world.questieProfileDefaults = defaults
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
+  assert(world.questieProfiles.Default.trackerFontSizeHeader == 12 and world.questieProfiles.Default.trackerFontSizeQuest == 15)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(Questie.db.profile.trackerFontSizeHeader == 14 and Questie.db.profile.townsfolkConfig.Mailbox == false)
+
+  profileWorld(nil)
+  world.questieProfiles.LittleTurtle = { trackerWidthRatio = 0.28 }
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and Questie.db.profile.trackerWidthRatio == 0.28)
+  assert(Questie.db.profile.trackerShowOnlyCurrentZoneQuests == nil)
+  profileWorld(false)
+  world.addons.Baganator = true
+  questieSlow = 20
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Default" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle",
+    "waiting for Questie does not delay the Baganator profile")
+  runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle", "Questie switches after startup")
+
+  profileWorld(false)
+  world.addons = copy(everyAddon)
+  world.addons.Baganator = true
+  LittleTurtleDB = nil
+  login("Aly"); runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle")
+  assert(OpenMapDB.worldmap.pinsShareGroup and OpenMapDB.worldmap.pinsGroupAdd)
+  assert(world.cvars.Sound_MusicVolume == "1" and levels().Sound_MusicVolume == 0.2 and #errors == 0)
+  lt("help"); pagesFit("both addon profiles with the complete setup")
+
+  profileWorld(nil); world.questieSwitchFails = true
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == nil and #errors == 0)
+  profileWorld(nil); login("Aly", { combat = true })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
+
+    fresh({ Spoken = true })
+    LittleTurtleDB = copy(only)
+    promptsTweak = function(when)
+      if when ~= "late" then return end
+      local spoken = SpokenEnv.Addon.db
+      spoken.profile.Modules = { Places = { showMapPanel = true, autoplayExplored = true }, Readables = { stopOnClose = false } }
+      spoken.profile.Frame = { LockFrame = false }
+      SpokenEnv.Subtitle = { frame = {}, Place = function(self) self.placed = true end }
+      VoiceOver = { Addon = { db = { global = {} }, SetSkipsHeardQuestLines = function(self, value) self.db.global.SkipHeardQuestLines = value end } }
+    end
+    login("Aly")
+    local spoken = SpokenEnv.Addon.db
+    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines and spoken.profile.Frame.LockFrame)
+    assert(not spoken.profile.Modules.Places.showMapPanel and not spoken.profile.Modules.Places.autoplayExplored)
+    assert(spoken.profile.Modules.Readables.stopOnClose and SpokenEnv.Subtitle.placed)
+    identical(spoken.global.Layout.Subtitle, { top = 528, x = 0 })
+    lt("restore addons")
+    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines == nil and not spoken.profile.Frame.LockFrame)
+    assert(spoken.profile.Modules.Places.showMapPanel and spoken.profile.Modules.Places.autoplayExplored)
+    assert(not spoken.profile.Modules.Readables.stopOnClose and spoken.global.Layout.Subtitle == nil)
+    VoiceOver = nil
+
+    fresh({ ForeverFishing = true })
+    LittleTurtleDB = copy(only)
+    LittleTurtleDB.enabled.GameSettings, LittleTurtleDB.enabled.OtherAddons = true, false
+    login("Aly", { fishing = true })
+    assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0")
+    assert(not (LittleTurtleDB.account.cvars or {}).Sound_MusicVolume, "do not back up the temporary mix")
+    ffCloseBar()
+    login("Aly")
+    assert(world.cvars.Sound_MusicVolume == "1" and world.cvars.Sound_AmbienceVolume == "1")
+    assert(LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4" and LittleTurtleDB.account.cvars.Sound_AmbienceVolume == "0.6")
+    login("Bo")
+    assert(LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4", "keep the original account backup")
+    lt("restore settings")
+    assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_AmbienceVolume == "0.6")
+  end
   say("ADDONS OK")
 end
 ''')
