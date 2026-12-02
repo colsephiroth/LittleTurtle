@@ -574,7 +574,7 @@ function newWorld()
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
--- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars. For the session: combat,
+-- bindings), bindings and clicks (those bindings), layout (the active layout's number), cvars, bags (its Baganator profile). For the session: combat,
 -- layouts=false (Edit Mode has not announced its layouts), world=false (still on the loading
 -- screen), wait=false (the timers have not run yet), noOneForAll, tracking=false (the game has not
 -- loaded its minimap tracking yet).
@@ -583,7 +583,8 @@ function login(name, o)
   local c = world.chars[name]
   if not c then
     c = { class = o.class or "WARRIOR", set = o.set or 1, cvars = copy(charDefaults), activeLayout = o.layout or 1,
-      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } }, tracking = copy(trackingDefaults) }
+      ofa = { profile = "Default", tabs = { "dungeons" }, tabOrder = { "dungeons" } }, tracking = copy(trackingDefaults),
+      bagsProfile = o.bags }   -- (o.bags: the Baganator profile the character is on already)
     if c.set == 2 then c.bindings, c.clicks = copy(o.bindings or world.bindings), copy(o.clicks or world.clicks) end
     for k, v in pairs(o.cvars or {}) do c.cvars[k] = v end
     world.chars[name] = c
@@ -7514,6 +7515,384 @@ do
   end
   assert(readme:find("\n## Quest and vendor helpers\n", 1, true) and readme:find("| Modifier keys [Change] | Opens the Keybindings page |", 1, true) and readme:find("`/lt debug` switches them", 1, true))
   assert(curseforge:find("\n## About this addon\n[^#]*$"), "About this addon stays the last section")
+
+  -- Baganator's profile ---------------------------------------------------------------------------
+  -- Other addons' setup makes a Baganator profile "LittleTurtle" from its data file, through
+  -- Baganator's public import, and puts each character on it (Modules\OtherAddonsBaganator.lua).
+  local bagsOnly = { Baganator = true }
+  local withBags = copy(everyAddon); withBags.Baganator = true
+  local NAME = "LittleTurtle"
+  local function profiles() return BAGANATOR_CONFIG.Profiles end
+  local function bags() return BAGANATOR_CONFIG.Profiles[NAME] end
+  local function onIt() return BAGANATOR_CURRENT_PROFILE == NAME end
+  local function liveOn(name) return bagsLive ~= nil and bagsLive == BAGANATOR_CONFIG.Profiles[name] end
+  local function views() return bags().bag_view_type .. " " .. bags().bank_view_type end
+  -- every value of the data file is in the profile as it is
+  local function bundled(profile, what) for key, value in pairs(ns.baganatorProfile) do identical(profile[key], value, (what or "the profile").." at "..key) end end
+  local bagsLine = "- Baganator: categories, sorted when opened"
+  local welcomeLeft = "\n\nLeft to you:\n- Baganator's welcome window: close it. A view picked there lasts until your next login."
+  local function bagsPage() return helpPage("Other addons' setup") end
+  local function has(text, words) return text:find(words, 1, true) ~= nil end
+  local thanks = "Baganator: thanks"
+  local function thanked() local n = 0 for _, text in ipairs(chat) do if text == thanks then n = n + 1 end end return n end
+
+  -- The mock by itself, with the feature off: a new install shows Baganator's welcome window a
+  -- frame after login, and the bags are one grid on its "DEFAULT" profile.
+  fresh(bagsOnly); LittleTurtleDB = copy(off); login("Aly")
+  assert(shown.bagsWelcome == 1 and Baganator_WelcomeFrame:IsShown() and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and liveOn("DEFAULT") and bagsLive.bag_view_type == "single" and bagsLive.seen_welcome == 1)
+  assert(bags() == nil and bagsImports == 0 and st("addons") == nil and mine() == nil, "and LittleTurtle has no part in it")
+  bagsChoose("single"); login("Aly"); assert(shown.bagsWelcome == nil and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT", "its welcome shows once; nothing of LittleTurtle's")
+
+  -- The data file: the owner's profile, and nothing personal in it. No window positions, no
+  -- open tabs, no currencies, no saved searches, no debug switches, and no text that could be a
+  -- character's name (those have a realm after a dash): only identifiers, and the divider.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(ns.baganatorProfileName == NAME and count(ns.baganatorProfile) == 25, "the profile's name, and "..count(ns.baganatorProfile).." settings")
+  local function clean(value, path)
+    if type(value) == "string" then assert(value == "----" or value:find("^[%a%d_]+$"), path.." holds \""..value.."\"") end
+    if type(value) ~= "table" then return end
+    for key, inner in pairs(value) do
+      if type(key) == "string" then
+        assert(key:find("^[%a%d_]+$"), path.." has the key \""..key.."\"")
+        for _, personal in ipairs({ "position", "current_tab", "currenc", "saved_searches", "debug", "CharacterSpecific" }) do assert(not key:find(personal, 1, true), path.." has "..key) end
+      end
+      clean(inner, path.."."..tostring(key))
+    end
+  end
+  clean(ns.baganatorProfile, "the Baganator profile")
+  assert(not bagsDataFile:find('%["[^"\n]*[ %-][^"\n]*"%]'), "a key with a space or a dash in the data file: a character's name?")
+  -- the owner's choices, each against Baganator's default
+  local data = ns.baganatorProfile
+  assert(data.bag_view_type == "category" and data.bank_view_type == "category" and data.category_horizontal_spacing_2 == 2 and data.reduce_spacing == true and data.current_skin == "blizzard_black"
+    and data.icon_grey_junk == true and data.icon_mark_unusable == true and data.auto_sort_on_open == true and data.sort_method == "blizzard" and data.seen_welcome == 1, "the owner's choices")
+  identical(data.buttons, { bank = "show", customise = "hide", allCharacters = "hide", bagSlots = "hide", swap = "show", sort = "show", guild = "hide", lockItems = "hide", toggleGrouping = "hide", transfer = "default" }, "the buttons, all ten")
+  for _, entry in ipairs(data.category_display_order) do assert(entry ~= "default_auto_recents", "the Recent category is in the list") end
+  assert(data.category_display_order[1] == "default_hearthstone" and #data.category_display_order == 26 and data.category_migration == 5 and data.category_default_import == 3 and data.category_sections["1"].name == "EQUIPMENT")
+  assert(data.automatic_categories_added.default_auto_recents == true and data.category_hidden.default_hearthstone == false and data.category_modifications.default_hearthstone.priority == -1, "the category keys travel with the list")
+  assert(data.junk_plugin == "oneforall_junk" and data.icon_top_left_corner_array[1] == "oneforall_upgrade" and data.icon_corners_auto_insert_applied.oneforall_upgrade == true, "OneForAll's two plugins")
+  assert(data.auto_open.merchant == true and data.auto_open.mail == false and count(data.auto_open) == 13)
+
+  -- The text handed to Baganator: strict JSON, an object with addon, version and kind beside
+  -- every setting of the data file; lists as arrays, the rest as objects; the same text each time.
+  local text = ns.bags.Text()
+  assert(text:sub(1, 20) == '{"addon":"Baganator"' and text == ns.bags.Text() and not text:find("\n", 1, true), text:sub(1, 60))
+  local decoded = jsonDecode(text); assert(type(decoded) == "table", "the text is not valid JSON")
+  assert(decoded.addon == "Baganator" and decoded.version == 3 and decoded.kind == "profile", "what Baganator's import looks at first")
+  decoded.addon, decoded.version, decoded.kind = nil, nil, nil
+  identical(decoded, ns.baganatorProfile, "every bundled key comes back out of the JSON, and nothing else")
+  assert(text:find('"category_display_order":["default_hearthstone","default_consumable"', 1, true) and text:find('"category_sections":{"1":{"name":"EQUIPMENT"},"2":', 1, true)
+    and text:find('"category_horizontal_spacing_2":2,', 1, true) and text:find('"seen_welcome":1,', 1, true) and text:find('"reduce_spacing":true', 1, true), "arrays, objects, numbers and switches as JSON has them")
+  -- text that needs escaping survives it
+  ns.baganatorProfile = { odd = "a \"quote\", a \\ and a\nline\tbreak\1", list = { 1.5, false, "x" } }
+  local odd = jsonDecode(ns.bags.Text()); assert(odd ~= nil and odd.odd == ns.baganatorProfile.odd and odd.list[1] == 1.5 and odd.list[2] == false and odd.list[3] == "x" and #odd.list == 3, "escaped text")
+  -- and something that is no data is refused, not written out
+  ns.baganatorProfile = { bad = function() end }; assert(not pcall(ns.bags.Text)); ns.baganatorProfile = { [5] = "x", [7] = "y" }; assert(not pcall(ns.bags.Text), "a key that is no text")
+
+  -- A new install's first character. Baganator's welcome opens a frame after login, before the
+  -- pass: it is not hidden. The pass then imports the profile behind it: made, switched to live,
+  -- with every bundled value, and Baganator's own defaults for the rest.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false })
+  assert(bags() == nil and bagsImports == 0 and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil, "nothing of Baganator's before the pass: not at the load, not at login")
+  local movesBefore = bagsSortMoves
+  runTimers()
+  assert(shown.bagsWelcome == 1 and Baganator_WelcomeFrame:IsShown(), "Baganator's welcome is shown, and left open")
+  assert(bagsImports == 1 and not bagsInCombat and not bagsTooEarly and not bagsNotAProfile and #errors == 0, "one import, after its windows were built, taken as a profile")
+  identical(bagsImported, ns.baganatorProfile, "what Baganator was handed: the data file, nothing more")
+  assert(type(bags()) == "table" and onIt() and liveOn(NAME), "the profile is there, the character is on it, and Baganator works with it at once")
+  bundled(bags()); assert(bags().bag_view_width == 12 and bags().bag_view_position[2] == -30, "Baganator's own defaults for what the data file does not name")
+  assert(views() == "category category" and bags().seen_welcome == 1)
+  -- the keys that travel: the list keeps its sections' names and stays without "Recent", and the sort method is not migrated again
+  assert(bags().category_sections["1"].name == "EQUIPMENT" and bags().category_display_order[1] == "default_hearthstone" and bagsSortMoves == movesBefore, "none of Baganator's migrations ran on it")
+  -- OneForAll's two plugins are in it, though OneForAll registered them before the profile was made
+  assert(bags().junk_plugin == "oneforall_junk" and bags().icon_top_left_corner_array[1] == "oneforall_upgrade" and #bags().icon_top_left_corner_array == 3)
+  -- and the bags still open at a merchant: that table is whole
+  assert(bags().auto_open.merchant == true and bags().auto_open.bank == true)
+  -- "DEFAULT" is as Baganator left it
+  assert(profiles().DEFAULT.bag_view_type == "single" and profiles().DEFAULT.current_skin == "blizzard" and count(profiles()) == 2)
+  -- recorded: the profile the character was on, that it was put on this one, that LittleTurtle
+  -- made the profile, and that Baganator's welcome was open at that moment
+  identical(st("addons").backup, { ["bg.profile"] = { was = "DEFAULT" } }); identical(st("addons").ours, { ["bg.on"] = true })
+  assert(type(mine()["bg.profile"]) == "string" and mine()["bg.profile"]:sub(1, 1) == "#" and mine()["bg.welcome"] == true and theirs() == nil and st("addons").status == "applied")
+  identical(LittleTurtleDB, plain(LittleTurtleDB), "all of it plain data")
+  -- chat: Baganator's own thanks, once, and LittleTurtle's line; no reload is wanted
+  assert(thanked() == 1 and said("Other addons' setup|r - set up for you: OneForAll and Baganator.") and not said("/reload") and ns.reloadNeeded == false, table.concat(chat, " | "))
+  -- the page: the line, and what is left to the player while the welcome was open
+  reads(bagsPage(), {
+    "Set for you in the other addons, so they don't ask:",
+    "- OneForAll: setup window skipped, news popup off",
+    bagsLine,
+    "",
+    "Left to you:",
+    "- Baganator's welcome window: close it. A view picked there lasts until your next login.",
+  }, "the page after the first login with Baganator")
+  -- a second pass in the same session does nothing
+  chat = {}; ns:RunSetup(); assert(bagsImports == 1 and #chat == 0)
+  -- the welcome is closed with its X: the next login finds everything as it is, and does nothing
+  bagsCloseWelcome(); local profileBefore = plain(bags())
+  logout(); login("Aly")
+  assert(shown.bagsWelcome == nil and bagsImports == 0 and #chat == 0 and onIt() and liveOn(NAME) and ns.reloadNeeded == false and #errors == 0, "the next login: no welcome, nothing to do")
+  identical(bags(), profileBefore, "the profile as it was"); assert(mine()["bg.welcome"] == nil and mine()["bg.profile"] ~= nil, "the look is over")
+  assert(has(bagsPage(), "\n"..bagsLine) and not has(bagsPage(), "Left to you"), "and the page no longer speaks of the welcome")
+
+  -- A second character: the profile is there, so nothing is imported. Its pointer is set, which
+  -- Baganator reads at its next load, and one reload is asked for.
+  logout(); local accountBefore = plain(LittleTurtleDB.account); bags().bag_view_width = 20   -- (a hand change by the first character)
+  login("Bo")
+  assert(bagsImports == 0 and thanked() == 0 and onIt() and liveOn("DEFAULT") and ns.reloadNeeded == true, "pointed at it, not switched live, and a reload wanted")
+  assert(bags().bag_view_width == 20 and views() == "category category", "the profile is not written")
+  identical(st("addons").backup, { ["bg.profile"] = { was = "DEFAULT" } }); identical(st("addons").ours, { ["bg.on"] = true }); identical(LittleTurtleDB.account, accountBefore, "the account's record as it was")
+  assert(said("Other addons' setup|r - set up for you: Baganator. Baganator shows its bags that way after a /reload."), table.concat(chat, " | "))
+  assert(has(bagsPage(), "\n"..bagsLine) and intro().reload._shown, "the help window offers the reload")
+  chat = {}; ns.reloadNeeded = false; ns:RunSetup(); assert(#chat == 0 and ns.reloadNeeded == false and bagsImports == 0, "asked once")
+  login("Bo"); assert(liveOn(NAME) and onIt() and bagsImports == 0 and #chat == 0 and ns.reloadNeeded == false, "after the reload Baganator is on it, and nothing more is asked")
+  -- a character that was on a profile of its own goes back to that one (see the restore below)
+  login("Cy", { bags = "DEFAULT" }); assert(st("addons").backup["bg.profile"].was == "DEFAULT")
+
+  -- The owner's machine: a profile of that name made by hand, with the character on it. Nothing
+  -- is imported, nothing written, nothing saved, no reload; it is not LittleTurtle's profile.
+  local hand = { seen_welcome = 1, bag_view_type = "single", bank_view_type = "category", reduce_spacing = false,
+    bag_view_position = { "TOPLEFT", 10, -10 }, mine = "yes", auto_open = { merchant = true, bank = true, mail = false },
+    junk_plugin = "oneforall_junk", icon_top_left_corner_array = { "oneforall_upgrade", "junk", "item_level" },
+    icon_corners_auto_insert_applied = { oneforall_upgrade = true } }
+  local function ownerWorld()
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, [NAME] = copy(hand) }, CharacterSpecific = {}, Version = 1 }
+  end
+  local asLoaded
+  ownerWorld(); promptsTweak = function(when) if when == "early" then asLoaded = plain(BAGANATOR_CONFIG) end end
+  login("Aly", { bags = NAME })
+  assert(bagsImports == 0 and thanked() == 0 and onIt() and liveOn(NAME) and ns.reloadNeeded == false and #errors == 0)
+  identical(BAGANATOR_CONFIG, asLoaded, "Baganator's settings exactly as it loaded them"); assert(bags().mine == "yes" and bags().bag_view_type == "single")
+  assert(st("addons").backup["bg.profile"] == nil and st("addons").ours["bg.on"] == true and mine()["bg.profile"] == nil and mine()["bg.welcome"] == nil and not said("Baganator"), "a character already on it needs nothing")
+  -- its second character is pointed at the hand-made profile, which stays as it is
+  login("Bo"); assert(bagsImports == 0 and onIt() and liveOn("DEFAULT") and ns.reloadNeeded == true and bags().mine == "yes" and bags().bag_view_type == "single" and mine()["bg.profile"] == nil)
+  identical(bags(), asLoaded.Profiles[NAME], "the hand-made profile, untouched")
+  -- switched off: the first character was on it before LittleTurtle, and stays; the second goes back
+  login("Aly", { bags = NAME }); lt("disable addons"); assert(onIt() and ns.reloadNeeded == false and bags().mine == "yes", "not LittleTurtle's to move")
+  login("Bo"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and ns.reloadNeeded == true and bags().mine == "yes", "the second character goes back at its next login")
+  -- a later version with other values changes nothing in it, and says nothing
+  ownerWorld(); login("Aly", { bags = NAME }); logout()
+  newVersion = function(ns) ns.baganatorProfile.reduce_spacing = false; ns.baganatorProfile.sort_method = "type" end
+  login("Aly", { bags = NAME }); assert(#chat == 0 and bagsImports == 0 and bags().mine == "yes"); newVersion = nil
+
+  -- Switched off: a character that is still on the profile is pointed back at the one it was
+  -- on, and a reload is asked for. The profile stays in Baganator's list, as the player's.
+  local function mineWorld()   -- a player with a profile "Mine" of their own, and a new LittleTurtle
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, Mine = { seen_welcome = 1, bag_view_width = 9 } }, CharacterSpecific = {}, Version = 1 }
+  end
+  mineWorld(); login("Aly", { bags = "Mine" })
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and st("addons").backup["bg.profile"].was == "Mine" and shown.bagsWelcome == nil and mine()["bg.welcome"] == nil, "from a profile of the player's own, with no welcome open")
+  bags().bag_view_width = 20; chat = {}
+  lt("disable addons")
+  assert(BAGANATOR_CURRENT_PROFILE == "Mine" and ns.reloadNeeded == true and bagsImports == 1 and #errors == 0, "the pointer goes back, and a reload is wanted")
+  assert(type(bags()) == "table" and bags().bag_view_width == 20 and liveOn(NAME), "the profile stays in Baganator's list as it is; nothing is switched live")
+  assert(st("addons") == nil and mine() == nil and account() == nil, "nothing of LittleTurtle's is left")
+  login("Aly"); assert(liveOn("Mine") and bagsLive.bag_view_width == 9 and bagsImports == 0, "after the reload: the old profile")
+  -- switched on again: the profile is there, the player's by now. Not imported over.
+  lt("enable addons"); assert(bagsImports == 0 and onIt() and liveOn("Mine") and ns.reloadNeeded == true and bags().bag_view_width == 20 and mine()["bg.profile"] == nil and st("addons").backup["bg.profile"].was == "Mine")
+  -- the old profile is gone when it is time to go back: Baganator's "DEFAULT"
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Mine = nil; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and ns.reloadNeeded == true)
+  -- a character that had no profile name saved at all goes back to "DEFAULT" too
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); st("addons").backup["bg.profile"] = {}; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT")
+  -- the player has moved on to another profile since: left there, and no reload
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Other = { seen_welcome = 1 }; BAGANATOR_CURRENT_PROFILE = "Other"
+  assert(has(bagsPage(), "Left as you have it:\n- Your changes in Baganator.") and not has(bagsPage(), bagsLine), "the page says so"); intro().close:Click()
+  ns.reloadNeeded = false; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "Other" and ns.reloadNeeded == false and st("addons") == nil and type(bags()) == "table")
+  -- and while the feature stays on, a pass leaves that character where the player put it
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Other = { seen_welcome = 1 }; BAGANATOR_CURRENT_PROFILE = "Other"; logout()
+  newVersion = function(ns) ns.otherAddons.oneForAll.quietNews = nil end   -- (something else of the feature changed: the pass looks at it)
+  login("Aly"); assert(BAGANATOR_CURRENT_PROFILE == "Other" and liveOn("Other") and bagsImports == 0 and st("addons").theirs["bg.on"] == true and st("addons").ours["bg.on"] == nil and ns.reloadNeeded == false, "the player's choice of profile is kept")
+  assert(has(bagsPage(), "Left as you have it:\n- Your changes in Baganator.")); intro().close:Click(); newVersion = nil
+  -- /lt addons is "all of it again": the profile is made again and the character is back on it
+  bags().bag_view_width = 20; chat = {}; lt("addons")
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and bags().bag_view_width == 12 and thanked() == 1 and st("addons").ours["bg.on"] == true and st("addons").theirs == nil and mine()["bg.profile"] ~= nil, "imported over the player's changes, when they ask")
+  assert(st("addons").backup["bg.profile"].was == "Mine", "the first backup stands")
+  -- Baganator is not loaded when the feature is switched off: the pointer can't be written, the
+  -- backup stays, and /lt restore addons finishes it at a login that has Baganator
+  mineWorld(); login("Aly", { bags = "Mine" }); world.addons.Baganator = nil; login("Aly"); chat = {}
+  lt("disable addons"); assert(said("these could not be set back: Baganator's profile (it is not loaded)") and st("addons").backup["bg.profile"].was == "Mine" and st("addons").restoreError ~= nil, table.concat(chat, " | "))
+  world.addons.Baganator = true; login("Aly"); assert(onIt() and liveOn(NAME))
+  lt("restore addons"); assert(BAGANATOR_CURRENT_PROFILE == "Mine" and st("addons") == nil and ns.reloadNeeded == true)
+  -- a restore that is stuck on another addon still lets Baganator go, and forgets the claim
+  fresh({ Baganator = true, Spoken = true }); LittleTurtleDB = copy(only); login("Aly"); SpokenEnv = nil
+  lt("disable addons"); assert(st("addons") ~= nil and st("addons").restoreError ~= nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil, "Baganator's part of a half restore")
+
+  -- Guards. Baganator's API is missing or changed: nothing is done, the page says so, and it
+  -- is no error. It is set up at the first login that has the function.
+  for _, broken in ipairs({ "import", "api", "global", "profiles", "config" }) do
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    promptsTweak = function(when)
+      if when ~= "early" then return end
+      if broken == "import" then Baganator.API.ImportString = nil elseif broken == "api" then Baganator.API = nil elseif broken == "global" then Baganator = nil
+      elseif broken == "profiles" then BAGANATOR_CONFIG.Profiles = nil elseif broken == "config" then BAGANATOR_CONFIG = "old" end
+    end
+    login("Aly"); bagsRan = false   -- (what the test broke is not what Baganator saves)
+    assert(#errors == 0 and bagsImports == 0 and st("addons").status == "applied" and st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil and not said("Baganator"), "nothing done: "..broken)
+    assert(has(bagsPage(), "\n\nNot set:\n- Baganator's bags: not in this version of it.") and not has(bagsPage(), bagsLine), "the page: "..broken); intro().close:Click()
+    lt("disable addons"); assert(#errors == 0 and st("addons") == nil, "and nothing to put back: "..broken)
+    promptsTweak = nil; LittleTurtleDB.enabled.OtherAddons = true; login("Aly"); assert(bagsImports == 1 and onIt() and liveOn(NAME), "set up once the function is there: "..broken)
+  end
+  -- a Baganator whose settings raise an error when they are read
+  fresh(bagsOnly); LittleTurtleDB = copy(only)
+  promptsTweak = function(when) if when == "early" then BAGANATOR_CONFIG = setmetatable({}, { __index = function() error("baganator broke") end }) end end
+  login("Aly"); bagsRan = false; assert(#errors == 0 and bagsImports == 0 and st("addons").status == "applied" and world.ofa.welcomeSeen == "6.0.0", "no error, and the other addons are answered")
+  assert(has(bagsPage(), "Baganator's bags: not in this version of it.")); intro().close:Click(); lt("disable addons"); assert(#errors == 0)
+  -- the data file has no profile: Baganator is left to the player, and nothing is said of it
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.baganatorProfile = nil end
+  login("Aly"); assert(bagsImports == 0 and bags() == nil and not has(bagsPage(), "Baganator") and #errors == 0); intro().close:Click()
+  newVersion = function(ns) ns.baganatorProfileName = nil end; login("Bo"); assert(bagsImports == 0 and #errors == 0 and not has(bagsPage(), "Baganator")); newVersion = nil
+
+  -- The import fails. It raises an error before it does anything, or does nothing and says
+  -- nothing: not done, nothing recorded, the page says how to try again, and no error. It is
+  -- not tried again at every login.
+  for _, how in ipairs({ "early", "nothing" }) do
+    fresh(bagsOnly); LittleTurtleDB = copy(only); bagsImportError = how; login("Aly")
+    assert(bagsImports == 1 and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and #errors == 0 and st("addons").status == "applied" and ns.reloadNeeded == false, "the import failed: "..how)
+    assert(st("addons").backup["bg.profile"] == nil and (st("addons").ours or {})["bg.on"] == nil and mine()["bg.profile"] == nil and mine()["bg.welcome"] == nil and not said("Baganator"), "nothing is recorded or said: "..how)
+    assert(has(bagsPage(), "\n\nNot set:\n- Baganator's bags: /lt addons tries again.") and not has(bagsPage(), bagsLine) and not has(bagsPage(), "Left to you"), "the page: "..how); intro().close:Click()
+    login("Aly"); assert(bagsImports == 0 and bags() == nil, "not tried again by itself: "..how)
+    bagsImportError = nil; lt("addons"); assert(bagsImports == 1 and onIt() and liveOn(NAME) and st("addons").backup["bg.profile"].was == "DEFAULT" and said("set up for you: Baganator."), "/lt addons tries again: "..how)
+  end
+  -- It raises an error after the profile was made and switched to: Baganator's saved data is on
+  -- the profile, so that counts, and a reload is asked for.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); bagsImportError = "late"; login("Aly")
+  assert(#errors == 0 and onIt() and type(bags()) == "table" and ns.reloadNeeded == true and st("addons").ours["bg.on"] == true and st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.profile"] ~= nil)
+  -- /lt addons on a character that is on the profile, and the import raises an error: that can't
+  -- be told from an import that did nothing. Not counted, nothing said, nothing lost.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); bagsCloseWelcome(); logout(); login("Aly")
+  local claim = mine()["bg.profile"]
+  for _, how in ipairs({ "early", "late" }) do
+    bagsImportError = how; chat = {}; ns.reloadNeeded = false; lt("addons")
+    assert(#errors == 0 and not said("Baganator") and ns.reloadNeeded == false and st("addons").ours["bg.on"] == true and st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.profile"] == claim and mine()["bg.welcome"] == nil, "a forced import that failed: "..how)
+  end
+  bagsImportError = nil
+  -- Baganator's settings are something LittleTurtle's text can't be made from: no import, no error
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.baganatorProfile.broken = function() end end
+  login("Aly"); assert(bagsImports == 0 and #errors == 0 and bags() == nil and has(bagsPage(), "Baganator's bags: /lt addons tries again.")); intro().close:Click(); newVersion = nil
+
+  -- Combat: the pass waits, and with it the import. Nothing of Baganator's is touched in combat.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { combat = true })
+  assert(bagsImports == 0 and bags() == nil and BAGANATOR_CURRENT_PROFILE == "DEFAULT" and st("addons").backup["bg.profile"] == nil, "in combat: nothing")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(bagsImports == 1 and not bagsInCombat and onIt() and liveOn(NAME), "when combat ends: imported")
+  -- and the way back waits for the end of combat too
+  combat = true; lt("disable addons"); assert(onIt(), "not pointed back in combat"); combat = false; fire("PLAYER_REGEN_ENABLED"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT")
+
+  -- Switched on in the middle of a session: imported at once, live
+  fresh(bagsOnly); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly"); bagsCloseWelcome()
+  assert(bagsImports == 0 and bags() == nil); lt("enable addons"); assert(bagsImports == 1 and onIt() and liveOn(NAME) and not bagsTooEarly and mine()["bg.welcome"] == nil and not has(bagsPage(), "Left to you"))
+
+  -- Baganator's welcome window. The import arrives behind it, and a click on one of its
+  -- "Choose" buttons then writes both view types of LittleTurtle's profile. The next login
+  -- looks once, before Baganator builds a bag window: when only the two view types differ from
+  -- the data file, they are set back.
+  local atBagsLogin
+  local plainLogin = promptsLogin
+  promptsLogin = function(o) atBagsLogin = BAGANATOR_CONFIG and bags() and views() or nil; plainLogin(o) end
+  local function behindWelcome() fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); assert(Baganator_WelcomeFrame:IsShown() and mine()["bg.welcome"] == true and views() == "category category") end
+  behindWelcome(); bagsChoose("single"); assert(views() == "single single" and liveOn(NAME), "the click lands in LittleTurtle's profile, and holds for the session")
+  logout(); login("Aly")
+  assert(atBagsLogin == "category category" and views() == "category category" and bagsLive.bag_view_type == "category", "put back before Baganator's own login, in the profile it works with")
+  assert(mine()["bg.welcome"] == nil and bagsImports == 0 and #chat == 0 and #errors == 0 and ns.reloadNeeded == false, "by a plain write: no import, nothing said, no reload")
+  -- once: a view the player picks in Baganator's settings afterwards stays
+  bags().bag_view_type, bags().bank_view_type = "single", "single"; logout(); login("Aly"); assert(views() == "single single" and atBagsLogin == "single single", "the player's own choice later stays")
+  -- only one of the two differs (the player changed the bank's view back by hand): still set back
+  behindWelcome(); bagsChoose("single"); bags().bank_view_type = "category"; logout(); login("Aly"); assert(views() == "category category")
+  -- something else in the profile was changed too: the profile is the player's, and is left
+  behindWelcome(); bagsChoose("single"); bags().reduce_spacing = false; logout(); login("Aly"); assert(views() == "single single" and mine()["bg.welcome"] == nil, "left, and not looked at again")
+  bags().reduce_spacing = true; logout(); login("Aly"); assert(views() == "single single", "one look only")
+  behindWelcome(); bagsChoose("single"); table.remove(bags().category_display_order, 1); logout(); login("Aly"); assert(views() == "single single", "a changed list counts as touched")
+  behindWelcome(); bagsChoose("single"); bags().buttons.extra = "show"; logout(); login("Aly"); assert(views() == "single single", "so does a value added to a table")
+  -- (what Baganator fills in beside the bundled values does not count as a change)
+  behindWelcome(); bagsChoose("single"); bags().bag_view_width = 20; logout(); login("Aly"); assert(views() == "category category")
+  -- the welcome closed with its X, or "category" chosen: nothing to set back, and the look is over
+  behindWelcome(); bagsCloseWelcome(); logout(); login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  behindWelcome(); bagsChoose("category"); logout(); login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- another character logs in next: the profile is the account's, so the look happens there
+  behindWelcome(); bagsChoose("single"); logout(); login("Bo"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- Baganator is not loaded at the next login: the look waits for one that has it
+  behindWelcome(); bagsChoose("single"); world.addons.Baganator = nil; login("Aly"); assert(mine()["bg.welcome"] == true and #errors == 0)
+  world.addons.Baganator = true; login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
+  -- the profile is gone by then (the player deleted it): nothing to do, and no error
+  behindWelcome(); bagsChoose("single"); BAGANATOR_CURRENT_PROFILE = "DEFAULT"; profiles()[NAME] = nil; logout(); login("Aly"); assert(#errors == 0 and bags() == nil and mine()["bg.welcome"] == nil)
+  -- the feature was switched off and on in between: the profile is the player's, with their click
+  behindWelcome(); bagsChoose("single"); lt("disable addons"); lt("enable addons"); logout(); login("Aly"); assert(views() == "single single")
+  -- no welcome was open when the profile was made (a player who closed it before the pass):
+  -- nothing is noted, and a view chosen later stays
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false }); runTimers(0); assert(Baganator_WelcomeFrame:IsShown()); bagsChoose("single"); runTimers()
+  assert(bagsImports == 1 and views() == "category category" and mine()["bg.welcome"] == nil and not has(bagsPage(), "Left to you"), "the import comes after the click: LittleTurtle's views")
+  bags().bag_view_type = "single"; logout(); login("Aly"); assert(bags().bag_view_type == "single")
+  -- /lt addons with the welcome closed takes an old note with it
+  behindWelcome(); bagsChoose("single"); lt("addons"); assert(mine()["bg.welcome"] == nil and views() == "category category")
+  -- a welcome frame that can't be asked whether it is shown: the import goes ahead without the note
+  fresh(bagsOnly); LittleTurtleDB = copy(only); bagsWelcomeBroken = true; login("Aly"); assert(bagsImports == 1 and onIt() and #errors == 0 and mine()["bg.welcome"] == nil)
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false }); runTimers(0); Baganator_WelcomeFrame = "odd"; runTimers(); assert(bagsImports == 1 and onIt() and #errors == 0 and mine()["bg.welcome"] == nil)
+  promptsLogin = plainLogin
+
+  -- A later version of LittleTurtle with other values in its data file. A profile that exists
+  -- is the player's: nothing in it changes, nothing is said, and the feature is not looked at
+  -- again for it. A new character is still only pointed at it. /lt addons imports the new values.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly"); bagsCloseWelcome(); logout(); login("Aly"); logout()
+  local sigBefore = st("addons").sig
+  local looked = 0
+  newVersion = function(ns)
+    ns.baganatorProfile.reduce_spacing = false; ns.baganatorProfile.brand_new = 7
+    local real = ns.features.addons.apply; ns.features.addons.apply = function(...) looked = looked + 1 return real(...) end
+  end
+  login("Aly")
+  assert(#chat == 0 and bagsImports == 0 and looked == 0 and st("addons").sig == sigBefore and bags().reduce_spacing == true and bags().brand_new == nil, "an existing profile is not brought up to date")
+  login("Bo"); assert(bagsImports == 0 and onIt() and bags().reduce_spacing == true and bags().brand_new == nil, "a new character: the profile as it is")
+  bags().bag_view_width = 20; lt("addons"); assert(bagsImports == 1 and bags().reduce_spacing == false and bags().brand_new == 7 and bags().bag_view_width == 12 and liveOn(NAME), "/lt addons: the new values, live")
+  newVersion = nil
+
+  -- An install that has the feature already (v3-beta) gets the Baganator part with the update:
+  -- the pass sees that there is something new to work with, and says its one line.
+  fresh(bagsOnly); LittleTurtleDB = copy(only); newVersion = function(ns) ns.bags.Around = function() return nil end; ns.bags.Apply = function() end end   -- (a version without the part)
+  login("Aly"); bagsCloseWelcome(); intro().close:Click(); assert(bags() == nil and st("addons").status == "applied")
+  newVersion = nil; logout(); login("Aly")
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and #chat == 2 and chat[1] == thanks and chat[2]:find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), table.concat(chat, " | "))
+  assert(st("addons").backup["bg.profile"].was == "DEFAULT" and mine()["bg.welcome"] == nil)
+  login("Aly"); assert(#chat == 0 and bagsImports == 0, "once")
+  -- Baganator is installed after the setup: the same at the first login that has it
+  fresh({}); LittleTurtleDB = copy(only); login("Aly"); world.addons.Baganator = true; login("Aly")
+  assert(bagsImports == 1 and onIt() and said("brought up to date: Other addons' setup."), table.concat(chat, " | "))
+  -- and removed again: nothing happens, and nothing is an error; with it back, the character is still on the profile
+  world.addons.Baganator = nil; login("Aly"); assert(#errors == 0 and not has(bagsPage(), "Baganator")); intro().close:Click()
+  world.addons.Baganator = true; login("Aly"); assert(bagsImports == 0 and onIt() and liveOn(NAME) and #errors == 0)
+
+  -- A new install with every addon and every feature: Baganator is named last in the one line,
+  -- the page has its line, and everything fits the window.
+  fresh(withBags); login("Aly")
+  assert(said("Other addons' setup|r - set up for you: OneForAll, Questie, QuestieTrace, OpenMap, Spoken, Shortest Path, Forever Fishing and Baganator. OpenMap now shares where you are"), table.concat(chat, " | "))
+  identical(shown, { traceLine = 1, bagsWelcome = 1 }, "the one window left is Baganator's welcome")
+  local everyPage = copy(fullPage); table.insert(everyPage, 9, bagsLine)
+  for _, extra in ipairs({ "", "Left to you:", "- Baganator's welcome window: close it. A view picked there lasts until your next login." }) do everyPage[#everyPage + 1] = extra end
+  reads(bagsPage(), everyPage, "the page with every addon"); pagesFit("a new install with Baganator")
+  for l in (bagsPage().."\n"):gmatch("(.-)\n") do assert(#l <= 120 and not l:find(" - ", 1, true), "a long line, or a dash as an aside: "..l) end
+  assert(onIt() and liveOn(NAME) and #errors == 0 and ns.reloadNeeded == true, "(the reload is OneForAll's profile's)")
+  -- switched off, the page says what it would do
+  lt("disable addons"); assert(has(bagsPage(), "Sets these in the other addons, so they don't ask:") and has(bagsPage(), "\n"..bagsLine)); intro().close:Click()
+  -- the worst page there is, with Baganator not set as well: it still fits
+  fresh(withBags); LittleTurtleDB = copy(only)
+  promptsTweak = function(when)
+    if when == "early" then OneForAll.WelcomeDue, OneForAll.ShowNews, OpenMap.MapChangelog, ShortestPathForeverDB.whatsNew, Baganator.API.ImportString = nil, nil, nil, nil, nil end
+    if when == "late" then SpokenEnv.Addon.db.profile.Contribute = nil end
+  end
+  login("Aly"); questieChoose("questie"); map().friendsShare = false
+  st("addons").updateError = ("an addon said this and that about its settings "):rep(8)
+  assert(has(bagsPage(), "\n- and 3 more\n")); pagesFit("Other addons at its worst, with Baganator")
+
+  -- The manifest: Baganator loads before LittleTurtle, so that the look after its welcome
+  -- window finds its settings at LittleTurtle's own load.
+  assert((deps..","):find(" Baganator,", 1, true), "Baganator is not in the .toc's OptionalDeps: "..deps)
+  -- The docs: what is set, how to get back, where Baganator's settings are now, the welcome
+  for _, words in ipairs({ "makes a Baganator profile called \"LittleTurtle\"", "Bags and bank as category groups", "The theme \"Blizzard Black\"", "sorted when they open", "Open Baganator's settings with `/bgr`",
+    "A later character is pointed at the profile that is there", "used as it is. Nothing is written into it", "An update of LittleTurtle does not change it", "`/lt addons` makes the profile again",
+    "goes back to the one it was on, after a reload", "Baganator's welcome window opens once on a new install", "A view picked in it lasts until your next login", "Not in the profile: where the windows are",
+    "`Modules\\OtherAddonsBaganatorData.lua`", "and the Baganator profile the character was on",
+  }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
+  assert(not readme:find("asks once which bag view", 1, true) and not curseforge:find("asks once which bag view", 1, true), "Baganator no longer asks for the view")
+  assert(curseforge:find("LittleTurtle sets it up with categories, sorted when opened", 1, true) and curseforge:find("Baganator's welcome window still opens once", 1, true))
 
   say("ADDONS OK")
 end
