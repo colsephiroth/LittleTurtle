@@ -1246,7 +1246,7 @@ do
   -- every checkbox and dropdown is on a page, once
   local VARIABLES = { "LittleTurtle_Layout_enabled", "LittleTurtle_Keybinds_enabled", "LittleTurtle_GameSettings_enabled", "LittleTurtle_OneForAllSetup_enabled",
     "LittleTurtle_MapMarks_enabled", "LittleTurtle_OtherAddons_enabled", "LittleTurtle_MinimapButtons_enabled", "LittleTurtle_MinimapButtons_button",
-    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled" }
+    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled" }
   local DROPDOWNS = { "LittleTurtle_Keybinds_bar1", "LittleTurtle_Keybinds_bar2", "LittleTurtle_Keybinds_bar3", "LittleTurtle_Keybinds_extra" }
   local function allThere(what, withDropdowns)
     local count, total = {}, 0
@@ -1272,8 +1272,9 @@ do
   local function under(list_) local out = {} for i, s in ipairs(list_) do out[i] = "> "..s end return out end
   local afterKeys = { game, oneforall, marks, addons }
   local buttons = { "# Minimap buttons", turtleBox, "> "..keep }
+  local areaRow = "LittleTurtle_PartyQuests_area=Only quests for this area"
   local tipRow = "LittleTurtle_Tooltip_enabled=Hide the mouse tooltip at once"
-  local party = { "# Party quest sharing", share, "> "..shareButton, mark, "# Tooltip", tipRow }
+  local party = { "# Party quest sharing", share, "> "..shareButton, "> "..areaRow, mark, "# Tooltip", tipRow }
   -- the tree the owner approved (2026-12-01): a main page of switches and two buttons, and the
   -- modifier dropdowns on a page of their own
   local main = list(help, "# Set up for you", layout, keybinds, "> "..change, afterKeys, buttons, party)
@@ -1315,6 +1316,7 @@ do
     { "Party quest sharing" },
     { "Share quests with my party", "Offers the quests you accept to your party with one click. Right-clicking its question mark button switches it on or off too." },
     { "Share button on new quests", "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests." },
+    { "Only quests for this area", "The question mark button and /lt share offer only the quests for the area you are in. Off: all your quests." },
     { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
     { "Tooltip" },
     { "Hide the mouse tooltip at once", "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does." },
@@ -1436,7 +1438,7 @@ do
     end
     assert(children == expected, what..": "..children.." rows under another, expected "..expected)
   end
-  parents("at load", 7)
+  parents("at load", 8)
   assert(changeRow.parent == keysBox and keepRow.parent == turtleRow and shareButtonRow.parent == shareRow)
   -- the dropdowns hang on the Keybindings switch from their own page: not indented there (the
   -- game indents a row only while its parent is on the page shown), grey with it all the same
@@ -1464,7 +1466,7 @@ do
   tick("LittleTurtle_MinimapButtons_button", true); grey("the turtle shown", {})
   tick("LittleTurtle_MinimapButtons_enabled", false); grey("the collector off: nothing hangs on it", {}); tick("LittleTurtle_MinimapButtons_enabled", true)
   tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "the switch switches the module off")
-  grey("sharing off: the question mark's row stays, as the button does", { "LittleTurtle_PartyQuests_active" })
+  grey("sharing off: the question mark's row stays, as the button does", { "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area" })
   tick("LittleTurtle_PartyQuests_enabled", true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again"); grey("sharing on", {})
   tick("LittleTurtle_PartyQuests_minimap", false); grey("the question mark hidden: nothing hangs on it", {}); tick("LittleTurtle_PartyQuests_minimap", true)
   local changed
@@ -1494,9 +1496,9 @@ do
   outside("/lt keybinds switches it on", function() lt("keybinds") end, "LittleTurtle_Keybinds_enabled", true, {}, 0, 1)
   outside("/lt restore keybinds", function() lt("restore keybinds") end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
   outside("/lt keybinds again", function() lt("keybinds bar1=none") end, "LittleTurtle_Keybinds_enabled", true, {}, 0, 1)
-  outside("the question mark's right-click", function() P:Toggle() end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  outside("the question mark's right-click", function() P:Toggle() end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area" }, 1, 0)
   outside("and again", function() P:Toggle() end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
-  outside("/lt disable PartyQuests", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  outside("/lt disable PartyQuests", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area" }, 1, 0)
   outside("/lt enable PartyQuests", function() lt("enable partyquests") end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
   -- a tick on the page is one flip too
   outside("a tick on the page", function() tick("LittleTurtle_Keybinds_enabled", false) end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
@@ -1508,7 +1510,7 @@ do
   assert(not pcall(tick, "LittleTurtle_PartyQuests_enabled", true), "the error is not swallowed")
   P.OnEnable = realEnable; P.enabled = false
   outside("after an error", function() lt("enable partyquests") end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
-  outside("and off", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  outside("and off", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_area" }, 1, 0)
   lt("enable partyquests")
   -- a client whose settings cannot be told: nothing is raised, and a page opened later is right
   for _, v in ipairs(VARIABLES) do box(v).setting.NotifyUpdate = nil end
@@ -1530,7 +1532,7 @@ do
   end
   local realSub = Settings.RegisterVerticalLayoutSubcategory
   Settings.RegisterVerticalLayoutSubcategory = nil
-  fallback("without the sub-page function", onOnePage, nil, 6, DROPDOWNS); allThere("without the sub-page function")
+  fallback("without the sub-page function", onOnePage, nil, 7, DROPDOWNS); allThere("without the sub-page function")
   for _, v in ipairs(DROPDOWNS) do assert(box(v).parent == box("LittleTurtle_Keybinds_enabled") and box(v).page == panel) end
   assert(not pageButton("Modifier keys"))
   ns:OpenModifierPage(); assert(opened == 1 and openedSub == 0, "with no sub-page, the main page"); opened = 0
@@ -1538,13 +1540,13 @@ do
   box("LittleTurtle_Keybinds_bar2").setting:SetValue("CTRL")
   -- one that has the function and gets nothing back from it
   Settings.RegisterVerticalLayoutSubcategory = function() end
-  fallback("with a sub-page function that returns nothing", onOnePage, nil, 6, DROPDOWNS)
+  fallback("with a sub-page function that returns nothing", onOnePage, nil, 7, DROPDOWNS)
   Settings.RegisterVerticalLayoutSubcategory = realSub
 
   -- A client without parent and child rows: every row is there, flat, and a label that leaned
   -- on the row above it stands by itself.
   local keepFlat = "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind the turtle"
-  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, mark, "# Tooltip", tipRow }
+  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, areaRow, mark, "# Tooltip", tipRow }
   noNesting = true
   fallback("without parent and child rows", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {}); allThere("without parent and child rows")
   local flatDropdowns = { "LittleTurtle_Keybinds_bar1:Keybindings: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybindings: Action bar 2",
@@ -1565,40 +1567,40 @@ do
   local noModifiers = list(help, "# Set up for you", layout, keybinds, afterKeys, buttons, party)
   for _, name in ipairs({ "CreateDropdown", "RegisterProxySetting", "CreateControlTextContainer" }) do
     local real = Settings[name]; Settings[name] = nil
-    fallback("without Settings."..name, noModifiers, nil, 2, {}); allThere("without Settings."..name, false)
+    fallback("without Settings."..name, noModifiers, nil, 3, {}); allThere("without Settings."..name, false)
     lt("keybinds bar2=alt"); assert(K:Modifiers().bar2 == "ALT" and K:Modifiers().extra == "CTRL" and bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5", "/lt keybinds works without the dropdowns")
     lt("keybinds bar2=ctrl"); assert(K:Modifiers().bar2 == "CTRL" and K:Modifiers().extra == "ALT")
     Settings[name] = real
   end
   local realString = Settings.VarType.String; Settings.VarType.String = nil
-  fallback("without the text setting type", noModifiers, nil, 2, {}); Settings.VarType.String = realString
+  fallback("without the text setting type", noModifiers, nil, 3, {}); Settings.VarType.String = realString
   -- a client without the button initializer: no help button and no Change button, so the
   -- dropdowns sit on the main page; /lt help still opens the window
   local noButton = list("# Set up for you", layout, keybinds, under(dropdowns), afterKeys, buttons, party)
   local realButton = CreateSettingsButtonInitializer
   CreateSettingsButtonInitializer = nil
-  fallback("without the button initializer", noButton, nil, 6, DROPDOWNS); allThere("without the button initializer")
+  fallback("without the button initializer", noButton, nil, 7, DROPDOWNS); allThere("without the button initializer")
   lt("help"); assert(intro()._shown); intro().close:Click()
   Settings.CreateDropdown = nil
-  fallback("without the button and the dropdown", list("# Set up for you", layout, keybinds, afterKeys, buttons, party), nil, 2, {})
+  fallback("without the button and the dropdown", list("# Set up for you", layout, keybinds, afterKeys, buttons, party), nil, 3, {})
   CreateSettingsButtonInitializer, Settings.CreateDropdown = realButton, realDropdown
   rebuild(); same(main, "with both again"); sameSub(sub, "with both again")
 
   -- a client without the game's header: the same rows in the same order, on both pages
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark, tipRow)
-  fallback("without the header function", noHeaders, dropdowns, 7, keyRows); allThere("without the header function")
+  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow)
+  fallback("without the header function", noHeaders, dropdowns, 8, keyRows); allThere("without the header function")
   CreateSettingsListSectionHeaderInitializer = realHeader
   -- when the category comes back without a layout there is nothing to add headers or a button
   -- to: the dropdowns sit on the main page
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark, tipRow), nil, 6, DROPDOWNS); allThere("without a layout")
+  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, "> "..areaRow, mark, tipRow), nil, 7, DROPDOWNS); allThere("without a layout")
   Settings.RegisterVerticalLayoutCategory = realRegister
-  -- and with nothing but the checkboxes: one flat list of the twelve, nothing raised
+  -- and with nothing but the checkboxes: one flat list of the thirteen, nothing raised
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = true, nil, nil, nil, nil
-  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, mark, tipRow), nil, 0, {}); allThere("with nothing but checkboxes", false)
+  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow), nil, 0, {}); allThere("with nothing but checkboxes", false)
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = false, realButton, realHeader, realSub, realDropdown
   -- without the Settings functions the page is skipped, and nothing is raised
   local realAddOn = Settings.RegisterAddOnSetting
@@ -1622,7 +1624,7 @@ do
   -- flat, an option names its module; without headers the switch reads as the module's title
   noNesting, CreateSettingsListSectionHeaderInitializer = true, nil
   rebuild()
-  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, mark, tipRow,
+  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, areaRow, mark, tipRow,
     "LittleTurtle_Scratch_enabled=Scratch feature", "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", "LittleTurtle_Joiner_pick:Joiner: Pick"), "two more modules, flat")
   noNesting, CreateSettingsListSectionHeaderInitializer = false, realHeader
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
@@ -1630,7 +1632,7 @@ do
   ns.db.enabled.Joiner, ns.db.enabled.Scratch = nil, nil
   assert(#ns.moduleOrder == 9)
 
-  rebuild(); same(main, "the same page every time it is built"); sameSub(sub, "every time"); allThere("every time"); parents("every time", 7); grey("every time", {})
+  rebuild(); same(main, "the same page every time it is built"); sameSub(sub, "every time"); allThere("every time"); parents("every time", 8); grey("every time", {})
 
   -- The tooltip at the mouse (Modules/Tooltip.lua): the game's fade is cut short by a hook after
   -- GameTooltip:FadeOut, only while the tooltip is not in the game's corner and the switch is on.
@@ -3074,7 +3076,7 @@ do
   assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 9 of 9" and not w.next._shown)
   reads(w.body._text, {
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
-    "- Left-click the yellow question mark button to offer all your quests.",
+    "- Left-click the yellow question mark button to offer the quests for the area you are in.",
     "- Right-click it to switch sharing on or off.",
     "- It is with the other addon buttons, behind the turtle button.",
   }, "Party quest sharing")
@@ -3133,18 +3135,18 @@ do
   tick("LittleTurtle_PartyQuests_enabled", false); lt("help"); assert(w.body._text:find("\n- Party quest sharing: |cff999999Off|r", 1, true))
   reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the question mark button to switch it on.", "",
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
-    "- Left-click the yellow question mark button to offer all your quests.", "- Right-click it to switch sharing on or off.",
+    "- Left-click the yellow question mark button to offer the quests for the area you are in.", "- Right-click it to switch sharing on or off.",
     "- It is with the other addon buttons, behind the turtle button." }, "sharing off")
   -- where the button is follows the collector: on the minimap while that is off
   tick("LittleTurtle_MinimapButtons_enabled", false)
   reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the question mark button to switch it on.", "",
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
-    "- Left-click the yellow question mark button to offer all your quests.", "- Right-click it to switch sharing on or off.",
+    "- Left-click the yellow question mark button to offer the quests for the area you are in.", "- Right-click it to switch sharing on or off.",
     "- It is on the minimap." }, "sharing off, the collector off")
   tick("LittleTurtle_MinimapButtons_enabled", true)
   tick("LittleTurtle_PartyQuests_minimap", false); tick("LittleTurtle_PartyQuests_active", false)
   reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Switch it on in the options.", "", "- The Share button for accepted quests is switched off in the options.",
-    "- /lt share offers all your quests.", "- The question mark button is hidden. Show it in the options." }, "sharing off, the button hidden, no Share button on accept")
+    "- /lt share offers the quests for the area you are in.", "- The question mark button is hidden. Show it in the options." }, "sharing off, the button hidden, no Share button on accept")
   tick("LittleTurtle_PartyQuests_enabled", true); tick("LittleTurtle_PartyQuests_minimap", true); tick("LittleTurtle_PartyQuests_active", true)
   assert(begins(helpPage("Party quest sharing"), "- In a party, accepting a quest shows a Share button."))
 
@@ -7412,7 +7414,7 @@ do
     assert((quest._parent == bar) == (where == "bar") and quest._shown and bright() and P.enabled, where)
     -- its tooltip, its right-click and its left-click are the same in both places
     quest._scripts.OnEnter(quest)
-    identical(GameTooltip.lines, { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer all your quests", "Right-click: switch sharing off", "Drag: move the button" }, where)
+    identical(GameTooltip.lines, { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer this area's quests", "Right-click: switch sharing off", "Drag: move the button" }, where)
     opened = 0; chat = {}; questClick("RightButton")
     assert(not P.enabled and dimmed() and quest._shown and opened == 0 and chat[1]:find("switched off.", 1, true) and GameTooltip.lines[2] == "Party quest sharing: |cff999999Off|r", where..": off, dimmed, still there")
     quest._scripts.OnLeave(quest)
@@ -7528,7 +7530,7 @@ fire("QUEST_ACCEPTED", 12); assert(p._shown); clock = 500; p.button:Click(); ass
 clock = 100
 
 -- The tooltip: the state and the two clicks
-identical(tip(), { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer all your quests", "Right-click: switch sharing off", "Drag: move the button" })
+identical(tip(), { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer this area's quests", "Right-click: switch sharing off", "Drag: move the button" })
 
 -- Right-click switches sharing off (the owner, 2026-12-01). It is the module's own switch, the
 -- one behind "Enable" on the options panel: the same saved value, one for the account.
@@ -7636,6 +7638,139 @@ do
   end
   C_Texture = nil; intro().close:Click()
   assert(frames.LittleTurtlePartyQuestButton.icon._texture == QUESTION)
+end
+-- Only the quests for this area (the owner, 2026-12-01: "lets also make the quest sharing
+-- limited to the current area too"). The question mark's left-click and /lt share offer the
+-- quests that the log files under the zone the player is in, and those the game puts on the
+-- map the player is on; "Only quests for this area" unticked offers them all, as before.
+do
+  local realLog, realZone, realZoneText, realMap = C_QuestLog, GetRealZoneText, GetZoneText, C_Map
+  local log, zone, here, maps, asked
+  -- the quest log: headers with the quests under them; quest 5 can never be shared (see the mock)
+  local function setLog(entries)
+    log = {}
+    for _, group in ipairs(entries) do
+      log[#log + 1] = { isHeader = true, title = group[1] }
+      for i = 2, #group do log[#log + 1] = { questID = group[i] } end
+    end
+  end
+  local function standard() setLog({ { "Darkshore", 11, 12, 5 }, { "Teldrassil", 21 }, { "Warrior", 31 }, { "Deadmines", 41 }, { "Professions", 51 } }) end
+  local function world_(o)
+    zone, here, maps, asked = o.zone, o.here, o.maps, {}
+    C_QuestLog = setmetatable({ GetNumQuestLogEntries = function() return #log end, GetInfo = function(i) return log[i] end }, { __index = realLog })
+    if o.here ~= nil or o.onMap then C_QuestLog.GetQuestsOnMap = o.onMap or function(id)
+      asked[#asked + 1] = id
+      local list = {} for _, quest in ipairs(here[id] or {}) do list[#list + 1] = { questID = quest, mapID = id, x = 0.5, y = 0.5 } end
+      if #list > 0 then return list end   -- (nothing at all for a map without quests)
+    end end
+    GetRealZoneText, GetZoneText = o.zone and function() return zone end or nil, o.zone and function() return zone end or nil
+    C_Map = o.maps and { GetBestMapForUnit = function(unit) assert(unit == "player") return o.best end, GetMapInfo = function(id) return maps[id] end } or nil
+  end
+  local P, p
+  local function waiting() local ids = {} local n = 0 while frames.LittleTurtleSharePrompt and frames.LittleTurtleSharePrompt._shown and n < 20 do n = n + 1 frames.LittleTurtleSharePrompt.button:Click() ids[#ids + 1] = pushed[#pushed] end table.sort(ids) return table.concat(ids, " ") end
+  -- offers, and returns the quests that were queued (each shared with a click) and the chat line
+  local function offer(how)
+    chat = {}; pushed = {}
+    if how == "command" then SlashCmdList.LITTLETURTLE("share") else frames.LittleTurtlePartyQuestButton._scripts.OnClick(frames.LittleTurtlePartyQuestButton, "LeftButton") end
+    assert(#chat == 1, "one line in chat: "..table.concat(chat, " | "))
+    local said_ = chat[1]:gsub("^.- %- ", "")
+    return waiting(), said_
+  end
+  local function expect(what, ids, words, how)
+    local got, said_ = offer(how)
+    assert(got == ids, what..": offered "..got..", expected "..ids)
+    assert(said_ == words, what..": said "..said_)
+    assert(#errors == 0)
+  end
+  newWorld(); LittleTurtleDB = { modules = { PartyQuests = { active = true, minimap = true } } }; login("Aly")
+  P = ns.modules.PartyQuests
+  assert(P.db.area == true and LittleTurtleDB.modules.PartyQuests.area == true and P.options[2].key == "area" and P.options[2].default == true, "on by default, also for a player who had the module before")
+  assert(box("LittleTurtle_PartyQuests_area").parent == box("LittleTurtle_PartyQuests_enabled") and box("LittleTurtle_PartyQuests_area").setting.tbl == P.db, "a child of the sharing switch, saved with the module's other options")
+  onQuest = {}; standard()
+  local two, one = "2 quests for this area ready. Click the Share button once for each.", "1 quest for this area ready. Click the Share button once for each."
+
+  -- by the log's headers: the zone the player is in, also in one of its sub-zones (the game's
+  -- zone text is the zone's, "Auberdine" is the sub-zone's). Quest 5 can't be shared.
+  world_({ zone = "Darkshore" })
+  expect("in Darkshore", "11 12", two); expect("/lt share the same", "11 12", two, "command")
+  zone = "DARKSHORE"; expect("whatever the case", "11 12", two)
+  zone = "Teldrassil"; expect("in Teldrassil", "21", one)
+  -- class and profession quests are filed under no zone: never for an area by their header
+  zone = "Warrior"; setLog({ { "Darkshore", 11 }, { "Warrior", 31 } }); expect("(a zone that is called like a category would match: names are all there is)", "31", one); standard()
+  -- a dungeon's quests, inside it, where its name is the header's
+  zone = "Deadmines"; expect("in the dungeon", "41", one)
+  -- nothing for this area: a line says so, nothing is queued, and no Share button comes up
+  zone = "Durotar"; expect("in Durotar", "", "none of your quests are for this area.")
+  assert(not (frames.LittleTurtleSharePrompt and frames.LittleTurtleSharePrompt._shown))
+  -- the area's quests, all of which the party has or which can't be shared
+  zone = "Darkshore"; onQuest[11], onQuest[12] = true, true
+  expect("the party has them", "", "nothing to share: your party already has every quest for this area that you can share."); onQuest = {}
+
+  -- by the map: what the game puts on the map the player is on counts too, whatever its header
+  local zoneMaps = { [62] = { name = "Darkshore", mapType = 3, parentMapID = 12 }, [12] = { name = "Kalimdor", mapType = 2, parentMapID = 947 }, [947] = { name = "Azeroth", mapType = 1, parentMapID = 0 } }
+  world_({ zone = "Darkshore", maps = zoneMaps, best = 62, here = { [62] = { 21, 31 }, [12] = { 41, 51 } } })
+  expect("with the map", "11 12 21 31", "4 quests for this area ready. Click the Share button once for each.")
+  identical(asked, { 62 }, "the zone's map is asked, the continent's is not")
+  -- the map alone, on a client without the zone text
+  world_({ maps = zoneMaps, best = 62, here = { [62] = { 21 } } }); expect("the map and its name", "11 12 21", "3 quests for this area ready. Click the Share button once for each.")
+  -- a city inside a zone, and a cave inside a zone: the zone above counts
+  local city = { [89] = { name = "Darnassus", mapType = 3, parentMapID = 57 }, [57] = { name = "Teldrassil", mapType = 3, parentMapID = 12 }, [12] = zoneMaps[12] }
+  world_({ zone = "Darnassus", maps = city, best = 89, here = { [89] = { 51 } } })
+  expect("in a city", "21 51", two); identical(asked, { 89, 57 })
+  local cave = { [300] = { name = "Ban'ethil Barrow Den", mapType = 5, parentMapID = 57 }, [57] = city[57], [12] = zoneMaps[12] }
+  world_({ zone = "Ban'ethil Barrow Den", maps = cave, best = 300, here = {} }); expect("in a cave", "21", one)
+  -- standing on the continent's own map (no zone map): that map only
+  world_({ zone = "The Great Sea", maps = zoneMaps, best = 12, here = { [12] = { 41 } } }); expect("on the continent's map", "41", one); identical(asked, { 12 })
+  -- a map chain that never ends is not followed for ever
+  local loop = { [1] = { name = "A", mapType = 3, parentMapID = 2 }, [2] = { name = "B", mapType = 3, parentMapID = 1 } }
+  world_({ maps = loop, best = 1, here = {} }); setLog({ { "B", 11 } }); expect("a looping map", "11", one); assert(#asked == 6); standard()
+
+  -- the option off: every quest that can be shared, as before, and the tooltip and the page say so
+  world_({ zone = "Darkshore" })
+  local all = "6 quests ready. Click the Share button once for each."
+  local function tipLine() local b = frames.LittleTurtlePartyQuestButton b._scripts.OnEnter(b) local l = GameTooltip.lines[3] b._scripts.OnLeave(b) return l end
+  assert(tipLine() == "Left-click: offer this area's quests" and helpPage("Party quest sharing"):find("- Left-click the yellow question mark button to offer the quests for the area you are in.", 1, true))
+  tick("LittleTurtle_PartyQuests_area", false); assert(P.db.area == false)
+  expect("the option off", "11 12 21 31 41 51", all); expect("/lt share with the option off", "11 12 21 31 41 51", all, "command")
+  assert(tipLine() == "Left-click: offer all your quests" and helpPage("Party quest sharing"):find("- Left-click the yellow question mark button to offer all your quests.", 1, true))
+  tick("LittleTurtle_PartyQuests_minimap", false); assert(helpPage("Party quest sharing"):find("- /lt share offers all your quests.", 1, true))
+  tick("LittleTurtle_PartyQuests_area", true); assert(helpPage("Party quest sharing"):find("- /lt share offers the quests for the area you are in.", 1, true))
+  tick("LittleTurtle_PartyQuests_minimap", true); intro().close:Click()
+  -- the option stays over a relog
+  tick("LittleTurtle_PartyQuests_area", false); login("Aly"); P = ns.modules.PartyQuests; assert(P.db.area == false); tick("LittleTurtle_PartyQuests_area", true)
+
+  -- the Share button for a quest that was just accepted is not limited to the area
+  world_({ zone = "Durotar" }); fire("QUEST_ACCEPTED", 21)
+  p = frames.LittleTurtleSharePrompt; assert(p._shown and p.button._text == "Share: Quest21")
+  -- and with one waiting, a left-click shares it (the click the game needs), whatever the area
+  pushed = {}; frames.LittleTurtlePartyQuestButton._scripts.OnClick(frames.LittleTurtlePartyQuestButton, "LeftButton"); assert(pushed[1] == 21 and not p._shown)
+  -- /lt share with one waiting and nothing for the area: the one that waits stays, and is counted
+  fire("QUEST_ACCEPTED", 21); chat = {}; SlashCmdList.LITTLETURTLE("share"); assert(p._shown and chat[1]:find("1 quest for this area ready.", 1, true), chat[1]); p.close:Click()
+
+  -- A client that can't say where the player is or where a quest belongs: every quest is
+  -- offered, as before, and nothing is raised.
+  world_({}); expect("no zone text and no map", "11 12 21 31 41 51", all)
+  world_({ zone = "" }); expect("an empty zone text", "11 12 21 31 41 51", all)
+  world_({ zone = "Darkshore" }); for _, entry in ipairs(log) do entry.title = nil end; expect("headers without a title", "11 12 21 31 41 51", all); standard()
+  world_({ zone = "Darkshore" }); log = { { questID = 11 }, { questID = 21 } }; expect("a log without headers", "11 21", "2 quests ready. Click the Share button once for each."); standard()
+  world_({ zone = "Darkshore" }); GetRealZoneText = function() error("no zone") end; GetZoneText = function() return 7 end; expect("zone functions that fail", "11 12 21 31 41 51", all)
+  -- pieces missing or failing, with enough left to tell: what is left is used
+  world_({ zone = "Darkshore", onMap = function() error("no quests on maps") end, maps = zoneMaps, best = 62 }); expect("a lookup of the map's quests that raises", "11 12", two)
+  world_({ zone = "Darkshore", maps = zoneMaps, here = {} }); expect("no map for the player", "11 12", two); assert(#asked == 0)
+  world_({ zone = "Darkshore", maps = {}, best = 62, here = { [62] = { 21 } } }); expect("a map without details", "11 12 21", "3 quests for this area ready. Click the Share button once for each.")
+  world_({ zone = "Darkshore", maps = zoneMaps, best = 62, onMap = function() return "nonsense" end }); expect("a lookup that returns something else", "11 12", two)
+  world_({ zone = "Darkshore", maps = zoneMaps, best = 62, onMap = function() return { "x", { questID = "y" }, { questID = 21 } } end }); expect("a list with odd entries", "11 12 21", "3 quests for this area ready. Click the Share button once for each.")
+  C_Map.GetBestMapForUnit = function() error("no map") end; C_Map.GetMapInfo = nil; expect("map functions that fail", "11 12", two)
+  -- an empty log, and not in a party: as before
+  world_({ zone = "Darkshore" }); log = {}; expect("an empty log", "", "nothing to share: your party already has every quest you can share."); standard()
+  inGroup = false; expect("solo", "", "you are not in a party."); inGroup = true
+  -- while sharing is off the left-click only says so
+  frames.LittleTurtlePartyQuestButton._scripts.OnClick(frames.LittleTurtlePartyQuestButton, "RightButton"); expect("sharing off", "", "sharing is off. Right-click the question mark button to switch it on.")
+  frames.LittleTurtlePartyQuestButton._scripts.OnClick(frames.LittleTurtlePartyQuestButton, "RightButton")
+  C_QuestLog, GetRealZoneText, GetZoneText, C_Map = realLog, realZone, realZoneText, realMap
+  -- the docs
+  assert(readme:find('"Only quests for this area" in the options', 1, true) and readme:find("Left-click offers the shareable quests for the area you are in.", 1, true) and not readme:find("every shareable quest in your log to the party", 1, true))
+  assert(curseforge:find("offers your quests for the area you are in", 1, true) and not curseforge:find("all your quests", 1, true))
 end
 say("PARTY OK")
 ''')

@@ -43,7 +43,7 @@ Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per
 Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
 Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
 Modules/Tooltip.lua       the tooltip at the mouse is hidden at once when the mouse leaves (a hook after GameTooltip:FadeOut; the game's fade stays in its corner); one switch, nothing saved
-Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests, right-click switches sharing on or off; collected like any other addon's), /lt share
+Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests for the area the player is in, or all of them: option `area`; right-click switches sharing on or off; collected like any other addon's), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
 tests/harness.py          stubbed load and behaviour test (eleven blocks, see docs/notes/testing.md); also reads README.md, the CurseForge description and the .toc
@@ -364,6 +364,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     that still has LittleTurtle's 0.66 moves by itself ("The value" in `questie.md`).
   - The help window's Party quest sharing page has the yellow question mark beside its title,
     not the turtle (`party-quest-sharing.md`).
+  - The question mark's left-click and `/lt share` offer only the quests for the area the
+    player is in ("Only quests for this area", on by default; the same file).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted

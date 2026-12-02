@@ -437,6 +437,9 @@
     `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
     does nothing.
 
+- Only the quests for this area (2026-12-01, harness only): the quest log's headers being zone
+  names, `GetRealZoneText`, the map chain and `C_QuestLog.GetQuestsOnMap`. The list and the
+  commands to check with are under "Only the quests for this area" in `party-quest-sharing.md`.
 - The art beside the Party quest sharing page's title in the help window (2026-12-01):
   `C_Texture.GetAtlasInfo("QuestTurnin")` and `SetAtlas` on a texture that had a file, and how
   the question mark looks at 40 pixels (the file is 16). See `party-quest-sharing.md`.

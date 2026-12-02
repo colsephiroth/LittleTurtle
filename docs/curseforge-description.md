@@ -26,7 +26,7 @@ The turtle button on the minimap keeps the other addons' minimap buttons out of 
 
 ## Leveling with friends
 
-Accept a quest in a party and a Share button offers it to your group with one click. The button with the yellow question mark offers all your quests at once. Right-click it to switch sharing on or off.
+Accept a quest in a party and a Share button offers it to your group with one click. The button with the yellow question mark offers your quests for the area you are in, all at once. Right-click it to switch sharing on or off.
 
 ## Installed with it
 
@@ -62,7 +62,7 @@ Use the CurseForge app so these are installed automatically.
 | `/lt oneforall` | Apply the OneForAll profile again |
 | `/lt mapmarks` | Apply the map marks again |
 | `/lt addons` | Answer the other addons' open questions and set their settings again |
-| `/lt share` | Offer all your quests to the party |
+| `/lt share` | Offer your quests for this area to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
 

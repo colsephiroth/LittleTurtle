@@ -54,6 +54,68 @@
   `LittleTurtleDB.modules.PartyQuests.buttonAngle`. It can't be dragged while it is in the bar.
 - The old key `minimapAngle` went to the turtle: see "Existing players" in `minimap-buttons.md`.
 
+## Only the quests for this area (2026-12-01)
+
+- The owner, playing the beta with 28 quests across many zones: "lets also make the quest
+  sharing limited to the current area too".
+- What it covers: offering the log at once (the question mark's left-click, `/lt share`). The
+  Share button for a quest that was just accepted is not limited.
+- The option: "Only quests for this area" (`area`), a child row of "Share quests with my
+  party", on by default, also for a player who had the module before (a missing option gets its
+  default). Off: every shareable quest, as before.
+- How a quest counts as "for this area". Either is enough:
+  - **Its header.** The quest log files each quest under a header, and `C_QuestLog.GetInfo`
+    gives the headers in order (`isHeader`, `title`). On Forever the log is the Mainline one
+    (`Blizzard_UIPanels_Game/Mainline/QuestMapFrame.lua`), whose headers are zones and
+    categories. The header's title is compared, without regard to case, with the names the area
+    goes by: `GetRealZoneText()`, `GetZoneText()`, the name of the map the player is on
+    (`C_Map.GetBestMapForUnit("player")`, `C_Map.GetMapInfo`), and the names of the maps above
+    it while those are still zones (`mapType` at least `Enum.UIMapType.Zone`), so a city or a
+    cave inside a zone counts as that zone. The continent and the world are not followed.
+  - **The map.** `C_QuestLog.GetQuestsOnMap(uiMapID)` for the same maps: what the game marks
+    something to do for on the map the player is on. This catches a quest filed under another
+    zone with its objective here.
+- Why both, and why these:
+  - The header is what a player sees as "this zone's quests", and needs no quest POI data.
+    Alone it would miss a quest filed elsewhere, and a zone whose text differs from its header.
+  - The map lookup takes an explicit map, so it does not depend on which map the world map
+    last showed. `info.isOnMap` and `C_QuestLog.IsOnMap` do: the game's own quest log sets the
+    map for them (`SetMapForQuestPOIs`), and an addon calling that would change the game's state.
+    They were not used.
+  - Zone text for a sub-zone: `GetRealZoneText()` and `GetZoneText()` are the zone ("Darkshore"
+    in Auberdine). The sub-zone's name is `GetSubZoneText()`, which is not read.
+- What follows:
+  - Class and profession quests are under a category header, which is no zone: left out, unless
+    the game puts their objective on this map. They can rarely be shared anyway.
+  - Dungeon quests count inside the dungeon when its zone text or map name is the header's
+    name. Outside they do not. A name that differs ("The Deadmines" against "Deadmines") does
+    not match by header; the map lookup may still find it.
+  - A quest that is ready to hand in may have its only mark at the quest giver, in another zone.
+- What is said, one line each: "3 quests for this area ready. Click the Share button once for
+  each.", "none of your quests are for this area.", "nothing to share: your party already has
+  every quest for this area that you can share.". With the option off the old lines.
+- **Where it can't be told, every quest is offered**, with the old line and no error:
+  - No zone text and no map; or a zone text, but a log without named headers and no
+    `GetQuestsOnMap`.
+  - Every call into the game is in a `pcall`. A piece that is missing or raises is left out and
+    what is left is used: only the headers, or only the map.
+- The button's tooltip ("Left-click: offer this area's quests"), the help page and `/lt share`'s
+  help follow the option.
+- Not verified in game, any of it. Above all:
+  - That the log's headers on Forever are zone names that equal `GetRealZoneText()`, in the
+    client's language.
+  - What `GetQuestsOnMap` returns on Forever (whether there is quest POI data at all, whether a
+    zone's map includes its caves and cities, whether turn-ins count).
+  - The map types on Forever: a city that is its own zone-type map under a zone, or under the
+    continent (then only the city's own quests count there).
+  - Quests under a collapsed header: whether `GetNumQuestLogEntries` and `GetInfo` still give
+    them. This held for "offer all" before as well.
+  - If the headers turn out not to be zones and the map lookup returns nothing, the left-click
+    offers nothing and says "none of your quests are for this area". The way out is the option.
+- Check in game: `/dump GetRealZoneText(), C_Map.GetBestMapForUnit("player")`, then
+  `/dump C_QuestLog.GetQuestsOnMap(<that number>)`, and
+  `/run for i=1,C_QuestLog.GetNumQuestLogEntries() do local q=C_QuestLog.GetInfo(i) if q.isHeader then print(q.title) end end`.
+
 ## The art beside its title in the help window (2026-12-01)
 
 - The owner, playing the beta: "our icon in the box for the quest sharing's title should be

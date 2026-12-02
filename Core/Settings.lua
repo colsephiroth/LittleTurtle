@@ -45,6 +45,7 @@ local PAGE = {
     { header = "Party quest sharing" },
     { module = "PartyQuests", children = {
         { module = "PartyQuests", option = "active" },
+        { module = "PartyQuests", option = "area" },
     } },
     { module = "PartyQuests", option = "minimap" },
     { header = "Tooltip" },

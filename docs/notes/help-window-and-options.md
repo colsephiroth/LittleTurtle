@@ -62,6 +62,7 @@ LittleTurtle (main; /lt, /lt options, the turtle's right-click, the help window'
   -- Party quest sharing --
   [x] Share quests with my party   (PartyQuests' switch)
       > [x] Share button on new quests     grey while sharing is off (option `active`)
+      > [x] Only quests for this area      grey while sharing is off (option `area`)
   [x] Question mark button         (option `minimap`)
   -- Tooltip --
   [x] Hide the mouse tooltip at once   (Tooltip's switch; `tooltip.md`)

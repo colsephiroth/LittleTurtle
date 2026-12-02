@@ -330,6 +330,14 @@ python3 tests/harness.py .
     so while it is off, the checkbox and `/lt toggle` moving the button, "Minimap button" hiding it
     on or off, the other option not dimming it, the next login and another character, no button made
     while it is unticked.
+  - Only the quests for this area (2026-12-01): a log of five headers (two zones, a class, a
+    dungeon, professions) against the zone text, the map's quests, a city and a cave under a
+    zone, the continent's map, a looping map chain; nothing for the area and the party having
+    it all, each with its line; the option off, over a relog, in the tooltip and on the help
+    page; an accepted quest not limited; and a client that can't tell (no zone text and no
+    map, an empty text, headers without names, no headers, functions that raise or return
+    odd things): all offered, or what is left used. 14 rules broken on purpose: 13 caught, and
+    one guard that the outer `pcall` covers.
   - The art beside each help page's title (2026-12-01): the question mark on its page, the
     turtle on the eight others and after paging back, the atlas where the client has it and
     cleared on the next page, a lookup that returns nothing or raises.
