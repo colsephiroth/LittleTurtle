@@ -8703,6 +8703,10 @@ do
     -- subtitles the player had placed before LittleTurtle came: never touched, nothing saved
     spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; login("Aly")
     identical(sp().global.Layout.Subtitle, { top = 400, x = -30 }, "the player's own place"); assert((account() or {})["spoken.Subtitle"] == nil and SpokenEnv.Subtitle.placed == 0)
+    -- quest lines the player had switched off themselves before LittleTurtle came (Spoken saves
+    -- nothing until then): theirs, and left
+    spokenWorld(); quests.SkipHeardQuestLines = false; login("Aly")
+    assert(quests.SkipHeardQuestLines == false and setters.skip == 0 and (account() or {})["spoken.SkipHeardQuestLines"] == nil, "a choice the player made in Spoken Quests is left")
     -- switched off: everything back as it was
     spokenWorld(); login("Aly"); lt("restore addons")
     assert(quests.SkipHeardQuestLines == nil or quests.SkipHeardQuestLines == false, "off: quest lines as before")

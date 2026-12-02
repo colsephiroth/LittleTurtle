@@ -19,11 +19,20 @@
 local _, ns = ...
 
 ns.mapMarks = {
+    -- The game's own coordinates: on the world map for the player and for the cursor, and at the
+    -- minimap. All off (the owner's list, 2026-12-02: "coordinates -> disabled (in all
+    -- applicable addons/settings)"). { setting, value }. Written after OpenMap's part, because
+    -- OpenMap holds the first two itself while its own coordinates show (see MapMarks.lua).
     coordinates = {
         { "worldMapShowPlayerCoords", "0" },
         { "worldMapShowCursorCoords", "0" },
         { "minimapShowPlayerCoords", "0" },
     },
+    -- Shortest Path's guidance (the same list): the arrow's label is "both" (the time left and
+    -- the distance; its own default "distance"), and the journey tracker that the Forever
+    -- addons share is taken off the quest tracker, put at the top left of the screen (x 0, y 0
+    -- from the top left corner) and locked. "Only my professions" was on the list and taken off
+    -- it again by the owner the same day: it is not set.
     guidance = { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true },
     -- Shortest Path Forever's town-services layer (ShortestPathForeverDB).
     shortestPath = {

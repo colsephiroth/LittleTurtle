@@ -11,6 +11,13 @@
 -- Baganator gets a profile (the owner, 2026-12-02: "i do want pre-set baganator"); that part is
 -- Modules\OtherAddonsBaganator.lua (ns.bags), called from here, and its welcome window still
 -- opens once on a new install.
+-- Questie gets one too (the owner's list of the same day: "create LittleTurtle profile and
+-- switch to it"): Modules\OtherAddonsQuestie.lua (ns.questieSetup), called from here. With it,
+-- the prompts for Questie's tracker below ("q.tracker", "q.play") find nothing to set: their
+-- values are the profile's. They are still here for what the v3 betas wrote, which they put
+-- back when the feature is switched off, and for a Questie whose settings have no profiles.
+-- Spoken's settings from that list are prompts like the others ("spoken.questPlayback" to
+-- "spoken.subtitle").
 --
 -- Every question or setting is a "prompt" below. Each names the moment it has to be answered at:
 --   "loaded"  LittleTurtle's ADDON_LOADED: the addon decides in its PLAYER_LOGIN handler
@@ -35,9 +42,10 @@
 --   Changed by the player since: left, and remembered as theirs.
 --   Switched off: a thing gets back what it held, but only where it still holds what
 --   LittleTurtle wrote. The keys of one answer go back together or not at all.
---   /lt addons sets the settings again (the sound levels, Spoken's invitation, the notices,
---   Questie's tracker),
---   also over the player's own. A question the player answered is never answered again.
+--   /lt addons sets the settings again (the sound levels, Spoken's invitation and its four
+--   settings, the notices, the values of Questie's profile), also over the player's own. A
+--   question the player answered is never answered again, and subtitles the player has dragged
+--   are not moved.
 --
 -- Nothing here may break another addon, or raise an error because one changed: every table is
 -- looked at before it is used, every prompt runs in an error trap, and a prompt whose addon,
@@ -292,6 +300,22 @@ local function SpokenSaved()
     return db
 end
 
+-- Spoken's settings from the owner's list of 2026-12-02 (spokenPlayback in the data file):
+--   quest lines read once per account    Spoken Quests' own settings object (the global
+--                                        VoiceOver, its Addon.db.global): the account's
+--   the story panel beside the map, places found before, books that stop when closed
+--                                        its modules' tables in Spoken's profile
+--                                        (profile.Modules.Places and .Readables), which are
+--                                        only there while those modules are loaded
+--   the narrator's lock                  profile.Frame.LockFrame
+--   where the subtitles sit              global.Layout.Subtitle = { top, x }: the account's
+-- The profile is the character's own unless the player chose a shared one, so those are set per
+-- character, like the invitation. All are written at PLAYER_LOGIN: Spoken and its modules made
+-- their tables when they loaded, and its frames are built later. Where Spoken has a setter of
+-- its own it is called as well (not public functions: in an error trap, and a setter that
+-- fails leaves the setting as it was).
+
+-- One of its modules' tables in the profile in use; nil and why when it is not there.
 local function SpokenModule(name)
     local db, why = SpokenSaved()
     if not db then return nil, why end
@@ -301,7 +325,10 @@ local function SpokenModule(name)
     return nil, "absent"
 end
 
-local function SpokenSetting(name, apply)
+-- One of those settings. `default` is Spoken's own; it is LittleTurtle's to set while it is
+-- on that (or nothing is saved for it) and LittleTurtle has not set it before. `apply(value)`
+-- is Spoken's own setter for it, where it has one.
+local function SpokenSetting(name, default, apply)
     return { id = "spoken." .. name,
         read = function(settings) return settings[name] end,
         write = function(settings, value)
@@ -309,7 +336,7 @@ local function SpokenSetting(name, apply)
             settings[name] = value
         end,
         target = function() return Line("spokenPlayback", name) end,
-        open = function(_, _, claimed) return not claimed end }
+        open = function(_, live, claimed) return not claimed and (live == nil or live == default) end }
 end
 
 ------------------------------------------------------------------------------------------------
@@ -674,7 +701,7 @@ local PROMPTS = {
             if type(db) == "table" and type(db.global) == "table" then return db.global end
             return nil, "absent"
         end,
-        things = { SpokenSetting("SkipHeardQuestLines", function(value)
+        things = { SpokenSetting("SkipHeardQuestLines", nil, function(value)
             local addon = VoiceOver.Addon
             if type(addon.SetSkipsHeardQuestLines) == "function" then
                 return pcall(addon.SetSkipsHeardQuestLines, addon, value == true)
@@ -686,20 +713,20 @@ local PROMPTS = {
         at = "login", setting = true,
         find = function() return SpokenModule("Places") end,
         things = {
-            SpokenSetting("showMapPanel", function(value)
+            SpokenSetting("showMapPanel", true, function(value)
                 local places = type(SpokenEnv) == "table" and rawget(SpokenEnv, "SpokenPlaces") or SpokenPlaces
                 if type(places) == "table" and type(places.SetMapPanelShown) == "function" then
                     return pcall(places.SetMapPanelShown, places, value)
                 end
             end),
-            SpokenSetting("autoplayExplored"),
+            SpokenSetting("autoplayExplored", true),
         },
     },
     {
         key = "spoken.readables", addon = "Spoken", label = "Spoken book playback",
         at = "login", setting = true,
         find = function() return SpokenModule("Readables") end,
-        things = { SpokenSetting("stopOnClose") },
+        things = { SpokenSetting("stopOnClose", false) },
     },
     {
         key = "spoken.lock", addon = "Spoken", label = "Spoken narrator lock",
@@ -709,7 +736,7 @@ local PROMPTS = {
             if db and type(db.profile.Frame) == "table" then return db.profile.Frame end
             return nil, why or "absent"
         end,
-        things = { SpokenSetting("LockFrame") },
+        things = { SpokenSetting("LockFrame", false) },
     },
     {
         key = "spoken.subtitle", addon = "Spoken", label = "Spoken subtitles", said = "subtitles above the cast bar",
