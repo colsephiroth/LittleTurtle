@@ -519,14 +519,14 @@ function customise(bindings, modifiedClicks)
 end
 -- settings the game keeps for the whole account, and the ones it keeps per character. One already
 -- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
--- The twelve settings of the owner's list of 2026-12-02 (the two rows from SoftTargetInteract to
--- scriptErrors, and SoftTargetEnemy for the character) start on LittleTurtle's values in this
+-- The twelve settings of the owner's list of 2026-12-02 and the interact icon on objects (the
+-- two rows from SoftTargetInteract to scriptErrors, and SoftTargetEnemy for the character) start on LittleTurtle's values in this
 -- world, so that the counts of the older tests hold. Their own tests, at the end of the Other
 -- addons block, start from the game's real defaults.
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
   statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0",
   enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
-  SoftTargetInteract="3", cameraSmoothStyle="1", occludedSilhouettePlayer="1", profanityFilter="0",
+  SoftTargetInteract="3", SoftTargetIconGameObject="1", cameraSmoothStyle="1", occludedSilhouettePlayer="1", profanityFilter="0",
   autoAcceptQuickJoinRequests="1", pingMode="1", Sound_EnableSoundWhenGameIsInBG="1", Sound_NumChannels="128",
   Sound_MusicVolume="1", Sound_AmbienceVolume="1", scriptErrors="0",
   chatBubbles="1" }   -- the last one is not among the settings LittleTurtle sets: a later version of it may (see the last block but one)
@@ -5625,6 +5625,85 @@ do
   assert(noted("oneforall") == "Update waiting" and line():find("Quest and vendor helpers has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", 1, true), line())
   lt("oneforall"); assert(me.ofa.profile == "LittleTurtle" and stored().qol.brandNew == true and status("oneforall") == "applied")
 
+  -- OneForAll's own notes for its node glow (2026-12-02) -----------------------------------------
+  -- The bundled profile was a copy of the owner's and carried two of OneForAll's own notes:
+  -- nodeGlowCVars (what the game's settings were on the owner's machine before the glow switched
+  -- them on) and nodeGlow621 (that its first-time switch-on is done). On another machine
+  -- OneForAll then took the switch-on as done and never set what the glow needs. They are out of
+  -- the bundled profile; a profile that has them keeps them as they are.
+  -- What OneForAll does with them at its login while the glow is on, as its UI/NodeGlow.lua
+  -- (6.7.1) says it; written from docs/notes/bundled-data.md, not from its code.
+  local glowSettings = { "SoftTargetInteract", "SoftTargetNameplateInteract", "SoftTargetInteractRange", "SoftTargetInteractArc", "SoftTargetInteractOnlyInRange", "SoftTargetIconGameObject" }
+  local function glowLogin()
+    local qol = world.ofa.qol
+    if not qol.nodeGlow then return "off" end
+    local forced = false
+    if not qol.nodeGlow621 then qol.nodeGlow621 = true; forced = true end
+    if not qol.nodeGlowCVars then
+      forced = true; qol.nodeGlowCVars = {}
+      for _, name in ipairs(glowSettings) do qol.nodeGlowCVars[name] = world.cvars[name] or false end
+    end
+    if forced then world.cvars.SoftTargetInteract, world.cvars.SoftTargetIconGameObject = "3", "1" end
+    world.cvars.SoftTargetInteractRange, world.cvars.SoftTargetInteractArc, world.cvars.SoftTargetInteractOnlyInRange = "15", "2", "0"
+    return forced and "forced" or "not forced"
+  end
+  local ownersNotes = { SoftTargetIconGameObject = "1", SoftTargetInteract = "3", SoftTargetInteractArc = "2", SoftTargetInteractOnlyInRange = "0", SoftTargetInteractRange = "60", SoftTargetNameplateInteract = "0" }
+  -- (a version of LittleTurtle from before this: its bundled profile has the owner's notes)
+  local function withNotes(ns) ns.oneForAllProfile.qol.nodeGlow621 = true; ns.oneForAllProfile.qol.nodeGlowCVars = copy(ownersNotes) end
+  local function friendsMachine()   -- the game's own values for the six, on a machine that is not the owner's
+    newWorld(); LittleTurtleDB = copy(ofaOnly)
+    world.cvars.SoftTargetInteract, world.cvars.SoftTargetIconGameObject, world.cvars.SoftTargetInteractRange = "1", "0", "10"
+    world.cvars.SoftTargetInteractArc, world.cvars.SoftTargetInteractOnlyInRange, world.cvars.SoftTargetNameplateInteract = "0", "1", "0"
+  end
+  newVersion = nil; newWorld(); login("Aly")
+  assert(ns.oneForAllProfile.qol.nodeGlow == true and ns.oneForAllProfile.qol.nodeGlowCVars == nil and ns.oneForAllProfile.qol.nodeGlow621 == nil, "the bundled profile has the glow on, and none of OneForAll's notes for it")
+  assert(ns.baseline.oneForAllProfile.qol.nodeGlow621 == true and ns.baseline.oneForAllProfile.qol.nodeGlowCVars.SoftTargetInteractRange == "60", "(the frozen v2 profile still has them: it is what v2 wrote)")
+  -- A new player: the profile comes without the notes, so OneForAll does its own first-time
+  -- switch-on after the reload, with this machine's values noted as "before"
+  friendsMachine(); login("Aly"); assert(world.ofa.qol.nodeGlow == true and world.ofa.qol.nodeGlowCVars == nil and world.ofa.qol.nodeGlow621 == nil and stored().qol.nodeGlowCVars == nil)
+  logout(); login("Aly"); assert(glowLogin() == "forced" and world.cvars.SoftTargetIconGameObject == "1" and world.cvars.SoftTargetInteract == "3", "a new player: OneForAll switches on what the glow needs")
+  assert(world.ofa.qol.nodeGlowCVars.SoftTargetIconGameObject == "0" and world.ofa.qol.nodeGlowCVars.SoftTargetInteractRange == "10", "and notes this machine's own values, not the owner's")
+  -- what OneForAll noted is its own: a later login, an update and /lt oneforall leave it
+  local notes = plain(world.ofa.qol.nodeGlowCVars)
+  logout(); login("Aly"); assert(line() == "" and (LittleTurtleDB.account.theirs or {}).oneforall == nil, "OneForAll's notes are not a hand change")
+  logout(); newVersion = profileV2; login("Aly"); identical(world.ofa.qol.nodeGlowCVars, notes, "an update leaves OneForAll's notes"); assert(world.ofa.qol.nodeGlow621 == true and world.ofa.qol.brandNew == true)
+  lt("oneforall"); identical(world.ofa.qol.nodeGlowCVars, notes, "/lt oneforall writes the profile anew and keeps OneForAll's notes"); identical(stored().qol.nodeGlowCVars, notes); assert(world.ofa.qol.nodeGlow621 == true)
+  lt("defaults"); identical(world.ofa.qol.nodeGlowCVars, notes, "and so does /lt defaults")
+  -- A player whose profile is still what an earlier LittleTurtle wrote, the owner's notes in it
+  -- (a friend's machine, where OneForAll never did its switch-on). The update finds nothing to
+  -- change: the two notes are left exactly as they are, nothing is written, nothing is said and
+  -- no reload is asked for. Only LittleTurtle's claim on them goes.
+  friendsMachine(); newVersion = withNotes; login("Aly"); logout(); login("Aly")
+  assert(glowLogin() == "not forced" and world.cvars.SoftTargetIconGameObject == "0", "(the fault: with the owner's notes OneForAll takes its switch-on as done here)")
+  identical(world.ofa.qol.nodeGlowCVars, ownersNotes); assert(LittleTurtleDB.account.ours.oneforall["qol.nodeGlow621"] == true)
+  local profileWas, liveWas = plain(stored()), plain(world.ofa.qol)
+  logout(); newVersion = nil; ns.reloadNeeded = false; login("Aly")
+  assert(line() == "" and ns.reloadNeeded == false and not intro() and #errors == 0, "an untouched profile of an earlier version: nothing is said, no reload: "..line())
+  identical(plain(stored()), profileWas, "the stored profile is exactly as it was"); identical(plain(world.ofa.qol), liveWas, "and the settings in use")
+  assert(LittleTurtleDB.account.ours.oneforall["qol.nodeGlowCVars"] == nil and LittleTurtleDB.account.ours.oneforall["qol.nodeGlow621"] == nil and LittleTurtleDB.account.theirs == nil and status("oneforall") == "applied", "they are no longer LittleTurtle's, and nobody's hand change")
+  logout(); login("Aly"); assert(line() == "", "once")
+  -- (what makes the glow work there is Game settings, which sets the interact icon on objects itself: see the Game settings block)
+  -- The same profile with hand changes in it: those stay the player's, and the notes are left too
+  friendsMachine(); newVersion = withNotes; login("Aly"); world.ofa.qol.lootFeedQuality = 3; logout()
+  newVersion = nil; login("Aly")
+  identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "a profile with hand changes: the notes are left"); assert(world.ofa.qol.nodeGlow621 == true and world.ofa.qol.lootFeedQuality == 3)
+  -- (the usual line for a hand change that an update comes across; nothing is waiting, since the update has no other value for it)
+  assert(line() == "|cff4fc37aLittleTurtle|r: LittleTurtle's setup has changed. What you had changed by hand was left as you have it. /lt help shows the details." and LittleTurtleDB.account.missed == nil, line())
+  identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.lootFeedQuality"] = true } }, "the hand change is the player's; the notes are nobody's")
+  -- The owner's machine: the notes in the profile are that machine's own, made by its OneForAll.
+  -- They are left as they are, so OneForAll keeps the true "before" values to give back.
+  newWorld(); newVersion = withNotes; LittleTurtleDB = copy(ofaOnly); login("Aly"); logout(); newVersion = nil; login("Aly")
+  identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "the owner's machine: its own notes are not taken away"); assert(world.ofa.qol.nodeGlow621 == true and glowLogin() == "not forced" and line() == "")
+  identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "so OneForAll does not note the glow's own values as \"before\"")
+  lt("oneforall"); identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "nor does /lt oneforall take them away"); identical(stored().qol.nodeGlowCVars, ownersNotes)
+  -- A record of v2, whose baseline has the notes: left the same way
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(ofaOnly); login("Aly"); logout(); legacy()
+  identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "(v2 wrote them)")
+  newVersion = nil; login("Aly"); identical(world.ofa.qol.nodeGlowCVars, ownersNotes, "a v2 record: the notes stay"); assert(world.ofa.qol.nodeGlow621 == true and LittleTurtleDB.account.ours.oneforall["qol.nodeGlowCVars"] == nil)
+  -- Notes OneForAll has made anew since (the player switched the glow off and on): its own, left
+  friendsMachine(); newVersion = withNotes; login("Aly"); world.ofa.qol.nodeGlowCVars = { SoftTargetInteract = "1" }; logout()
+  newVersion = nil; login("Aly"); identical(world.ofa.qol.nodeGlowCVars, { SoftTargetInteract = "1" }, "notes OneForAll made itself are left"); assert(line() == "" and LittleTurtleDB.account.theirs == nil)
+
 
   -- Keybindings -----------------------------------------------------------------------------------
   -- A later version has another scheme: interact moves from G to H, 5 is no longer freed, and
@@ -6854,7 +6933,7 @@ do
   lt("help"); pagesFit("a great deal left to the player")
   local seen = {}
   eachPage(function(heading, text) seen[heading] = text end)
-  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 26 more", 1, true), seen["Game settings"])
+  assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 27 more", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
   assert(seen["Quest and vendor helpers"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["Quest and vendor helpers"])
@@ -9186,9 +9265,9 @@ do
     -- Twelve settings, from the game's own defaults (and the owner's own Lua error pop-ups, which
     -- were on). Eleven are kept for the account or the machine, and saved once for the account;
     -- action targeting is the character's. Written out here, not read from the data file.
-    local gameOwn = { SoftTargetInteract = "1", cameraSmoothStyle = "4", occludedSilhouettePlayer = "0", profanityFilter = "1", autoAcceptQuickJoinRequests = "0",
+    local gameOwn = { SoftTargetInteract = "1", SoftTargetIconGameObject = "0", cameraSmoothStyle = "4", occludedSilhouettePlayer = "0", profanityFilter = "1", autoAcceptQuickJoinRequests = "0",
       pingMode = "0", Sound_EnableSoundWhenGameIsInBG = "0", Sound_NumChannels = "64", Sound_MusicVolume = "0.4", Sound_AmbienceVolume = "0.6", scriptErrors = "1" }
-    local gameAsked = { SoftTargetInteract = "3", cameraSmoothStyle = "1", occludedSilhouettePlayer = "1", profanityFilter = "0", autoAcceptQuickJoinRequests = "1",
+    local gameAsked = { SoftTargetInteract = "3", SoftTargetIconGameObject = "1", cameraSmoothStyle = "1", occludedSilhouettePlayer = "1", profanityFilter = "0", autoAcceptQuickJoinRequests = "1",
       pingMode = "1", Sound_EnableSoundWhenGameIsInBG = "1", Sound_NumChannels = "128", Sound_MusicVolume = "1", Sound_AmbienceVolume = "1", scriptErrors = "0" }
     local settingsOnly = { enabled = { Layout = false, Keybinds = false, OneForAllSetup = false, MapMarks = false, OtherAddons = false } }
     local own = { cvars = { SoftTargetEnemy = "1" } }   -- (the character's: action targeting on the game's default)
@@ -9200,7 +9279,9 @@ do
       local set = {}
       for _, entry in ipairs(ns.gameSettings) do set[entry[1]] = entry[2] end
       for name, value in pairs(gameAsked) do assert(set[name] == value, "the data file sets "..name.." to "..tostring(set[name])) end
-      assert(set.SoftTargetEnemy == "3" and set.worldMapShowPlayerCoords == nil and set.minimapShowPlayerCoords == nil and set.SoftTargetIconGameObject == nil, "action targeting too; the coordinates are Map marks', and nothing more of the interact key")
+      assert(set.SoftTargetEnemy == "3" and set.worldMapShowPlayerCoords == nil and set.minimapShowPlayerCoords == nil, "action targeting too; the coordinates are Map marks'")
+      -- (the interact icon on objects came on 2026-12-02, with OneForAll's notes of its node glow
+      -- leaving the bundled profile: it is in gameAsked above)
     end
     gameWorld(); login("Aly", own)
     asAsked("a first login"); assert(me.cvars.SoftTargetEnemy == "3", "action targeting, for the character")

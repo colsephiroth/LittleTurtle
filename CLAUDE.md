@@ -478,8 +478,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 15. The options pages in game (new 2026-12-01): the sub-page, the child rows, greying from
     outside the page, the Defaults button. Points (a) to (c).
 16. The settings of 2026-12-02 in game (new 2026-12-02): both profiles, the pins, the
-    coordinates, the tracker, the loot rolls. Decisions (a) to (h), the first being OneForAll's
-    node glow on another machine.
+    coordinates, the tracker, the loot rolls. Decisions (b) to (i); (a), OneForAll's node glow
+    on another machine, was done on 2026-12-02 (`bundled-data.md`).
+17. The first run, `/lt defaults` and `/lt reconcile` in game (new 2026-12-02), and the sharing
+    exception, which waits for the owner's word. Points (a) to (h).
 
 ## Not verified in the live client
 

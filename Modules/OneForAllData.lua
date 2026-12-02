@@ -58,16 +58,15 @@ ns.oneForAllProfile = {
         mmCollect = false,
         mmSquare = false,
         moveWindows = true,
+        -- Taken out of the export on 2026-12-02 (the owner: "that makes sense, i agree with the
+        -- fix"): nodeGlow621 and nodeGlowCVars, which the export carried after this line. They
+        -- are OneForAll's own notes for its node glow, made on the owner's machine: the values
+        -- the game had there before the glow was switched on, and that its first-time switch-on
+        -- is done. With them in the profile, OneForAll on another machine took that switch-on as
+        -- done, and would have given the owner's values "back" there when the glow goes off.
+        -- Without them it makes both on each machine itself (its UI\NodeGlow.lua, 6.7.1). When
+        -- the profile is exported again, take the two out again. docs\notes\bundled-data.md.
         nodeGlow = true,
-        nodeGlow621 = true,
-        nodeGlowCVars = {
-            SoftTargetIconGameObject = "1",
-            SoftTargetInteract = "3",
-            SoftTargetInteractArc = "2",
-            SoftTargetInteractOnlyInRange = "0",
-            SoftTargetInteractRange = "60",
-            SoftTargetNameplateInteract = "0",
-        },
         petAlertLower = true,
         questMarks = true,
         questSparkles = true,

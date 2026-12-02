@@ -106,9 +106,9 @@
       `.dungeonBrowse[key]`, `.window.alpha`, the scalars), not through `OneForAll.QoL.Set`: like
       the profile switch itself it takes effect after a reload, and OneForAll's logout save is
       assumed to write the same thing back.
-    - Values OneForAll rewrites by itself in the profile (`cameraOrig`, `nodeGlowCVars`,
-      `sparkleOrig` and the like) will count as changed by the player; the help page only counts
-      those.
+    - Values OneForAll rewrites by itself in the profile (`cameraOrig`, `sparkleOrig` and the
+      like) will count as changed by the player; the help page only counts those. Its two notes
+      for the node glow are no longer LittleTurtle's values at all (2026-12-02).
   - **The surroundings read 3 seconds after the world has loaded.**
     - Whether Questie's real settings, OpenMap's saved table and OneForAll's data are all there at
       that moment at every login.
@@ -635,7 +635,9 @@
   - Mouse button 5: whether it has a default binding on Forever, and which key ping has.
   - The two soft-target settings are secure: not writable in combat. The pass does not run in
     combat.
-  - OneForAll's node glow on a machine that is not the owner's (open item 16 a).
+  - OneForAll's node glow on a machine that is not the owner's: that it sparkles there now
+    (fixed in the harness on 2026-12-02), and that `SoftTargetIconGameObject` is a setting the
+    client has and takes.
 - **Loot rolls** (`Modules/Layout.lua`)
   - That the roll frames are not protected: they are moved in combat. A "blocked" message
     means they are, and the hook then has to wait for combat to end.

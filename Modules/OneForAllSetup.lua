@@ -33,6 +33,19 @@ local SCALARS = { "versionNotice", "dungeonRecipes", "nearbyAlertsEnabled", "dun
     "petTeachAlerts", "recipeShowOffline", "recipeShareChannel" }
 local BROWSE = { "hiddenBrackets", "onlyFit", "highFirst" }
 
+-- OneForAll's own notes in a profile's qol table, which are never LittleTurtle's to write, change
+-- or take away: what the game's settings were on this machine before its node glow switched them
+-- on, and that this was done (its UI\NodeGlow.lua, 6.7.1). The bundled profile carried the
+-- owner's until 2026-12-02 (Modules\OneForAllData.lua). Since then:
+--   a profile that has them keeps them as they are when the bundled profile no longer names
+--   them (on the owner's machine they are that machine's own, and taking them away would make
+--   OneForAll note the glow's own values as "before");
+--   a stored profile that is written anew (/lt oneforall, /lt defaults, a first run over a
+--   profile of that name) keeps the ones it had.
+local NOTES = { "nodeGlowCVars", "nodeGlow621" }
+local NOTE_IDS = {}
+for _, key in ipairs(NOTES) do NOTE_IDS["qol." .. key] = true end
+
 local M = ns:NewModule("OneForAllSetup", {
     title = "Quest and vendor helpers", -- until 2026-12-01 "OneForAll settings"; the key, the module and /lt oneforall keep their names
     desc = "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before.",
@@ -252,6 +265,8 @@ function M:Apply(state, force)
         for _, id in ipairs(account:Ids()) do
             if targets[id] == nil then
                 local gone = account:Judge(false, id, Value(id), nil)
+                -- (OneForAll's own notes stay in the profile: only the claim on them goes)
+                if NOTE_IDS[id] then gone = "drop" end
                 if gone == "back" then Write(id, nil) end
                 account:Settle(id, gone)
             end
@@ -282,7 +297,15 @@ function M:Apply(state, force)
 
     -- 2. Store the profile and point this character at it.
     if fresh then
+        -- (OneForAll's own notes of the profile that is replaced, or of the settings in use
+        -- when the character is on it, are kept: see NOTES)
+        local was = using and db.qol or (have and stored.qol) or nil
         stored = Copy(ns.oneForAllProfile)
+        if type(was) == "table" and type(stored.qol) == "table" then
+            for _, key in ipairs(NOTES) do
+                if was[key] ~= nil and stored.qol[key] == nil then stored.qol[key] = Copy(was[key]) end
+            end
+        end
         db.profiles[name] = stored
         account:Reset()
         for id, target in pairs(targets) do account:Settle(id, "same", target) end

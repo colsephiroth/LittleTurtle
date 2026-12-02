@@ -60,6 +60,10 @@ Evidence: `SD/Controls.lua:72-95,201-212`; `SD/Mainline/InterfaceOverrides.lua:2
 
 ### Interact key and action targeting
 
+- (Done on 2026-12-02: both markers are out of the bundled profile and Game settings sets
+  `SoftTargetIconGameObject`. See "The interact key and OneForAll's node glow" in
+  `../bundled-data.md`. What follows is the research as it was.)
+
 - OneForAll's node glow sets `SoftTargetInteract` 3 and `SoftTargetIconGameObject` 1 only when
   "forced" (the player flips the switch, or no `nodeGlowCVars` is saved). The bundled profile
   carries both markers (`Modules/OneForAllData.lua:61-70`), so on a friend's machine neither is

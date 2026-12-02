@@ -6,8 +6,9 @@
 -- the interact key and action targeting, the camera, the silhouette, the language filter,
 -- quick-join, the ping mode, four sound settings, and no Lua error pop-ups ("some way to hide
 -- lua errors from popping up in the middle of my screen").
---   The interact key is set here although OneForAll's node glow wants it too: with the bundled
---   profile OneForAll does not switch it on on another machine (docs\notes\bundled-data.md).
+--   The interact key and the interact icon on objects are set here although OneForAll's node
+--   glow switches them on too: on an install whose profile came with the owner's notes of the
+--   glow (the bundled profile until 2026-12-02) OneForAll never did (docs\notes\bundled-data.md).
 --   The sound settings and the ping mode are the machine's, not the account's or the
 --   character's. They are treated as the account's: saved once, not once per character.
 --   Music and ambience are not looked at while Forever Fishing's own mix is on (it holds them
@@ -53,6 +54,12 @@ ns.gameSettings = {
     -- mouse, 3 both, for the two soft-target settings; the camera style 1 is "only horizontal
     -- when moving"; ping mode 1 is "Relaxed Ping" (press the key, then click or drag).
     { "SoftTargetInteract", "3", "interact key" },
+    -- The game gives herbs, ore and other objects a nameplate only while this is on, and
+    -- OneForAll's node glow hangs on that nameplate. OneForAll switches it on itself where it
+    -- does its own first-time switch-on of the glow; on an install whose profile came with the
+    -- owner's notes of that (the bundled profile until 2026-12-02) it never did. Set here too,
+    -- to the value OneForAll sets: the two never disagree. docs\notes\bundled-data.md.
+    { "SoftTargetIconGameObject", "1", "interact icon on herbs, ore and other objects" },
     { "SoftTargetEnemy", "3", "action targeting" },
     { "cameraSmoothStyle", "1", "camera follows only sideways while moving" },
     { "occludedSilhouettePlayer", "1", "your silhouette when something hides you" },

@@ -431,6 +431,7 @@ Shows action bars 2 and 3 (bottom left and bottom right), and sets these options
 - power bars for every role, not only healers
 - floating combat text
 - interact key
+- interact icon on herbs, ore and other objects
 - action targeting
 - camera follows only sideways while moving
 - your silhouette when something hides you
@@ -464,11 +465,12 @@ Good to know:
 - Left out on purpose: graphics, frame rate, and what OneForAll manages itself (camera zoom, loot
   outline).
 
-The last twelve in the list, in the game's own words:
+The last thirteen in the list, in the game's own words:
 
 | In the list | In the game's options | Set to |
 | --- | --- | --- |
 | interact key | Controls > "Enable Interact Key" | on, for keyboard and gamepad. The key is `G` |
+| interact icon on objects | no option in the game (`SoftTargetIconGameObject`) | on. The game then gives herbs, ore and other objects a nameplate, which OneForAll's sparkle on herbs and ore needs |
 | action targeting | Combat > "Enable action targeting" | on, for keyboard and gamepad |
 | camera | Controls > Camera > "Camera following style" | only horizontal while moving |
 | silhouette | Combat > "Show silhouette when obscured" | on |
@@ -488,8 +490,10 @@ The last twelve in the list, in the game's own words:
 - Music and ambience at 100% are the levels outside fishing. While you fish they are at 20% (see
   Other addons' setup).
 - The game's coordinates on the map and the minimap are switched off by Map marks, not here.
-- The interact key is also what OneForAll's node glow needs. LittleTurtle sets it itself, because
-  OneForAll does not switch it on by itself on a profile that came from another computer.
+- The interact key and the interact icon on objects are what OneForAll's sparkle on herbs and ore
+  needs. OneForAll switches both on itself the first time the sparkle is on. LittleTurtle sets
+  them too, to the same values, for installs where OneForAll took that first time as done (an
+  earlier LittleTurtle profile said so by mistake).
 
 ## Quest and vendor helpers
 

@@ -396,12 +396,11 @@
   - A group loot roll: above the player frame, also in combat, and no "blocked" message.
   - Mouse button 5 pings. Point at a creature: no health bar under the tooltip.
 - Left with the owner:
-  - (a) **OneForAll's node glow on another machine.** The bundled profile carries the owner's
-    `nodeGlowCVars`, so on a friend's machine OneForAll does not switch on
-    `SoftTargetIconGameObject`, and its switch would write the owner's old values there.
-    Recommended: take `nodeGlowCVars` out of the bundled profile. It replaces the stored profile
-    on untouched installs and wants a reload. "The interact key and OneForAll's node glow" in
-    `bundled-data.md`.
+  - (a) **OneForAll's node glow on another machine: done on 2026-12-02** (the owner: "that
+    makes sense, i agree with the fix"). OneForAll's two notes are out of the bundled profile,
+    a profile that has them keeps them, and Game settings sets `SoftTargetIconGameObject`.
+    "The interact key and OneForAll's node glow" in `bundled-data.md`. Still to see in game: a
+    herb or an ore vein sparkles on a machine that is not the owner's.
   - (b) **The Keybindings page's last line** is now "Change the modifiers in the options. Off:
     your old keys come back." The sentence the owner had agreed took two lines and the page no
     longer fitted with the ping key's line.
@@ -420,6 +419,10 @@
     the README has them).
   - (h) **Sound.** Music and ambience at 100%, 128 channels and sound in the background are
     kept for the machine by the settings dump: they hold for every character on it.
+  - (i) **`cameraOrig` and `sparkleOrig` in the bundled OneForAll profile** (new 2026-12-02)
+    look like notes of the same kind as the node glow's: what the owner's machine had before
+    OneForAll changed the camera zoom and the loot outline. Nobody has read what OneForAll does
+    with them. If they are, they should leave the bundled profile the same way.
 
 ## 17. The first run, `/lt defaults` and `/lt reconcile` (new 2026-12-02)
 
