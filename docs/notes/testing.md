@@ -330,6 +330,9 @@ python3 tests/harness.py .
     so while it is off, the checkbox and `/lt toggle` moving the button, "Minimap button" hiding it
     on or off, the other option not dimming it, the next login and another character, no button made
     while it is unticked.
+  - The art beside each help page's title (2026-12-01): the question mark on its page, the
+    turtle on the eight others and after paging back, the atlas where the client has it and
+    cleared on the next page, a lookup that returns nothing or raises.
   - It stays the last line.
 
 ## What it proves, and the mutation checks

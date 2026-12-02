@@ -54,6 +54,34 @@
   `LittleTurtleDB.modules.PartyQuests.buttonAngle`. It can't be dragged while it is in the bar.
 - The old key `minimapAngle` went to the turtle: see "Existing players" in `minimap-buttons.md`.
 
+## The art beside its title in the help window (2026-12-01)
+
+- The owner, playing the beta: "our icon in the box for the quest sharing's title should be
+  something about quest sharing not littleturtle".
+- Where the turtle was: the help window draws LittleTurtle's logo, 40 pixels, beside every
+  page's title (`Core/IntroWindow.lua`). On the Party quest sharing page that read as the
+  turtle standing for quest sharing.
+  - It was the only place. The minimap button already wears the question mark, the Share box
+    is the game's plain button with a close button and no art, and the tooltip's first line is
+    text.
+  - The request was first read as "the box with the Share button". That box has no icon and no
+    title, so nothing was changed there. If the owner meant another place, it is not built.
+- What was built: a page can name its own art (`icon`, and `iconAtlas`, in
+  `ns:RegisterIntroPage`). The Party quest sharing page names the yellow question mark. Every
+  other page keeps the turtle, also Minimap buttons, where the turtle is the subject.
+- Which art, and why:
+  - `Interface\GossipFrame\ActiveQuestIcon`, the file the minimap button uses. It is known to
+    be on this client, and the two then match.
+  - It is 16 pixels and the box is 40. So where the client says it has the atlas `QuestTurnin`
+    (`C_Texture.GetAtlasInfo`), that is drawn instead: the same question mark as the map draws
+    it, 32 pixels. The file is set first either way, so the box is never empty.
+  - Looked at and not taken: the Party Sync art (`QuestSharing-DialogIcon`,
+    `QuestSharing-QuestLog-Button` in `Blizzard_FrameXML/QuestSession`). It says "share" best,
+    but Party Sync is a retail feature, and the UI source can't show that the atlas is in the
+    Forever client's art. The quest log's own Share Quest button is a text button with no art.
+    `Interface\QuestFrame\UI-QuestLog-BookIcon` says "quest log", not "share".
+- Not seen in game: how either looks at 40 pixels, and whether `QuestTurnin` is there.
+
 ## Easy to break
 
 - When the button is first made, the module calls `MinimapButtons:Scan()`, so the collector

@@ -33,6 +33,10 @@
     - The page texts the owner agreed are asserted line by line in the harness (`INTRO OK`). Change
       them there first.
 
+- The art beside a page's title is the turtle, except on the Party quest sharing page: the
+  game's yellow question mark (the owner, 2026-12-01; `party-quest-sharing.md`). A page names
+  its own with `icon` and `iconAtlas` in `ns:RegisterIntroPage`.
+
 ## The options pages
 
 - The decision (the owner, 2026-12-01). Of the one long page there was: "our settings page ugly /

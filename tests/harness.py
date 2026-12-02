@@ -181,7 +181,8 @@ local function mock(name)
     if k=="SetAttribute" then return function(s,a,v) s["_attr_"..a]=v end end
     if k=="Click" then return function(s) s._scripts.OnClick(s) end end
     if k=="SetChecked" then return function(s,v) s._checked=not not v end end
-    if k=="SetTexture" then return function(s,v) s._texture=v end end
+    if k=="SetTexture" then return function(s,v) s._texture=v s._atlas=nil end end
+    if k=="SetAtlas" then return function(s,v) s._atlas=v end end
     if k=="SetDesaturated" then return function(s,v) s._desaturated=not not v end end
     if k=="SetVertexColor" then return function(s,r,g,b) s._colour={ r, g, b } end end
     if k=="GetChecked" then return function(s) return s._checked end end
@@ -7606,5 +7607,35 @@ login("Aly"); assert(ns.modules.PartyQuests.enabled and frames.LittleTurtleParty
 LittleTurtleDB.modules.PartyQuests.minimap = false; login("Aly"); assert(frames.LittleTurtlePartyQuestButton == nil and ns.modules.PartyQuests.enabled)
 LittleTurtleDB.enabled.PartyQuests = false; login("Aly"); assert(frames.LittleTurtlePartyQuestButton == nil and not ns.modules.PartyQuests.enabled)
 tick("LittleTurtle_PartyQuests_minimap", true); assert(frames.LittleTurtlePartyQuestButton._shown, "ticked: there it is")
+-- The art beside a help page's title: the turtle, but for Party quest sharing the game's yellow
+-- question mark (the owner, 2026-12-01: "our icon in the box for the quest sharing's title
+-- should be something about quest sharing not littleturtle"). The turtle is used nowhere else in
+-- this module: its minimap button already wears the question mark, and the Share box is the
+-- game's own button with no art.
+do
+  local LOGO, QUESTION = "Interface\\AddOns\\LittleTurtle\\Media\\Logo", "Interface\\GossipFrame\\ActiveQuestIcon"
+  local seen = {}
+  SlashCmdList.LITTLETURTLE("help")
+  eachPage(function(heading, _, w) seen[heading] = w.icon._texture; assert(w.icon._atlas == nil) end)
+  for heading, texture in pairs(seen) do
+    assert(texture == (heading == "Party quest sharing" and QUESTION or LOGO), heading.." has "..tostring(texture).." beside its title")
+  end
+  assert(seen["Party quest sharing"] and seen["LittleTurtle"] == LOGO and seen["Minimap buttons"] == LOGO and count(seen) == 9)
+  -- paging back from it: the turtle again
+  local w = intro(); while w.back._shown do w.back:Click() end; assert(w.icon._texture == LOGO)
+  -- a client that has the larger question mark of the map: that one, and only on this page
+  C_Texture = { GetAtlasInfo = function(name) return name == "QuestTurnin" and { width = 32 } or nil end }
+  seen = {}
+  eachPage(function(heading, _, w) seen[heading] = w.icon._atlas; assert(w.icon._texture == (heading == "Party quest sharing" and QUESTION or LOGO)) end)
+  assert(seen["Party quest sharing"] == "QuestTurnin" and count(seen) == 1, "the atlas on its page, cleared on the others")
+  -- one that does not have it, or whose lookup raises: the file
+  for _, lookup in ipairs({ function() return nil end, function() error("no atlases") end }) do
+    C_Texture = { GetAtlasInfo = lookup }; seen = {}
+    eachPage(function(heading, _, w) seen[heading] = w.icon._atlas; if heading == "Party quest sharing" then assert(w.icon._texture == QUESTION) end end)
+    assert(count(seen) == 0 and #errors == 0)
+  end
+  C_Texture = nil; intro().close:Click()
+  assert(frames.LittleTurtlePartyQuestButton.icon._texture == QUESTION)
+end
 say("PARTY OK")
 ''')

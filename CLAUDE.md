@@ -362,6 +362,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     ("The swing timer" in `bundled-data.md`). An untouched installed layout is replaced.
   - Questie's tracker height is 0.60, not 0.66, for a gap above the bottom bars. An install
     that still has LittleTurtle's 0.66 moves by itself ("The value" in `questie.md`).
+  - The help window's Party quest sharing page has the yellow question mark beside its title,
+    not the turtle (`party-quest-sharing.md`).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
