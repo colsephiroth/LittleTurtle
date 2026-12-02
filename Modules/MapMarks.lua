@@ -93,6 +93,10 @@ local SP_SETTING = "ShortestPathForever_" -- Shortest Path's game Settings are n
 local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a character that has not picked one
 local OPENMAP_MODULE = "worldmap" -- OpenMap's one module: its settings are OpenMapDB[this]
 
+-- OpenMap's settings that send something of the player's to other players. /lt defaults does not
+-- switch one on again over the player's "off": the sharing exception (ns.keepEarlierNo, Core\Setup.lua).
+local SHARING = { pinsShareGroup = true }
+
 local PARTS = { "shortestpath", "tracking", "questie", "nameplates", "oneforall", "openmap" }
 local NAMES = { -- as players are told of them; the first is "Shortest Path Forever" in full
     shortestpath = "Shortest Path",
@@ -976,7 +980,39 @@ local function OpenMapStored(db, line)
     return value
 end
 
-local function ApplyOpenMap(store, force)
+-- A character's own choice for unexplored areas (see OwnUnexplored) on that character's first
+-- run (Core\Setup.lua): switched off, so that the account's value holds, like everything else
+-- the player had set. That it was on is saved in the character's backup (`unexploredOwn`) and
+-- written in its ledger ("omc.unexploredOwn"); OpenMap keeps the choice's value beside the
+-- flag, so the switch only has to put the flag back. After the first run it is the player's
+-- again: one they switch on later stays. Returns true when it was written.
+local function ApplyOwnUnexplored(backup, force)
+    local saved = OpenMapCharDB
+    local char = type(saved) == "table" and saved[OPENMAP_MODULE]
+    if type(char) ~= "table" or type(backup) ~= "table" then return false end
+    local id = "omc.unexploredOwn"
+    -- (only a choice that is in force and says something else than the account's value)
+    local differs = false
+    for _, line in ipairs(ns.mapMarks.openMap) do
+        if line[1] == "unexplored" and OwnUnexplored(line[2]) then differs = true end
+    end
+    local known = ns:Ours(KEY, false)[id] ~= nil or ns:Kept(KEY, false)[id] ~= nil
+    if not ((ns:FirstRun(false) and differs) or known) then return false end
+    local ledger = ns:Ledger(KEY, false)
+    local how = force and ns:Redoing() and true or false
+    return ledger:Manage(how, id, char.unexploredOwn and true or false, false, function(on) char.unexploredOwn = on end, backup, "unexploredOwn") == "set"
+end
+
+local function RestoreOwnUnexplored(backup)
+    if type(backup) ~= "table" or backup.unexploredOwn == nil then return end
+    local saved = OpenMapCharDB
+    local char = type(saved) == "table" and saved[OPENMAP_MODULE]
+    -- (still off, as LittleTurtle left it: the character's choice is in force again)
+    if type(char) == "table" and not char.unexploredOwn then char.unexploredOwn = backup.unexploredOwn end
+    backup.unexploredOwn = nil
+end
+
+local function ApplyOpenMap(store, force, mine)
     local db = OpenMapSettings()
     if not db then
         return "absent"
@@ -1000,6 +1036,10 @@ local function ApplyOpenMap(store, force)
         local stored = OpenMapStored(db, line)
         if stored == nil then
             unknown[#unknown + 1] = line[3] -- a setting this version of OpenMap does not have
+        elseif SHARING[key] and ns.keepEarlierNo and force and ns:Redoing() and ledger:Known("om." .. key) and not stored then
+            -- The sharing exception (Core\Setup.lua): LittleTurtle had switched this on (it is
+            -- in the ledger) and the player switched it off. /lt defaults leaves that "no" alone.
+            ledger:Settle("om." .. key, "keep")
         else
             ledger:Manage(how, "om." .. key, OpenMapValue(stored, target), target, Write(key), backup, key)
             -- OpenMap switches this setting off once for every save that is not new, and notes
@@ -1017,6 +1057,7 @@ local function ApplyOpenMap(store, force)
             ledger:Release(id, OpenMapValue(db[key], ledger:Value(id)), Write(key), backup, key)
         end
     end
+    if ApplyOwnUnexplored(mine, force) then changed = true end
     if changed and not RefreshOpenMap(db) then WantReload() end
     return (was and not force) and "kept" or "applied", OpenMapRemark(unknown)
 end
@@ -1616,7 +1657,7 @@ function M:Apply(state, force)
     local nameplates = Run(ApplyNameplates, store, force)
     if nameplates[1] ~= "absent" then parts.nameplates = nameplates end
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
-    local openmap = Run(ApplyOpenMap, store, force)
+    local openmap = Run(ApplyOpenMap, store, force, state.backup)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
     -- (after OpenMap's part: its refresh has given the two it held back to the game by now)
     local coordsWaiting = ApplyCoordinates(store, force)
@@ -1708,6 +1749,28 @@ function M:OneForAllReplaced()
     state.note = Note(state.parts)
 end
 
+-- LittleTurtle's OneForAll feature has put back a stored profile that its first run had replaced
+-- (Modules\OneForAllSetup.lua): the profile Map marks set its landmarks in is gone, and the one
+-- under that name is the player's again. What Map marks kept for that name goes with it, so
+-- that nothing of it is written into the player's profile later.
+function M:OneForAllProfileRestored(profile)
+    local store = Store()
+    if store and type(store.oneforall) == "table" then
+        store.oneforall[profile] = nil
+        if next(store.oneforall) == nil then store.oneforall = nil end
+        Tidy()
+    end
+    local prefix, ids = LandmarkId(profile, ""), {}
+    for _, known in ipairs({ ns:Ours(KEY, true), ns:Kept(KEY, true) }) do
+        for id in pairs(known) do
+            if id:sub(1, #prefix) == prefix then ids[#ids + 1] = id end
+        end
+    end
+    if #ids == 0 then return end -- (and no ledger is made for it)
+    local ledger = ns:Ledger(KEY, true)
+    for _, id in ipairs(ids) do ledger:Settle(id, "drop") end
+end
+
 function M:Restore(state)
     self:WatchTracking(false)
     local stuck = {}
@@ -1728,6 +1791,7 @@ function M:Restore(state)
         Part("questie", RestoreQuestie, store)
         if not store.questie and not store.nameplates then store.questieProfile = nil end
     end
+    RestoreOwnUnexplored(state.backup)
     Part("tracking", RestoreTracking, state.backup or {})
     if store then
         Part("shortestpath", RestoreGuidance, store)

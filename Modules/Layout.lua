@@ -7,7 +7,8 @@
 -- character is set up, so tweaks made to it in Edit Mode last. When LittleTurtle brings a newer
 -- layout, the installed one is replaced only if it is still exactly what LittleTurtle installed;
 -- one the player has changed is left, and the help window says so. /lt layout puts it back to
--- the bundled version.
+-- the bundled version. (A layout of that name that was there before LittleTurtle, on a first
+-- run: replaced, saved whole first and put back by the switch; see Apply.)
 --
 -- The feature's ledger (Core\Setup.lua): for the account, "layout", the installed layout as a
 -- signature of what the game gave back for it right after it was installed, and "bundle", the
@@ -100,6 +101,13 @@ local function Rounded(value, top)
         end
     end
     return copy
+end
+
+local function Copy(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = Copy(v) end
+    return out
 end
 
 local function Print(layout)
@@ -237,6 +245,11 @@ function M:Apply(state, force)
     -- by a newer bundled one while it is still exactly what LittleTurtle installed. One that
     -- LittleTurtle has no note of (installed by an earlier version, or made by the player under
     -- that name) counts as LittleTurtle's when it is the same as the bundled one.
+    -- On a first run (Core\Setup.lua) a layout of that name that LittleTurtle has no note of is
+    -- the player's own, or what an earlier install left behind: when it is not the bundled one
+    -- it is replaced, and saved whole first (LittleTurtleDB.account.layout.replaced), so that
+    -- the switch puts it back.
+    local takeover = index ~= nil and not shared:Known("layout") and not shared.was and ns:FirstRun(true)
     local install, layoutVerdict
     if not index then
         if activate then
@@ -249,7 +262,7 @@ function M:Apply(state, force)
     else
         if not Bundled() then return false, unreadable end
         layoutVerdict = shared:Judge(not shared:Known("layout") and "adopt", "layout", Print(layouts[index]), bundledPrint)
-        if layoutVerdict == "set" then install, layoutVerdict = "replace", nil end
+        if layoutVerdict == "set" or (takeover and layoutVerdict ~= "same") then install, layoutVerdict = "replace", nil end
     end
     if install then
         if not Bundled() then return false, unreadable end
@@ -267,6 +280,11 @@ function M:Apply(state, force)
     local message = "switched to the '%s' layout."
     if install then
         if install == "replace" then
+            if takeover and Print(layouts[index]) ~= bundledPrint then
+                local saved = ns.db.account
+                if type(saved.layout) ~= "table" then saved.layout = {} end
+                if saved.layout.replaced == nil then saved.layout.replaced = Copy(layouts[index]) end
+            end
             layouts[index] = bundled
             message = "layout '%s' put back to the bundled version and activated."
         else
@@ -342,6 +360,24 @@ end
 -- The installed layout stays in Edit Mode's list, as the player's own from here on: the
 -- account's ledger goes, and a later apply looks at the layout afresh.
 function M:Restore(state)
+    -- The layout a first run replaced (see Apply) comes back whole, once, from whichever
+    -- character switches the feature off first; one the player has deleted since stays gone.
+    local saved = ns.db.account.layout
+    if type(saved) == "table" then
+        if type(saved.replaced) == "table" then
+            if not Available() then return false, "Edit Mode is not available on this client" end
+            local data = ReadLayouts()
+            if not data then return false, "Edit Mode's layouts could not be read" end
+            local index = Find(data.layouts, LAYOUT_NAME, AccountType())
+            if index then
+                local layout = Copy(saved.replaced)
+                layout.layoutName, layout.layoutType = LAYOUT_NAME, AccountType()
+                data.layouts[index] = layout
+                C_EditMode.SaveLayouts(data)
+            end
+        end
+        ns.db.account.layout = nil
+    end
     local done, message = PutBack(state)
     if done then
         ns:Forget(KEY)

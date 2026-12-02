@@ -61,6 +61,22 @@
   two plugins (they register once per session and are not offered to a profile made later).
 - Compared with the owner's saved file in the review: every bundled value is the owner's.
 
+### A profile of that name that was there already (2026-12-02)
+
+- Until 2026-12-02 the automatic path never imported over a profile that was there. That is
+  still so for a second character, and on an account an earlier version set up (the owner's
+  own: a profile of that name made by hand).
+- On a first run (`setup-framework.md`) a profile called "LittleTurtle" that LittleTurtle has no
+  note of having made (`bg.profile` is not in the account's ledger) is the player's own, or
+  left behind by an earlier install. The bundled one is imported over it (`takeover` in
+  `B.Apply`), also for a character that is on it already.
+  - The whole profile is saved first, as Baganator has it then
+    (`LittleTurtleDB.account.addons["bg.replaced"]`). An import that fails leaves no backup.
+  - The switch puts it back whole, once, from whichever character switches off first. Baganator
+    works with the table it has until the next load, so that shows after a reload.
+  - It is put back wholesale, not value by value: what is "still as LittleTurtle wrote it" can't
+    be told in a Baganator profile.
+
 ### How it gets there
 
 - `BAGANATOR_CONFIG.Profiles[name]` holds the profiles. `BAGANATOR_CURRENT_PROFILE` is the

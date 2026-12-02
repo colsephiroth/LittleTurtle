@@ -15,6 +15,16 @@
   addons feature sets (its welcome marked as seen, its invitation in chat hidden). The owner's
   list of that day answers the open question (item 3): six settings, below.
 
+## The first run (2026-12-02)
+
+- On a first run (`setup-framework.md`) the two settings that could hold a choice of the
+  player's are LittleTurtle's like the rest, saved first and back with the switch: subtitles
+  the player had dragged (`global.Layout.Subtitle`), and "Read Quest Lines Once per Account"
+  where the player had switched it off. The four switches of the profile have only Spoken's
+  default and LittleTurtle's value, so nothing changed for them.
+- After the first run, and on an account an earlier version set up: as described below.
+  Dragged subtitles are left, also by `/lt addons`. `/lt defaults` moves them back.
+
 ## The settings of 2026-12-02
 
 - The owner's list, under "spoken" and "layout" ("better spoken frame placement + lock (no

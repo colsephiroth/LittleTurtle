@@ -168,6 +168,29 @@
 - A plain table put into `sv.profiles` under a new name is adopted at the switch: AceDB fills
   in the defaults.
 
+### A profile of that name that was there already (2026-12-02)
+
+- Until 2026-12-02 it was joined as it is and nothing was written into it, whoever made it.
+  That is still so on an account an earlier version set up: there LittleTurtle either made the
+  profile itself (`qp.created`) or the player did, and a hand-tuned one stays.
+- On a first run (`setup-framework.md`) a profile called "LittleTurtle" that LittleTurtle has no
+  note of can only be the player's own, or what an earlier install left behind after its saved
+  data was deleted. The least surprising thing there is what the owner asked for everywhere
+  else: LittleTurtle's values are filled into it (`fill` in `Q.Apply`).
+  - Each value it held is saved first, in the account's backup (`addons["qp.<setting>"]`), also
+    one that was on Questie's default.
+  - A setting of another kind than LittleTurtle's value is not written (a later Questie).
+  - The profile counts as LittleTurtle's from then on (`qp.created`), so it is kept up to date
+    like one LittleTurtle made. Its own `migrationVersion` stays.
+  - The switch gives the values back (`Filled` in `Q.Restore`), each where it still holds what
+    LittleTurtle wrote; a value the player changed since stays. AceDB strips a profile of its
+    defaults when it is left, so each is judged while the character is on the profile and
+    written after the switch. From a character that is on another profile only what the stored
+    table still holds can be judged.
+  - Switched off and on again on such an account is a first run again: the profile that stayed
+    in Questie's list is filled again, and what the player had made of it is saved.
+- The player's own profile under any other name is never written, as before.
+
 ### The two traps
 
 - **Never switch before Questie has started.** Its handler for a changed profile finds no

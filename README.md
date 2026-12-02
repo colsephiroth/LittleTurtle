@@ -67,6 +67,35 @@ A few seconds after a character's first login, once the world has loaded and you
 - What it keeps per character is done on each character's first login: the active layout, the
   OneForAll profile in use, per-character options, the minimap tracking.
 
+### If you already had some of these addons
+
+You may have used Questie, Baganator, OpenMap, OneForAll, Shortest Path, Spoken or Forever Fishing
+before LittleTurtle, with your own settings. On the first run you still get LittleTurtle's setup,
+not a mix. What you had is saved first, and switching the step off gives it back.
+
+- That covers what the other steps leave alone later on: a question you had already answered, a
+  setting you had moved off its addon's default, Spoken's subtitles where you had dragged them,
+  your own sound levels in Forever Fishing, a character's own choice for unexplored areas in
+  OpenMap.
+- A profile or layout that already has the name "LittleTurtle" (in Questie, Baganator, OneForAll
+  or Edit Mode) gets LittleTurtle's values too. What it held is saved, and comes back when the
+  step is switched off.
+- "First run" means the first time LittleTurtle gets to a thing, on an account it has not set up
+  before, or on a character that is new to it. Switching a step off and on again is a first run
+  again.
+- After that nothing is taken over again. What you change by hand stays (see Updates).
+- An account that LittleTurtle v1, v2 or a v3 beta set up keeps the earlier way: there, what you
+  had answered or set yourself in the other addons is left. `/lt defaults` gives such an account
+  the same result as a first run.
+- One exception, about sharing:
+  - If you had told OpenMap not to share where you are, sharing stays off.
+  - If you had answered QuestieTrace's question, your answer stays. LittleTurtle only ever
+    answers it with "no".
+  - The help window says so on the Other addons' setup page ("Location sharing: left off, as you
+    had it").
+  - OpenMap's "Send new pins to group" has no such question. It is switched on. If you switch it
+    off later, `/lt defaults` leaves it off.
+
 ## The help window
 
 `/lt help`, or the Show button at the top of the options.
@@ -166,7 +195,8 @@ judges each thing against that:
 - The switches are for the whole account. A character you are not logged in on puts its own things
   back the next time it logs in.
 - The LittleTurtle layout and the LittleTurtle profiles of OneForAll, Questie and Baganator stay
-  installed, so you can still pick them by hand.
+  installed, so you can still pick them by hand. Where one of that name was there before
+  LittleTurtle, it holds what it held then again.
 - A layout or OneForAll profile you have chosen yourself since is not changed back.
 - Nothing is changed in combat. It waits until combat ends and says so in chat.
 
@@ -239,6 +269,8 @@ The main page has only on/off switches and two buttons:
   Move them in Edit Mode.
 - `/lt layout` puts the layout back to the bundled version. That also replaces a layout you
   changed in Edit Mode.
+- A layout called "LittleTurtle" that was there before the first run is replaced by the bundled
+  one. It is saved first, and is back in its place when the step is switched off.
 - The swing timer's bars show only in combat (see Game settings).
 - It wants a reload. The help window offers one.
 
@@ -559,8 +591,10 @@ Good to know:
   nobody draws them, and the help window says so.
 - If you disable Shortest Path Forever later, the town marks are missing. The help window says so.
   Enable it again, or switch Map marks off.
-- OpenMap's setting for unexplored areas is one for the account. A character with its own choice
-  ("Only for this character" in OpenMap's menu) keeps it, and the help window says so.
+- OpenMap's setting for unexplored areas is one for the account. A character's own choice ("Only
+  for this character" in OpenMap's menu) is switched off on that character's first run, so that
+  the account's value shows, and comes back when Map marks is switched off. One you make later
+  is kept, and the help window says so.
 - A second character does not set the account's addons again. It only sets its own minimap
   tracking.
 - Switching Map marks off puts every setting back on what it was before. `/lt mapmarks` sets them
@@ -726,6 +760,7 @@ Location sharing:
   from inside a dungeon, raid or battleground.
 - To switch it off: OpenMap's menu > More > Sharing > "Share where you are". OpenMap's menu is its
   button on the map, or `/openmap`. LittleTurtle leaves it off after that.
+- If you had already said no to that question before LittleTurtle, it stays off.
 
 Questie's profile:
 
@@ -762,16 +797,17 @@ Questie's profile:
   install that can take a minute, while Questie builds its database. Until then Questie shows
   its own defaults.
 - It needs no reload. Questie redraws by itself.
-- A profile called "LittleTurtle" that you made yourself is joined as it is. Nothing is written
-  into it.
+- A profile called "LittleTurtle" that was there already gets LittleTurtle's values on a first
+  run. What each value was is saved, and comes back when the step is switched off. (On an
+  account an earlier version set up it is joined as it is, and nothing is written into it.)
 - A later LittleTurtle with another value changes it in the profile where the value is still
   as LittleTurtle wrote it. What you changed in the profile stays.
 - A character you move to another profile in Questie's Profiles tab stays there. LittleTurtle,
   Map marks included, then writes nothing of Questie's on that character.
 - `/lt addons` sets every value of the profile again and puts the character back on it.
 - To get back: switch Other addons' setup off. A character that is still on the profile goes back
-  to the one it was on. The "LittleTurtle" profile stays in Questie's list as your own: switched
-  on again, LittleTurtle joins it and no longer changes it.
+  to the one it was on. The "LittleTurtle" profile stays in Questie's list as your own. Switched
+  on again, LittleTurtle sets its values in it again and saves what you had made of it.
 - Coming from a v3 beta or from v2: those wrote into the profile you were using (the tracker's
   sizes, the play buttons, "Blizzard Objectives", the townsfolk pins). Each of those goes back to
   what it was when the character moves to the new profile, where it still holds what LittleTurtle
@@ -783,8 +819,9 @@ Spoken:
   found before, the books and the lock are kept per Spoken profile, which by default is the
   character's own: each character gets them at its first login.
 - The subtitles are moved to just above the cast bar, so they no longer cover the party frames
-  of LittleTurtle's layout. That is one place for the account. It is only set while you have
-  not dragged them yourself, and a place you drag them to later is left.
+  of LittleTurtle's layout. That is one place for the account. A place you had dragged them to
+  before the first run is saved and comes back with the switch. A place you drag them to later
+  is left.
 - To move them: Spoken's options > "Lock Position" off, then drag.
 - Spoken's other narrator styles (the small and the large window) are not touched.
 
@@ -806,8 +843,9 @@ Baganator:
   you in chat for the import, once.
 - A later character is pointed at the profile that is there. That shows after a reload, and the
   help window offers one.
-- A profile called "LittleTurtle" that you made yourself is used as it is. Nothing is written
-  into it.
+- A profile called "LittleTurtle" that was there already is replaced by LittleTurtle's on a first
+  run. It is saved whole first, and comes back when the step is switched off. (On an account an
+  earlier version set up it is used as it is.)
 - The profile is yours once it is made. An update of LittleTurtle does not change it.
 - `/lt addons` makes the profile again from LittleTurtle's values, over your changes in it.
 - To get back: switch Other addons' setup off. A character that is still on the profile goes back
@@ -831,8 +869,11 @@ Left alone:
 
 Good to know:
 
-- Only an open question is answered. If you, or an earlier install, already answered one, it is
-  left as it is and nothing is saved for it.
+- On a first run every answer is given, also where you had answered the question yourself
+  before, and every setting is set. What was there is saved first. See "If you already had some
+  of these addons" for what a first run is, and for the exception about sharing.
+- After the first run, and on an account an earlier version set up, only an open question is
+  answered. One you answered yourself is left as it is.
 - The other addons decide while the game logs you in, so these answers are given earlier than
   LittleTurtle's other steps: when the game loads LittleTurtle, and at login. Forever Fishing's
   levels are set with the other steps, a few seconds after the world has loaded.
@@ -881,7 +922,8 @@ Good to know:
   first login. Which Questie and Baganator profile a character is on is the character's too.
 - Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your
   own level. Its boost of the sound effects and the master volume are not touched. A level you
-  choose in Forever Fishing is left alone.
+  had chosen in Forever Fishing before the first run is saved and replaced. One you choose later
+  is left alone.
 - Forever Fishing drops the levels when its author changes the format of its settings.
   LittleTurtle writes them again at your next login.
 - If an addon changes so that LittleTurtle no longer finds what it needs, that one answer is

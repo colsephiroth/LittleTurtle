@@ -21,6 +21,9 @@
 --   text built here, and Baganator switches to it live. Baganator says thanks in chat.
 --   The account has one (a second character, or the player's own profile of that name): it is
 --   not imported over. The character is pointed at it, which shows after a reload.
+--   Except on a first run (Core\Setup.lua), where a profile of that name that LittleTurtle did
+--   not make is imported over, like everything else of the player's: it is saved whole first
+--   (LittleTurtleDB.account.addons["bg.replaced"]) and put back by the switch.
 --   The character is on it already: nothing.
 --   The name of the profile the character was on is saved first (backup["bg.profile"]).
 -- Switched off: a character that is still on the profile is pointed back at the one it was on
@@ -92,6 +95,13 @@ end
 
 local function On()
     return Stored() ~= nil and BAGANATOR_CURRENT_PROFILE == Name()
+end
+
+local function Copy(value)
+    if type(value) ~= "table" then return value end
+    local out = {}
+    for k, v in pairs(value) do out[k] = Copy(v) end
+    return out
 end
 
 -- The feature's ledger. The character's needs its record, which is there during apply and
@@ -189,7 +199,14 @@ function B.Apply(state, force)
         mine:Settle("bg.on", "keep") -- the player has moved the character to another profile
         return nil
     end
-    if on and not force then
+    -- A profile of that name that LittleTurtle has no note of having made. On a first run
+    -- (Core\Setup.lua) it is the player's own, or what an earlier install left behind: the
+    -- bundled one is imported over it, also when the character is on it already, and the whole
+    -- profile is saved first (the account's backup, "bg.replaced"), so that the switch puts it
+    -- back. On an account an earlier version set up, and for a second character, it is not
+    -- imported over.
+    local takeover = have and account:Value("bg.profile") == nil and ns:FirstRun(true)
+    if on and not force and not takeover then
         mine:Settle("bg.on", "same", true)
         return nil
     end
@@ -203,12 +220,21 @@ function B.Apply(state, force)
         made = true
     end
 
-    if have and not force then
+    if have and not force and not takeover then
         -- Not imported over: it is the player's, or another character's by now.
         BAGANATOR_CURRENT_PROFILE = name
         ns.reloadNeeded = true
         mine:Settle("bg.on", "set", true)
         return "pointed"
+    end
+    local replaced = false
+    if takeover then
+        local saved = ns.db.account
+        if type(saved.addons) ~= "table" then saved.addons = {} end
+        if saved.addons["bg.replaced"] == nil then
+            saved.addons["bg.replaced"] = { was = Copy(Stored()) }
+            replaced = true
+        end
     end
 
     local behind = WelcomeOpen()
@@ -220,6 +246,10 @@ function B.Apply(state, force)
     -- profile already can't be told from one that did nothing.
     if not On() or (not clean and on) then
         if made then store["bg.profile"] = nil end
+        if replaced then
+            ns.db.account.addons["bg.replaced"] = nil
+            if next(ns.db.account.addons) == nil then ns.db.account.addons = nil end
+        end
         return "failed"
     end
     if not clean then ns.reloadNeeded = true end
@@ -234,9 +264,24 @@ end
 function B.Restore(state)
     local store = type(state.backup) == "table" and state.backup or nil
     local entry = store and store["bg.profile"]
-    if entry == nil then return nil end -- it was not moved by LittleTurtle
     local config = BAGANATOR_CONFIG
-    if not Loaded() or type(config) ~= "table" or type(config.Profiles) ~= "table" then return "it is not loaded" end
+    local there = Loaded() and type(config) == "table" and type(config.Profiles) == "table"
+    -- The profile a first run imported over (see Apply) comes back whole, once, from whichever
+    -- character switches the feature off first. Baganator keeps working with the table it has
+    -- until the next load, so this shows after a reload, like the pointer below.
+    local account = ns.db.account
+    local replaced = nil
+    if type(account.addons) == "table" then replaced = account.addons["bg.replaced"] end
+    if replaced ~= nil then
+        if not there or not Name() then return "it is not loaded" end
+        if type(replaced) == "table" and type(replaced.was) == "table" then
+            config.Profiles[Name()] = Copy(replaced.was)
+            ns.reloadNeeded = true
+        end
+        account.addons["bg.replaced"] = nil
+    end
+    if entry == nil then return nil end -- it was not moved by LittleTurtle
+    if not there then return "it is not loaded" end
     if On() then
         local previous = type(entry) == "table" and entry.was or nil
         if type(previous) ~= "string" or type(config.Profiles[previous]) ~= "table" then previous = FALLBACK end

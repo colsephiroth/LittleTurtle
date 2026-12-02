@@ -148,3 +148,10 @@
 - Not verified: that the lock and the place set this way last through ForeverCore's reconcile,
   how early the functions can be called, and whether anything of LittleTurtle's layout sits at
   the top left at the player's UI scale.
+
+## The first run (2026-12-02)
+
+- Nothing changed for Shortest Path. Map marks already saved and set its level, its switches,
+  its Nearby button, the arrow's label and the journey tracker whatever they held, and cleared
+  a filter choice that said otherwise; its "what's new" notice has only on and off.
+  `setup-framework.md`, "The first run".

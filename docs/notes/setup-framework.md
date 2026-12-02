@@ -57,6 +57,114 @@
     - The help window is `/lt help` and a button on the options page. `/help` is the game's own
       command and is not registered.
 
+## The first run (2026-12-02)
+
+- **The owner's words** (2026-12-02): "on first run of littleturtle we definitely should
+  trample the other addon's settings with our own since the users may have already installed
+  some of the addons we're including".
+- So a player who had Questie, Baganator, OpenMap, OneForAll, Shortest Path, Spoken or Forever
+  Fishing set up before LittleTurtle ends up with LittleTurtle's setup, not a mix. What was
+  there is still saved first, and switching the feature off gives it back.
+- **What a first run is.** The first time LittleTurtle gets to a thing, on an account or a
+  character it set up under this rule. Two marks say which those are, decided once and kept
+  (`LittleTurtleDB.firstRun`, written by `ns:NoteFirstRun` from `Core/Boot.lua`):
+
+| Mark | Decided | `true` | `false` |
+| --- | --- | --- | --- |
+| `firstRun.account` | At LittleTurtle's ADDON_LOADED, the first time there is no mark | LittleTurtle has no record of any kind: no character with a feature's record, nothing kept in `LittleTurtleDB.account` | Anything else: an account that v1, v2 or a v3 beta set up |
+| `firstRun["Name-Realm"]` | At that character's PLAYER_LOGIN, the first time it has no mark | The account's mark is true, or the character has no feature's record | A character an earlier version set up |
+
+- `ns:FirstRun(shared)` is what the features ask. True for the account's things (`shared`)
+  when the account's mark is true; for the character's things when the account's or the
+  character's is; and for both while `/lt defaults` runs.
+- **It only matters for a thing LittleTurtle has no record of.** The ledger has always saved
+  and set such a thing ("new to LittleTurtle" in the table further down), so Game settings,
+  Keybindings and most of Map marks needed no change. The rule is asked in the places that
+  held back instead (the list below). There, with `ns:FirstRun` true, the thing is saved and
+  set like everything else, and a thing that already holds LittleTurtle's value is written
+  into the ledger, so that a later hand change is told apart.
+- **What follows from the definition:**
+  - A later login: every thing is in the ledger by then. Nothing is taken over again, and a
+    hand change is left, as before.
+  - An update: as before. Only a thing that is still as LittleTurtle left it moves.
+  - A second character on such an account: the account's things are in the ledger (done). The
+    character's own things are its first run.
+  - A new character on an account an earlier version set up: its own things are a first run
+    (its mark is true), the account's are not.
+  - A thing whose addon arrives later, or that had to wait for a later login (Questie's
+    profile, a fishing level during the mix): its first run is when LittleTurtle gets to it.
+  - Switched off and on again: the switch drops the ledger, so on again is a first run again
+    for everything, on an account under the rule. That is a deliberate apply.
+  - An account an earlier version set up keeps the earlier behaviour for good, also for a
+    feature it never had (Other addons' setup on a v2 account) and after off and on. That is
+    what "an update never tramples" needs. `/lt defaults` is the way to the first-run result
+    there.
+- **How it relates to adoption.** Adoption (the tables under "Records from before the
+  ledgers") is for a record without a ledger that v1 or v2 left. Such an account's marks are
+  false, so the two never meet: `ledger.was` is checked where it could matter (the layout, the
+  OneForAll profile).
+- **Every place that held back, and what it does on a first run:**
+
+| Where | Before, and still on an earlier version's account | On a first run |
+| --- | --- | --- |
+| Other addons: a question (OneForAll's welcome, Questie's chooser, OpenMap's map question, Spoken's welcome) | Answered only while open | LittleTurtle's answer and its values are set whatever was answered; an answer that is LittleTurtle's already is written down |
+| Other addons: a setting (Questie's tracker in a Questie without profiles, Spoken's five, Shortest Path's notice, Spoken's invitation) | Set only while on the addon's default and not set before | Saved and set whatever it holds |
+| Other addons: Spoken's subtitles | Placed only while nothing is saved for them | A place the player had dragged them to is saved and replaced |
+| Other addons: Forever Fishing's levels | Written only while none is saved | A level the player had saved is saved and replaced |
+| Questie: a profile called "LittleTurtle" that LittleTurtle did not make | Joined as it is, nothing written | LittleTurtle's values are filled in, each old value saved (`account.addons["qp.<setting>"]`); the switch gives them back where they still hold LittleTurtle's value |
+| Baganator: a profile of that name | Pointed at, never imported over | The bundled one is imported over it; the whole profile is saved first (`account.addons["bg.replaced"]`) and put back by the switch |
+| OneForAll: a stored profile of that name | Taken as it is; what differs is the player's | Replaced by the bundled one; saved whole first (`account.oneforall.stored`) and put back by the switch. OneForAll's own notes in it are kept (`bundled-data.md`) |
+| Layout: an installed layout of that name that is not the bundled one | Left, as the player's | Replaced; saved whole first (`account.layout.replaced`) and put back by the switch |
+| Map marks: a character's own choice for unexplored areas in OpenMap | Never written | Switched off on that character's first run (`backup.unexploredOwn`, ledger `omc.unexploredOwn`), back with the switch |
+
+- **Checked, and nothing to change:** Game settings (every setting through the ledger),
+  Keybindings (a first apply is the full five steps; "do not trample other keybinds" is the
+  owner's own rule for keys the game does not bind by default, and stands), Map marks' parts
+  for Questie, Shortest Path, OneForAll's landmarks, OpenMap's settings and the game's tracking
+  (each new thing saved and set; a filter choice in Shortest Path that says otherwise is
+  cleared on a first apply).
+- **Not written even on a first run** (a thing's `hold` in `Modules/OtherAddons.lua`):
+  - The sharing exception, below.
+  - OneForAll's welcome while it is not due: another id there is OneForAll's own note of a
+    window the player saw, and writing LittleTurtle's would make the window due again.
+  - OpenMap's `presetAsked` while nothing is there and OpenMap does not say it is a new
+    install: OpenMap decides at its login.
+  - OpenMap's `newsSeen` while it is `false` (a new install: OpenMap sets it itself).
+  - A value of another kind than LittleTurtle writes (a later version of the addon).
+- **The sharing exception.** The assistant's rule, pending the owner's confirmation (open item
+  17): the owner's instruction was general, and this is a privacy matter. Neither the first run
+  nor `/lt defaults` switches sharing or data collection on over a "no" the player gave. It is
+  one named switch, `ns.keepEarlierNo` in `Core/Setup.lua`, asked in three places. To take the
+  exception out, set it to false.
+
+| Key | What is held | Where |
+| --- | --- | --- |
+| `OpenMapDB.worldmap.friendsShare` | Stays off while OpenMap has asked (`shareAsked`) and the player is not sharing. Never asked: switched on. Said yes: stays on | `Modules/OtherAddons.lua` |
+| `QuestieTrace.settings.dataCollectionConsent` | Never written once the player has answered. LittleTurtle only ever writes "no": a "yes" is their data, their choice | `Modules/OtherAddons.lua` |
+| `OpenMapDB.worldmap.pinsShareGroup` | `/lt defaults` does not switch it on again where it is in the ledger and off (LittleTurtle had set it, the player switched it off). On a first run it is switched on: OpenMap never asks about it, off is also its default, so there is no "no" to find | `Modules/MapMarks.lua` |
+
+  - The help page says it in one line under "Left as you have it:", only where the rule would
+    otherwise have set it: "- Location sharing: left off, as you had it", "- QuestieTrace: left
+    on, as you had it".
+  - `pinsGroupAdd` (the group's pins added) receives, it does not send: not covered.
+- **Chat and help.** No extra line. The pages say what was set, as before; "switch it off to
+  get back what you had" on page 1 covers what was replaced. Nothing lists replaced values.
+- Tests: "The first run" at the end of `ADDONS OK`, and beside the profiles there
+  (`testing.md`).
+
+
+- The owner: "one of our commands should apply everything as if it were a first run". The name
+  is the owner's.
+- A backup that exists is never written over (every feature saves first-write-wins), so the
+  switch still gives back what was there before LittleTurtle.
+- A feature that is switched off stays off and is not touched: the command re-applies what is
+  on, as the pass does.
+- In combat it waits for combat to end and says so, like `/lt <feature>`.
+- One line: "back on LittleTurtle's setup: A, B and C. Type /reload to finish." (or "No reload
+  is needed."), with "Not done: X (why)." for a feature that failed or lacks what it needs.
+- The sharing exception holds: the command is no statement about sharing.
+- It is the way to the first-run result on an account an earlier version set up.
+
 ## Records and the pass after login
 
 - `Core/Setup.lua` keeps each feature in line with its module's switch, for the character that is
@@ -155,7 +263,7 @@
 | settings | each setting the account shares, by name = its value as text | each per-character setting; `bar2 = true`, `bar3 = true` |
 | oneforall | each value of the bundled profile by where it sits: `["qol.autoAccept"]`, `["browse.hiddenBrackets"]`, `windowAlpha` (about 70; `qol` and `browse` are taken apart, every other value is one thing) | `profile = true` |
 | mapmarks | `["sp.level"]`, `["sp.townServiceRepair"]`, `["q.Innkeeper"]`, `["qn.nameplateEnabled"]`, `["ofa.<profile>.lmFlight"]`, `["om.icons"]` (about 35) | `["t.Repair"]` and the other tracking kinds |
-| addons | only what it wrote: `["ofa.welcomeSeen"]`, `["q.chosen"]`, `["q.iconTheme"]`, `["q.enableObjectives"]`, `["q.questPOI"]`, `["qt.consent"]`, `["om.presetAsked"]`, `["om.friendsShare"]`, `["om.shareAsked"]`, `["om.newsSeen"]`, `["spoken.Welcomed"]`, `["sp.whatsNew"]`, `["ff.Sound_MusicVolume"]` and the other two channels, `["qtk.trackerFontSizeQuest"]` and the other four tracker values | `["spoken.HideFeedback"]` |
+| addons | what it wrote, and on a first run what it found in place: `["ofa.welcomeSeen"]`, `["q.chosen"]`, `["q.iconTheme"]`, `["q.enableObjectives"]`, `["q.questPOI"]`, `["qt.consent"]`, `["om.presetAsked"]`, `["om.friendsShare"]`, `["om.shareAsked"]`, `["om.newsSeen"]`, `["spoken.Welcomed"]`, `["sp.whatsNew"]`, `["ff.Sound_MusicVolume"]` and the other two channels, `["qtk.trackerFontSizeQuest"]` and the other four tracker values | `["spoken.HideFeedback"]` |
 
 - A feature gets its ledger with `ns:Ledger(key, shared)` (the template is in the header of
   `Core/Setup.lua`) and runs every thing it sets through
@@ -179,6 +287,19 @@
 - Switching a feature off is as before: every backup is put back, also for a thing the player
   changed since, and the ledgers go (`ns:Forget(key)` for the account's, the character's with its
   record).
+
+
+- **What the ledger knew.** That a thing is the player's (`theirs[id] = true`), but not what
+  LittleTurtle had wanted for it: `ours[id]` goes when the thing becomes theirs. So it could not
+  tell "you changed this, and nothing new came" from "you changed this, and this update has
+  another value for it".
+
+| The ledger | Compared with | So |
+| --- | --- | --- |
+| The thing was LittleTurtle's until now (`ours[id]`) | What LittleTurtle had set | A hand change and a new value that meet at the same login count as waiting |
+| A record of v1 or v2 being taken over | What v2 had set (the baseline) | Only a value that has really moved on since v2 counts. A thing the player changed whose value today is v2's: nothing is claimed |
+| Neither is known: a ledger a beta left with the thing already in `theirs`, or a feature without a baseline | Today's value | Nothing is claimed at that login; it is written down, and the next change counts |
+
 
 ### Records from before the ledgers (v1 and v2)
 
@@ -232,6 +353,8 @@
   look new to LittleTurtle, and it would be set over what the player changed.
 - A step that had failed under an earlier version is tried again once, since its record has no `sig`
   either.
+- Such an account is not under the first-run rule (its mark is false): what the player had set
+  in the other addons stays, as before 2026-12-02.
 - What the two releases end up with at their first login with this version:
   - **v1** (set up before OpenMap was a dependency; keybindings bound over the player's own, with a
     backup of only the keys that were touched).
@@ -354,12 +477,12 @@
 
 | Feature | With the character (`...features[key].backup`) | With the account (`LittleTurtleDB.account`) |
 | --- | --- | --- |
-| layout | `index`, `name`, `layoutType` of the layout that was active | nothing; the installed layout stays |
+| layout | `index`, `name`, `layoutType` of the layout that was active | `layout = { replaced = <the layout> }` only where a first run replaced a layout of LittleTurtle's name that was there before; otherwise nothing, the installed layout stays |
 | keybinds | `snapshot`, `touched`, `clicks`, `modifiers`, when the character has its own bindings | `keybinds = { snapshot, touched, clicks, modifiers }` for the account's bindings |
 | settings | `cvars` for per-character CVars; `bars[n] = false` for a bar that was hidden | `cvars` for the others |
-| oneforall | `profile` (its name) and `live` (the live settings at the time, used if that profile is gone) | nothing; the stored profile stays |
-| mapmarks | `tracking[filter name]` = whether the game tracked that kind on the minimap | `mapmarks = { shortestpath = { level, switches, kinds }, questie = { key = value }, nameplates = { nameplateEnabled = value }, oneforall = { [profile name] = { lmFlight, lmTransport, lmDungeons } }, openmap = { key = value } }` |
-| addons | `["spoken.HideFeedback"] = { was = value }` | `addons = { [ledger id] = { was = value } }`: what each thing held before it was written, an empty table when it held nothing |
+| oneforall | `profile` (its name) and `live` (the live settings at the time, used if that profile is gone) | `oneforall = { stored = <the profile> }` only where a first run replaced a stored profile of LittleTurtle's name; otherwise nothing, the stored profile stays |
+| mapmarks | `tracking[filter name]` = whether the game tracked that kind on the minimap; `unexploredOwn = true` where a first run switched the character's own OpenMap choice off | `mapmarks = { shortestpath = { level, switches, kinds }, questie = { key = value }, nameplates = { nameplateEnabled = value }, oneforall = { [profile name] = { lmFlight, lmTransport, lmDungeons } }, openmap = { key = value } }` |
+| addons | `["spoken.HideFeedback"] = { was = value }` | `addons = { [ledger id] = { was = value } }`: what each thing held before it was written, an empty table when it held nothing. Also `["qp.<setting>"]` (a Questie profile of LittleTurtle's name a first run filled) and `["bg.replaced"]` (a Baganator profile of that name, whole) |
 
 - The keybinding backup in detail (`snapshot`, `touched`, the two older kinds), and the kept
   default keys: `keybindings.md`.
@@ -370,13 +493,19 @@
 - The keybinding points are in `keybindings.md`, the Map marks points in `map-marks.md`, the
   help window's in `help-window-and-options.md`, the Other addons feature's in
   `other-addons.md`, party quest sharing's in `party-quest-sharing.md`.
+- The first-run marks are decided once. A test that stands for an account of an earlier version
+  sets them (`older()` in the harness); `legacy()` does it for v1 and v2.
+- On a first run a thing that already holds LittleTurtle's value must be written into the
+  ledger. Without that, a hand change the player makes later reads as "nobody set this", and
+  the next login sets it.
 - Everything LittleTurtle does by itself goes through the ledger and only moves what is still
   LittleTurtle's (`force` false: the first apply on a character, a try again after a failure,
   bringing up to date).
   - So the first apply on another character only adds what is missing: it switches to an installed
     layout and a stored profile instead of replacing them (they may hold the player's tweaks), and
     leaves alone what the player has made of the account's bindings, settings and addons since
-    another character set them.
+    another character set them. (The first-run rule does not change that: those things are in
+    the ledger.)
   - `force` (the command, or the switch after a restore that could not be finished) replaces and
     sets.
 - A setting that already has the bundled value is neither saved nor put back.

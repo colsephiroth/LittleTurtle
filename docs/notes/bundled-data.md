@@ -53,6 +53,14 @@
 - The harness decodes the text this way and compares it with v2's ("The swing timer" in
   `UPDATE OK`).
 
+## A layout called "LittleTurtle" that was there already (2026-12-02)
+
+- On a first run (`setup-framework.md`) an installed layout of that name that LittleTurtle has
+  no note of, and that is not the bundled one, is replaced. It is saved whole first
+  (`LittleTurtleDB.account.layout.replaced`), and the switch puts it back in its place, unless
+  the player has deleted the layout since.
+- On an account an earlier version set up it is compared and left, as before.
+
 ## The swing timer: only in combat (2026-12-01)
 
 - The owner, playing the beta: "i also don't like that the swing bar shows out of combat". In

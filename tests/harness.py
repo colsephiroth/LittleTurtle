@@ -71,7 +71,7 @@ function diff(a, b, path)
   for k, v in pairs(b) do if a[k] == nil then return path.."."..tostring(k)..": nil but expected "..tostring(v) end end
 end
 function equal(a, b) return diff(a, b) == nil end
-function identical(a, b, what) local d = diff(a, b) assert(not d, (what or "not the same")..": "..tostring(d)) end
+function identical(a, b, what) local d = diff(a, b) if d then error((what or "not the same")..": "..tostring(d), 2) end end
 -- what saved variables go through: only plain data survives a file
 function plain(v, path)
   path = path or "saved"
@@ -1413,6 +1413,8 @@ function lt(text) SlashCmdList.LITTLETURTLE(text) end
 function legacy()
   local db = LittleTurtleDB
   db.account.ours, db.account.theirs, db.account.addons = nil, nil, nil
+  -- (and they knew no first-run rule: the account and its characters count as set up before it)
+  if type(db.firstRun) == "table" then for key in pairs(db.firstRun) do db.firstRun[key] = false end end
   for _, char in pairs(db.chars) do if char.features then char.features.addons = nil end end
   local marks = db.account.mapmarks
   local noPlates = type(marks) == "table" and type(marks.nameplates) == "table" and next(marks.nameplates) == nil
@@ -1423,6 +1425,19 @@ function legacy()
       if key == "mapmarks" and noPlates and state.parts then state.parts.nameplates = nil end
     end
   end
+end
+-- Marks the saved data as an account that a version before the first-run rule set up (v1, v2 or
+-- a v3 beta), with every character it knows and the one that is logged in: those versions left
+-- no mark, and an account with a record of theirs gets `false` at its first load with this one.
+-- For a test whose world stands for such an account without holding a record of theirs.
+function older(...)
+  if type(LittleTurtleDB) ~= "table" then LittleTurtleDB = {} end
+  local db = LittleTurtleDB
+  db.firstRun = type(db.firstRun) == "table" and db.firstRun or {}
+  db.firstRun.account = false
+  for key in pairs(db.chars or {}) do db.firstRun[key] = false end
+  if playerName then db.firstRun[playerName.."-Realm"] = false end
+  for _, name in ipairs({ ... }) do db.firstRun[name.."-Realm"] = false end   -- (characters it is about to set up)
 end
 -- Sets LittleTurtle's data files back to those of the release v2, which the addon keeps frozen
 -- (ns.baseline). As newVersion it makes a login "v2" as far as the data goes; with legacy() after
@@ -4628,8 +4643,10 @@ do
 
   -- a character with its own choice for unexplored areas ("Only for this character" in OpenMap's
   -- menu): the account's value is set, the character's is left alone and stays in force, and the
-  -- status, the chat line and the help page say so
-  marksWorld(withOpenMap); login("Aly", { wait = false })
+  -- status, the chat line and the help page say so. (On an account an earlier version set up:
+  -- on a first run the character's choice is switched off like everything else, see "The first
+  -- run" at the end of the block about the other addons.)
+  marksWorld(withOpenMap); older("Aly", "Bo"); login("Aly", { wait = false })
   OpenMapCharDB.worldmap = { unexploredOwn = true, unexplored = "dim", flights = { 12 } }
   openMapModule.char = OpenMapCharDB.worldmap; local own = copy(OpenMapCharDB)
   runTimers()
@@ -4647,7 +4664,7 @@ do
   logout(); login("Aly"); lt("restore mapmarks")
   assert(icons().unexplored == "show" and openMapDrawn.unexplored == "dim"); identical(OpenMapCharDB, own, "nor is it written when things are put back")
   -- a second character with a choice of its own: said there too, although OpenMap's part is left as it is
-  marksWorld(withOpenMap); login("Aly"); logout()
+  marksWorld(withOpenMap); older("Aly", "Bo"); login("Aly"); logout()
   login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; own = copy(OpenMapCharDB); runTimers()
   identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas shown" }); identical(OpenMapCharDB, own)
   assert(noted("mapmarks") == "Applied (OpenMap, this character's own choice keeps unexplored areas shown)" and openMapRefreshes == 0)
@@ -4657,7 +4674,7 @@ do
   fits("a second character with its own choice for unexplored areas")
   -- a character that was set up before OpenMap came, with a choice of its own by now: its record has
   -- no part for OpenMap, and its page says it all the same once another character has set the part
-  marksWorld(); login("Aly"); world.addons.OpenMap = true; logout(); login("Bo"); logout()
+  marksWorld(); older("Aly", "Bo"); login("Aly"); world.addons.OpenMap = true; logout(); login("Bo"); logout()
   login("Aly", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; runTimers()
   identical(st("mapmarks").parts.openmap, { "kept", "this character's own choice keeps unexplored areas darkened" }, "its login looked the feature over and took note of the part")
   ownChoice[#ownChoice] = "- Unexplored areas stay darkened: this character's own OpenMap choice."
@@ -5851,7 +5868,7 @@ do
   logout(); login("Bo")
   assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0)
   identical(st("mapmarks").parts, { shortestpath = { "kept" }, tracking = { "applied" }, questie = { "kept" }, nameplates = { "kept" }, oneforall = { "kept" }, openmap = { "kept" } })
-  marksWorld(); login("Aly")
+  marksWorld(); older("Aly", "Bo"); login("Aly")   -- (an account from before the first-run rule: the character's own choice stays)
   pins().Innkeeper = true; icons().flight = true
   logout(); login("Bo", { wait = false }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"; runTimers()
   assert(pins().Innkeeper == true and icons().flight == true and #painted == 0 and questieRefreshes == 0 and openMapRefreshes == 0, "what the player changed is not set again from a second character")
@@ -6298,6 +6315,9 @@ do
       local ours
       if shared then ours = (LittleTurtleDB.account.ours or {})[feature.key] or {} else ours = st(feature.key).ours or {} end
       local base = feature.baseline(shared) or {}
+      -- (v2 had no Other addons feature: what this version's first run writes down there, a
+      -- question it finds answered included, is nothing v2 set)
+      if feature.key == "addons" then ours = {} end
       for id, value in pairs(ours) do
         assert(F(base[id]) == value, feature.key.." "..id..": v2 is said to have set "..tostring(base[id])..", and an apply of its data leaves "..tostring(value))
       end
@@ -6308,7 +6328,17 @@ do
 
   -- A later version of every feature, met by a record of this version and by the same record as
   -- v2 left it. `hand` changes a few things between the setup and the update.
-  local function everything() return plain({ game = world_(), ofa = world.ofa, mine = me.ofa, openmap = world.openmap, saved = LittleTurtleDB }) end
+  -- (all but the first-run marks, which say who made the setup: v2, or this version)
+  local function everything()
+    local saved = plain(LittleTurtleDB); saved.firstRun = nil
+    -- (and what the first run of this version writes down of the other addons' answers it finds
+    -- in place, which a v2 account never gets: no claim is made there)
+    if saved.account.ours then
+      saved.account.ours.addons = nil
+      if next(saved.account.ours) == nil then saved.account.ours = nil end
+    end
+    return plain({ game = world_(), ofa = world.ofa, mine = me.ofa, openmap = world.openmap, saved = saved })
+  end
   local function meets(old, version, hand)
     newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); intro().close:Click()
     if hand then hand() end
@@ -6588,8 +6618,10 @@ do
   -- What v2 set is only asked about where v1 or v2 left a record. A feature that was switched off
   -- and on again with this version has no ledger either, but there the layout and the profile
   -- that stayed installed are the player's own: looked at afresh, and not replaced because they
-  -- happen to be what v2 bundled.
-  newVersion = nil; newWorld(); login("Aly", { layout = 2 }); lt("restore layout"); lt("restore oneforall"); logout()
+  -- happen to be what v2 bundled. (On an account from before the first-run rule, a beta's: on
+  -- one this version set up, on again is a first run again, and both are replaced and saved
+  -- first. That is in "The first run", at the end of the block about the other addons.)
+  newVersion = nil; newWorld(); older("Aly"); login("Aly", { layout = 2 }); lt("restore layout"); lt("restore oneforall"); logout()
   newVersion = function(ns) layoutV2(ns) profileV2(ns) end
   login("Aly"); lt("enable layout"); lt("enable oneforall")
   assert(turtle().length ~= #ns.layoutString and layoutSaves == 0 and me.activeLayout == 3 and LittleTurtleDB.account.theirs.layout.layout == true and LittleTurtleDB.account.ours.layout.layout == nil,
@@ -7066,7 +7098,10 @@ do
   local written = { ["ofa.welcomeSeen"] = "6.0.0", ["q.chosen"] = true, ["q.iconTheme"] = "blizzard", ["q.enableObjectives"] = false, ["qt.consent"] = false,
     ["om.presetAsked"] = true, ["om.friendsShare"] = true, ["om.shareAsked"] = true, ["spoken.Welcomed"] = true, ["sp.whatsNew"] = false,
     ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2,
-    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.60 }
+    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.60,
+    -- (the first run also writes down what it found in place: the game's quest objectives were
+    -- on, and OpenMap had marked its own notes as seen. Nothing is saved for those: see `backup`)
+    ["q.questPOI"] = "1", ["om.newsSeen"] = "v0.8.15" }
   identical(account(), backup, "the account's backup"); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }, "the character's")
   identical(mine(), written, "the account's ledger: what LittleTurtle wrote"); identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "the character's")
   assert(theirs() == nil and st("addons").theirs == nil and st("addons").status == "applied" and status("addons") == "applied")
@@ -7138,7 +7173,9 @@ do
   fresh(); LittleTurtleDB = copy(only)
   promptsTweak = function(when, c) if when == "late" and playerName == "Cy" then c.spoken.Contribute.HideFeedback = true end end
   login("Aly"); login("Cy")
-  assert(me.spoken.Contribute.HideFeedback == true and st("addons").status == "applied" and st("addons").ours == nil, "nothing of Spoken's set for it")
+  assert(me.spoken.Contribute.HideFeedback == true and st("addons").status == "applied", "nothing of Spoken's set for it")
+  -- (found in place on the character's first run: written down, so that a later hand change is told apart)
+  identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "and what was found in place is written down")
   identical(st("addons").backup, {}, "and nothing saved"); assert(#chat == 1 and chat[1]:find("this character is set up", 1, true), "no line of the feature's")
 
   -- Switched off, the early phase does nothing: no answer, no quiet news, no record
@@ -7160,6 +7197,7 @@ do
   login("Aly"); local answered = saved()   -- (a login with a later Shortest Path first, so that it has a version it has seen)
   assert(world.cvars.questPOI == "0" and world.questie.iconTheme == "questie" and map().icons == false)
   LittleTurtleDB.enabled.OtherAddons = nil   -- as saved by a version that had no such feature: it is on by default
+  older()                                    -- (and no first-run rule: v1 or v2)
   openMapVersion = "v0.8.16"; answered.openmap.worldmap.newsSeen = "v0.8.16"   -- (and OpenMap was updated meanwhile: its news are kept quiet, without a word)
   local ownQuestie = copy(answered.questie); withTracker(answered.questie)
   login("Aly", { wait = false })
@@ -7403,7 +7441,7 @@ do
   -- next login writes the values at PLAYER_LOGIN, Questie draws its tracker with them, and the
   -- pass says its one line. No command, no help window, once.
   local function beta(ns) ns.otherAddons.questieTracker = nil end
-  fresh(); LittleTurtleDB = copy(only); newVersion = beta; login("Aly"); intro().close:Click(); logout()
+  fresh(); LittleTurtleDB = copy(only); older("Aly"); newVersion = beta; login("Aly"); intro().close:Click(); logout()
   identical(tracker(), trackerOwn, "(the beta set nothing of the tracker's)"); assert(account()[qtk("quest")] == nil and st("addons").status == "applied" and trackerLine() == "- Questie: Blizzard objectives")
   local betaRecord = plain(LittleTurtleDB)
   newVersion = nil; login("Aly", { wait = false })
@@ -7423,8 +7461,13 @@ do
   for short, name in pairs(trackerKeys) do world.questie[name] = own[short] end
   login("Aly"); identical(tracker(), own, "the player's own sizes stay"); assert(#chat == 0 and account()[qtk("quest")] == nil and mine()[qtk("play")] == nil and (theirs() or {})[qtk("quest")] == nil)
   assert(trackerLine() == "- Questie: Blizzard objectives", "and the page does not claim them: "..tostring(trackerLine()))
-  -- one size chosen before LittleTurtle: that one is left, the others are set
+  -- one size chosen before LittleTurtle, on a first run: it is saved and set like the others
+  -- (the owner, 2026-12-02), and the switch gives it back
   fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questie.trackerFontSizeQuest = 14 end end
+  login("Aly"); identical(tracker(), trackerSet, "a first run sets every size"); assert(account()[qtk("quest")].was == 14 and mine()[qtk("quest")] == 12 and account()[qtk("objective")].was == 10)
+  lt("disable addons"); identical(tracker(), { quest = 14, objective = 10, header = 12, padding = 4, play = true, width = 0.20, height = 0.50 }, "and the switch gives back the player's size with the rest")
+  -- the same on an account an earlier version set up: that one is left, the others are set
+  fresh(); LittleTurtleDB = copy(only); older("Aly"); promptsTweak = function(when) if when == "early" then world.questie.trackerFontSizeQuest = 14 end end
   login("Aly"); identical(tracker(), { quest = 14, objective = 12, header = 14, padding = 8, play = false, width = 0.16, height = 0.60 }); assert(account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and account()[qtk("objective")].was == 10)
   lt("disable addons"); identical(tracker(), { quest = 14, objective = 10, header = 12, padding = 4, play = true, width = 0.20, height = 0.50 }, "and the switch gives back what it wrote, no more")
 
@@ -7463,8 +7506,8 @@ do
   -- and put back all the same, no error reaches the game, and no reload is wanted. Questie reads
   -- them the next time it draws its tracker, so the page says what it says otherwise.
   for _, broken in ipairs({ "missing", "error", "loader" }) do
-    fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly")
-    questieChoose("questie")   -- (its chooser answered by the player: only the tracker is LittleTurtle's here)
+    fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; older("Aly"); login("Aly")
+    questieChoose("questie")   -- (its chooser answered by the player, on an account from before the first-run rule: only the tracker is LittleTurtle's here)
     local kept = questieTracker.Update
     if broken == "missing" then questieTracker.Update = nil elseif broken == "error" then trackerError = "questie changed"
     else QuestieLoader.ImportModule = function() error("questie changed") end end
@@ -7518,7 +7561,7 @@ do
   -- is saved, the ledger has it, the pass says its one line, once. The manual size is not touched.
   -- (v3-beta2's data had neither the width nor the height; the height came after v3-beta3 and is tested below)
   local function beta2(ns) ns.otherAddons.questieTracker.trackerWidthRatio = nil; ns.otherAddons.questieTracker.trackerHeightRatio = nil end
-  fresh(); LittleTurtleDB = copy(only); newVersion = beta2; login("Aly"); intro().close:Click(); logout()
+  fresh(); LittleTurtleDB = copy(only); older("Aly"); newVersion = beta2; login("Aly"); intro().close:Click(); logout()
   local narrow = copy(trackerSet); narrow.width = 0.20; narrow.height = 0.50
   identical(tracker(), narrow, "(v3-beta2 set the sizes and left the width)"); assert(account()[qtk("width")] == nil and mine()[qtk("width")] == nil and mine()[qtk("quest")] == 12 and st("addons").status == "applied")
   local beta2Record, beta2Questie = plain(LittleTurtleDB), copy(world.questie)
@@ -7552,7 +7595,7 @@ do
   -- Questie draws, with no command. Saved first, in the ledger, one line, once. The width and
   -- the sizes keep their backups; the manual size is not touched.
   local function beta3(ns) ns.otherAddons.questieTracker.trackerHeightRatio = nil end
-  fresh(); LittleTurtleDB = copy(only); newVersion = beta3; login("Aly"); intro().close:Click(); logout()
+  fresh(); LittleTurtleDB = copy(only); older("Aly"); newVersion = beta3; login("Aly"); intro().close:Click(); logout()
   local short = copy(trackerSet); short.height = 0.50
   identical(tracker(), short, "(v3-beta3 set the sizes and the width, and left the height)"); assert(account()[qtk("height")] == nil and mine()[qtk("height")] == nil and mine()[qtk("width")] == 0.16 and st("addons").status == "applied")
   local beta3Record, beta3Questie = plain(LittleTurtleDB), copy(world.questie)
@@ -7591,7 +7634,7 @@ do
   -- LittleTurtle.
   assert(ns.otherAddons.questieTracker.trackerHeightRatio == 0.60, "648 of 1080: a full tracker ends near 923, clear of the bag bar at 1015")
   local function beta4(ns) ns.otherAddons.questieTracker.trackerHeightRatio = 0.66 end
-  fresh(); LittleTurtleDB = copy(only); newVersion = beta4; login("Aly"); intro().close:Click(); logout()
+  fresh(); LittleTurtleDB = copy(only); older("Aly"); newVersion = beta4; login("Aly"); intro().close:Click(); logout()
   assert(world.questie.trackerHeightRatio == 0.66 and mine()[qtk("height")] == 0.66 and account()[qtk("height")].was == 0.50, "(v3-beta4 set 0.66)")
   local beta4Record, beta4Questie = plain(LittleTurtleDB), copy(world.questie)
   newVersion = nil; login("Aly", { wait = false })
@@ -7865,12 +7908,18 @@ do
     "quest titles and objectives 12 (Questie's own 10), the header 14 (12), 8 between quests (4)", "| Show Play Buttons | off |", "| Show Quest Focus Buttons | off |",
     "| Tracker Width Ratio | 15% (Questie's own 20%) |", "| Tracker Height Ratio | 60% (Questie's own 50%) |", "| Objective Sorting | By Proximity |", "| Show Map Coordinates | off |",
     "Blizzard objectives and Questie's, both", "once Questie has finished starting", "It needs no reload",
-    "A profile called \"LittleTurtle\" that you made yourself is joined as it is", "A character you move to another profile in Questie's Profiles tab stays there",
+    "A profile called \"LittleTurtle\" that was there already gets LittleTurtle's values on a first run", "A character you move to another profile in Questie's Profiles tab stays there",
     "`/lt addons` sets every value of the profile again", "A character that is still on the profile goes back to the one it was on",
     "Each of those goes back to what it was when the character moves to the new profile", "Not in the profile: where the tracker is",
     -- Spoken's settings
     "\"Read Quest Lines Once per Account\" on", "\"Show Story Beside Map\" off, \"Include Places Found Before\" off", "\"Stop When Book Closes\" on", "above the cast bar, and \"Lock Position\" on",
-    "It is only set while you have not dragged them yourself",
+    "A place you had dragged them to before the first run is saved and comes back with the switch",
+    -- the first run (2026-12-02)
+    "### If you already had some of these addons", "On the first run you still get LittleTurtle's setup, not a mix", "What you had is saved first, and switching the step off gives it back",
+    "\"First run\" means the first time LittleTurtle gets to a thing, on an account it has not set up before, or on a character that is new to it",
+    "Switching a step off and on again is a first run again", "An account that LittleTurtle v1, v2 or a v3 beta set up keeps the earlier way",
+    "If you had told OpenMap not to share where you are, sharing stays off", "LittleTurtle only ever answers it with \"no\"", "\"Location sharing: left off, as you had it\"",
+    "A profile called \"LittleTurtle\" that was there already is replaced by LittleTurtle's on a first run", "On a first run every answer is given, also where you had answered the question yourself before",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
@@ -8087,7 +8136,7 @@ do
     junk_plugin = "oneforall_junk", icon_top_left_corner_array = { "oneforall_upgrade", "junk", "item_level" },
     icon_corners_auto_insert_applied = { oneforall_upgrade = true } }
   local function ownerWorld()
-    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    fresh(bagsOnly); LittleTurtleDB = copy(only); older("Aly", "Bo")   -- (an account a v3 beta set up, like the owner's)
     world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, [NAME] = copy(hand) }, CharacterSpecific = {}, Version = 1 }
   end
   local asLoaded
@@ -8107,6 +8156,30 @@ do
   newVersion = function(ns) ns.baganatorProfile.reduce_spacing = false; ns.baganatorProfile.sort_method = "type" end
   login("Aly", { bags = NAME }); assert(#chat == 0 and bagsImports == 0 and bags().mine == "yes"); newVersion = nil
 
+  -- The same profile on a first run (an account LittleTurtle has no record of: the player made
+  -- a profile of that name, or an earlier install left it behind). It is the player's like
+  -- everything else they had: the bundled one is imported over it, also for a character that
+  -- is on it already, and the whole profile is saved first and comes back with the switch.
+  local function namesakeWorld()
+    fresh(bagsOnly); LittleTurtleDB = copy(only)
+    world.bags = { Profiles = { DEFAULT = { seen_welcome = 1 }, [NAME] = copy(hand) }, CharacterSpecific = {}, Version = 1 }
+  end
+  namesakeWorld(); login("Aly", { bags = NAME })
+  assert(bagsImports == 1 and thanked() == 1 and onIt() and liveOn(NAME) and bags().mine == nil and views() == "category category" and #errors == 0, "a first run: imported over the profile of that name")
+  assert(account()["bg.replaced"].was.mine == "yes" and account()["bg.replaced"].was.bank_view_type == "category" and account()["bg.replaced"].was.bag_view_type == "single", "which is saved whole first")
+  assert(st("addons").backup["bg.profile"] == nil and st("addons").ours["bg.on"] == true and mine()["bg.profile"] ~= nil, "the character was on it: nothing to point back; the profile is LittleTurtle's now")
+  -- a later login, and a second character: nothing is imported again, and the backup stands
+  local replaced = plain(account()["bg.replaced"])
+  logout(); login("Aly", { bags = NAME }); assert(bagsImports == 0 and #chat == 0); identical(account()["bg.replaced"], replaced)
+  bags().bag_view_width = 20   -- (a hand change after the first run)
+  login("Bo"); assert(bagsImports == 0 and onIt() and bags().bag_view_width == 20, "a second character is pointed at it; the hand change stays"); identical(account()["bg.replaced"], replaced, "and the backup is not written over")
+  login("Aly", { bags = NAME })
+  -- switched off: the profile the player had is back, whole
+  lt("disable addons"); assert(bags().mine == "yes" and bags().bag_view_type == "single" and bags().bank_view_type == "category" and onIt() and account() == nil and ns.reloadNeeded == true, "off: the player's own profile again, after a reload")
+  login("Bo"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and bags().mine == "yes", "and the second character goes back at its next login")
+  -- an import that fails leaves no backup behind
+  namesakeWorld(); bagsImportError = "early"; login("Aly", { bags = NAME }); assert(bags().mine == "yes" and account()["bg.replaced"] == nil and #errors == 0, "a failed import: the profile and no backup"); bagsImportError = nil
+
   -- Switched off: a character that is still on the profile is pointed back at the one it was
   -- on, and a reload is asked for. The profile stays in Baganator's list, as the player's.
   local function mineWorld()   -- a player with a profile "Mine" of their own, and a new LittleTurtle
@@ -8121,7 +8194,14 @@ do
   assert(type(bags()) == "table" and bags().bag_view_width == 20 and liveOn(NAME), "the profile stays in Baganator's list as it is; nothing is switched live")
   assert(st("addons") == nil and mine() == nil and account() == nil, "nothing of LittleTurtle's is left")
   login("Aly"); assert(liveOn("Mine") and bagsLive.bag_view_width == 9 and bagsImports == 0, "after the reload: the old profile")
-  -- switched on again: the profile is there, the player's by now. Not imported over.
+  -- switched on again, which is a first run again (the switch dropped every note): the bundled
+  -- profile is imported over the one that stayed, which is saved whole first and comes back
+  -- with the switch
+  lt("enable addons"); assert(bagsImports == 1 and onIt() and liveOn(NAME) and bags().bag_view_width == 12 and mine()["bg.profile"] ~= nil and st("addons").backup["bg.profile"].was == "Mine")
+  assert(account()["bg.replaced"].was.bag_view_width == 20, "what the profile held is saved first")
+  lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "Mine" and bags().bag_view_width == 20 and account() == nil and mine() == nil, "and is back when the feature goes off again")
+  -- on an account an earlier version set up, a profile that is there is the player's by now: not imported over
+  mineWorld(); older("Aly"); login("Aly", { bags = "Mine" }); bags().bag_view_width = 20; lt("disable addons"); login("Aly")
   lt("enable addons"); assert(bagsImports == 0 and onIt() and liveOn("Mine") and ns.reloadNeeded == true and bags().bag_view_width == 20 and mine()["bg.profile"] == nil and st("addons").backup["bg.profile"].was == "Mine")
   -- the old profile is gone when it is time to go back: Baganator's "DEFAULT"
   mineWorld(); login("Aly", { bags = "Mine" }); profiles().Mine = nil; lt("disable addons"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and ns.reloadNeeded == true)
@@ -8247,8 +8327,12 @@ do
   world.addons.Baganator = true; login("Aly"); assert(views() == "category category" and mine()["bg.welcome"] == nil)
   -- the profile is gone by then (the player deleted it): nothing to do, and no error
   behindWelcome(); bagsChoose("single"); BAGANATOR_CURRENT_PROFILE = "DEFAULT"; profiles()[NAME] = nil; logout(); login("Aly"); assert(#errors == 0 and bags() == nil and mine()["bg.welcome"] == nil)
-  -- the feature was switched off and on in between: the profile is the player's, with their click
-  behindWelcome(); bagsChoose("single"); lt("disable addons"); lt("enable addons"); logout(); login("Aly"); assert(views() == "single single")
+  -- the feature was switched off and on in between: on again is a first run again, so the bundled
+  -- profile is imported over the one with their click, which is saved and comes back with the switch
+  behindWelcome(); bagsChoose("single"); lt("disable addons"); lt("enable addons"); logout(); login("Aly"); assert(views() == "category category")
+  lt("disable addons"); assert(views() == "single single", "off again: the profile with their click")
+  -- (on an account an earlier version set up, the profile is the player's by then, with their click)
+  behindWelcome(); older(); bagsChoose("single"); lt("disable addons"); lt("enable addons"); logout(); login("Aly"); assert(views() == "single single")
   -- no welcome was open when the profile was made (a player who closed it before the pass):
   -- nothing is noted, and a view chosen later stays
   fresh(bagsOnly); LittleTurtleDB = copy(only); login("Aly", { wait = false }); runTimers(0); assert(Baganator_WelcomeFrame:IsShown()); bagsChoose("single"); runTimers()
@@ -8319,7 +8403,7 @@ do
   assert((deps..","):find(" Baganator,", 1, true), "Baganator is not in the .toc's OptionalDeps: "..deps)
   -- The docs: what is set, how to get back, where Baganator's settings are now, the welcome
   for _, words in ipairs({ "makes a Baganator profile called \"LittleTurtle\"", "Bags and bank as category groups", "The theme \"Blizzard Black\"", "sorted when they open", "Open Baganator's settings with `/bgr`",
-    "A later character is pointed at the profile that is there", "used as it is. Nothing is written into it", "An update of LittleTurtle does not change it", "`/lt addons` makes the profile again",
+    "A later character is pointed at the profile that is there", "It is saved whole first, and comes back when the step is switched off", "An update of LittleTurtle does not change it", "`/lt addons` makes the profile again",
     "goes back to the one it was on, after a reload", "Baganator's welcome window opens once on a new install", "A view picked in it lasts until your next login", "Not in the profile: where the windows are",
     "`Modules\\OtherAddonsBaganatorData.lua`", "and the Questie and Baganator profile the character was on",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
@@ -8487,17 +8571,22 @@ do
   lt("disable addons")
   assert(on() == "Default" and questieSwitches == 1 and profiles().LittleTurtle == made and st("addons") == nil, "off: back on the profile it was on; the LittleTurtle profile stays in Questie's list")
   assert(made.trackerShowPlayButtons == false and made.trackerWidthRatio == 0.17 and made.iconTheme == "custom", "with its values"); clean("switched off")
-  -- and on again: the profile is the player's own by now, and only joined
+  -- and on again, which is a first run again: LittleTurtle's values are filled into the profile
+  -- that stayed, what it held is saved first, and the switch gives that back
   made.trackerWidthRatio = 0.30; lt("enable addons"); settle()
-  assert(on() == "LittleTurtle" and made.trackerWidthRatio == 0.30 and ours(true)["qp.created"] == nil, "on again: the profile that is there is used as it is")
+  assert(on() == "LittleTurtle" and profiles().LittleTurtle.trackerWidthRatio == 0.15 and ours(true)["qp.created"] == true and ours(true)["qp.trackerWidthRatio"] == 0.15, "on again: the profile that is there gets LittleTurtle's values")
+  identical(LittleTurtleDB.account.addons["qp.trackerWidthRatio"], { was = 0.30 }, "and what it held is saved first")
+  lt("disable addons"); assert(on() == "Default" and profiles().LittleTurtle.trackerWidthRatio == 0.30 and LittleTurtleDB.account.addons == nil, "off again: the profile has the player's value back")
+  clean("off and on again")
 
   -- The profile it was on is gone by the time it is switched off: Questie's "Default"
   profileWorld({ profiles = { Old = { migrationVersion = 57 } } }); world.chars = {}; login("Aly", { wait = false }); me.questieProfile = "Old"
   login("Aly"); settle(); assert(on() == "LittleTurtle" and st("addons").backup["qp.active"] == "Old", "from a profile of the player's own")
   profiles().Old = nil; lt("disable addons"); assert(on() == "Default", "the profile it was on is gone: Questie's Default"); clean("a profile that is gone")
 
-  -- A profile called LittleTurtle that the player made: joined, never written over
-  profileWorld({ profiles = { LittleTurtle = { trackerWidthRatio = 0.28, migrationVersion = 57 } } }); login("Aly"); settle()
+  -- A profile called LittleTurtle that the player made, on an account an earlier version set up:
+  -- joined, never written over (the first run is in the block "The first run" below)
+  profileWorld({ profiles = { LittleTurtle = { trackerWidthRatio = 0.28, migrationVersion = 57 } } }); older("Aly"); login("Aly"); settle()
   assert(on() == "LittleTurtle" and profiles().LittleTurtle.trackerWidthRatio == 0.28 and profiles().LittleTurtle.trackerShowPlayButtons == true, "the player's own profile of that name is not written over")
   assert(ours(true)["qp.created"] == nil and ours(true)["qp.trackerWidthRatio"] == nil, "and nothing in it is LittleTurtle's")
   newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
@@ -8633,6 +8722,111 @@ do
   -- (Baganator's profile does not wait for Questie)
   profileWorld({ db = only }); world.addons.Baganator = true; questieSlow = 100; login("Aly", { wait = false }); runTimers(60)
   assert(on() == "Default" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle", "waiting for Questie does not hold the Baganator profile back")
+
+  -- The first run, and a profile called LittleTurtle that was there already -----------------------
+  -- On an account LittleTurtle has no record of, such a profile is the player's own (or what an
+  -- earlier install left behind). LittleTurtle's values are filled into it, each value it held
+  -- saved first, and the switch gives them back. (The owner, 2026-12-02: on the first run the
+  -- player must end up with LittleTurtle's setup, not a mix.)
+  local namesake = { trackerWidthRatio = 0.28, trackerFontSizeQuest = 16, trackerSortObjectives = "byLevel", migrationVersion = 57 }
+  profileWorld({ profiles = { LittleTurtle = copy(namesake) } }); login("Aly"); settle()
+  assert(on() == "LittleTurtle" and questieSwitches == 1, "joined"); asWanted(profiles().LittleTurtle, "a first run fills LittleTurtle's values into the profile of that name"); marksIn(profiles().LittleTurtle, "and Map marks' too")
+  local saved = LittleTurtleDB.account.addons
+  identical(saved["qp.trackerWidthRatio"], { was = 0.28 }, "what it held is saved first"); assert(saved["qp.trackerFontSizeQuest"].was == 16 and saved["qp.trackerSortObjectives"].was == "byLevel")
+  assert(saved["qp.trackerQuestPadding"].was == 4 and saved["qp.iconTheme"].was == "questie" and ours(true)["qp.created"] == true and ours(true)["qp.trackerWidthRatio"] == 0.15 and st("addons").backup["qp.active"] == "Default", "(and Questie's defaults in it, which the player had not changed)")
+  assert(profiles().LittleTurtle.migrationVersion == 57, "its own migrations stay its own"); clean("the namesake profile on a first run")
+  -- a later login changes nothing; a hand change after the first run is left; an update follows what is still LittleTurtle's
+  local backups = plain(saved)
+  login("Aly"); settle(); assert(#chat == 0 and questieSwitches == 0, "once: "..table.concat(chat, " | ")); identical(LittleTurtleDB.account.addons, backups)
+  profiles().LittleTurtle.trackerFontSizeQuest = 20; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17; ns.otherAddons.questieProfile.trackerFontSizeQuest = 13 end
+  login("Aly"); settle(); assert(profiles().LittleTurtle.trackerFontSizeQuest == 20 and profiles().LittleTurtle.trackerWidthRatio == 0.17, "a hand change is left, the rest follows a later version")
+  identical(LittleTurtleDB.account.addons, backups, "and the backup stays what was there before LittleTurtle"); newVersion = nil
+  -- switched off: back on the profile it was on, and the namesake holds what the player had in
+  -- it; the one value they changed since stays as they have it
+  logout(); login("Aly"); settle(); lt("restore all")
+  local back = copy(namesake); back.trackerFontSizeQuest = 20
+  assert(on() == "Default" and LittleTurtleDB.account.addons == nil and LittleTurtleDB.account.ours == nil, "off: nothing of LittleTurtle's is left")
+  identical(differs(profiles().LittleTurtle), back, "off: the namesake profile holds what the player had in it"); clean("the namesake profile switched off")
+  -- a character that was on the namesake already: filled in place, nothing to switch, and back in place
+  profileWorld({ profiles = { LittleTurtle = copy(namesake) } }); world.chars = {}; login("Aly", { wait = false }); me.questieProfile = "LittleTurtle"
+  login("Aly"); settle()
+  assert(on() == "LittleTurtle" and questieSwitches == 0 and st("addons").backup["qp.active"] == nil and LittleTurtleDB.account.addons["qp.trackerWidthRatio"].was == 0.28, "already on it: filled in place"); asWanted(profiles().LittleTurtle, "already on the namesake")
+  lt("restore all"); assert(on() == "LittleTurtle" and questieSwitches == 0, "off: it stays where the player had it")
+  identical(differs(profiles().LittleTurtle), namesake, "with the values the player had"); clean("already on the namesake")
+  -- a profile of that name on an account an earlier version set up, and the switch
+  profileWorld({ profiles = { LittleTurtle = copy(namesake) } }); older("Aly"); login("Aly"); settle()
+  assert(profiles().LittleTurtle.trackerWidthRatio == 0.28 and ours(true)["qp.created"] == nil, "(an earlier version's account: used as it is)")
+  lt("restore all"); identical(differs(profiles().LittleTurtle), namesake, "and the switch still gives back what was there"); clean("the namesake on an earlier version's account")
+
+  -- The first run with everything installed and used before, every feature on --------------------
+  -- OneForAll with a profile called LittleTurtle of the player's own, an Edit Mode layout of that
+  -- name, a character's own choice for unexplored areas in OpenMap, the settings of OpenMap,
+  -- Shortest Path and Questie set the player's way, game settings and the minimap tracking off
+  -- LittleTurtle's values. After the first login all of it is LittleTurtle's; every previous
+  -- value is in a backup; switching everything off gives every one of them back.
+  local function used()
+    profileWorld({ addons = everyAddon, db = false }); world.addons.Baganator = true
+    LittleTurtleDB = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false, MapMarks = false, OtherAddons = false } }
+    login("Aly", { layout = 3 }); settle()   -- the addons without LittleTurtle's setup: the player uses them
+    -- a layout and a OneForAll profile that carry LittleTurtle's name, and are the player's
+    world.layouts = { { layoutName = "LittleTurtle", layoutType = 1, mine = "layout" }, { layoutName = "Raid", layoutType = 1 } }; me.activeLayout = 4
+    world.ofa.profiles.LittleTurtle = { qol = { autoAccept = false, mine = "profile" }, windowAlpha = 0.5 }
+    -- OpenMap, Shortest Path and Questie the player's way
+    local om = world.openmap.worldmap
+    om.flight, om.unexplored, om.playerArrowOnTop, om.moveFade, om.pinsShareGroup, om.pinsGroupAdd = true, "dim", false, 0.3, false, false
+    OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"
+    world.spf.townServices, world.spf.townServiceRepair, world.spf.nearbyMapButton, world.spf.townServiceKinds = "city", false, true, { repair = false }
+    Questie.db.profile.townsfolkConfig.Mailbox, Questie.db.profile.lowLevelStyle, Questie.db.profile.trackerFontSizeQuest = true, 3, 16
+    -- the game: a setting off LittleTurtle's value, and the minimap tracking
+    world.cvars.statusTextDisplay = "PERCENT"; me.tracking.Repair, me.tracking.TaxiNode = true, false
+    logout(); login("Aly"); settle()
+    LittleTurtleDB = nil   -- LittleTurtle is installed
+  end
+  local function state()
+    local om, q = world.openmap.worldmap, profiles().Default
+    return plain({ layout = world.layouts[1], active = me.activeLayout, ofa = world.ofa.profiles.LittleTurtle, ofaOn = me.ofa.profile,
+      om = { flight = om.flight, unexplored = om.unexplored, arrow = om.playerArrowOnTop, fade = om.moveFade, send = om.pinsShareGroup, add = om.pinsGroupAdd, own = OpenMapCharDB.worldmap.unexploredOwn, ownValue = OpenMapCharDB.worldmap.unexplored },
+      spf = { level = world.spf.townServices, repair = world.spf.townServiceRepair, button = world.spf.nearbyMapButton, kinds = world.spf.townServiceKinds },
+      questie = differs(q), questieOn = on(), loot = world.cvars.statusTextDisplay, tracking = { Repair = me.tracking.Repair, TaxiNode = me.tracking.TaxiNode }, bagsOn = BAGANATOR_CURRENT_PROFILE })
+  end
+  used(); local had = state()
+  assert(had.layout.mine == "layout" and had.active == 4 and had.ofa.qol.mine == "profile" and had.questie.trackerFontSizeQuest == 16 and had.om.own == true and had.questieOn == "Default", "(the player's own setup, before LittleTurtle)")
+  login("Aly"); settle()
+  -- the layout and the OneForAll profile of LittleTurtle's name are the bundled ones now, the character on them
+  assert(world.layouts[1].bundled == true and world.layouts[1].length == #ns.layoutString and world.layouts[1].mine == nil and me.activeLayout == 3, "the layout of that name is replaced by the bundled one, and active")
+  assert(world.ofa.profiles.LittleTurtle.qol.autoAccept == true and world.ofa.profiles.LittleTurtle.qol.mine == nil and me.ofa.profile == "LittleTurtle", "the OneForAll profile of that name is the bundled one")
+  assert(LittleTurtleDB.account.layout.replaced.mine == "layout" and LittleTurtleDB.account.oneforall.stored.qol.mine == "profile" and LittleTurtleDB.account.oneforall.stored.windowAlpha == 0.5, "both saved whole first")
+  assert(LittleTurtleDB.account.ours.layout.layout ~= nil and LittleTurtleDB.account.ours.oneforall["qol.autoAccept"] == true and (LittleTurtleDB.account.theirs or {}).layout == nil and (LittleTurtleDB.account.theirs or {}).oneforall == nil, "and in the ledger as LittleTurtle's, nothing as the player's")
+  -- OpenMap, Shortest Path, Questie, the game
+  assert(map().flight == false and map().unexplored == "hide" and map().playerArrowOnTop == true and map().moveFade == 0.8 and map().pinsShareGroup == true and map().pinsGroupAdd == true, "OpenMap's settings are LittleTurtle's")
+  assert(not OpenMapCharDB.worldmap.unexploredOwn and OpenMapCharDB.worldmap.unexplored == "show" and openMapDrawn.unexplored == "hide" and st("mapmarks").backup.unexploredOwn == true and st("mapmarks").ours["omc.unexploredOwn"] == false,
+    "the character's own choice for unexplored areas is switched off, saved first: the account's value shows")
+  assert(st("mapmarks").parts.openmap[2] == nil and not helpPage("Map marks"):find("own OpenMap choice", 1, true), "and nothing is said to be left")
+  assert(world.spf.townServices == ns.mapMarks.shortestPath.level and world.spf.townServiceRepair == true and world.spf.nearbyMapButton == false and world.spf.townServiceKinds.repair == nil, "Shortest Path's layer, its switch, its button, and the filter choice that said otherwise")
+  assert(on() == "LittleTurtle" and profiles().LittleTurtle.townsfolkConfig.Mailbox == false and profiles().LittleTurtle.lowLevelStyle == 2, "Questie: on LittleTurtle's profile"); asWanted(profiles().LittleTurtle, "the first run")
+  identical(differs(profiles().Default), had.questie, "the player's own Questie profile is not written")
+  assert(world.cvars.statusTextDisplay == "BOTH" and me.tracking.Repair == false and me.tracking.TaxiNode == true and BAGANATOR_CURRENT_PROFILE == "LittleTurtle", "the game's settings, the tracking, Baganator")
+  for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks", "addons" }) do assert(status(key) == "applied", key.." is "..tostring(status(key))) end
+  lt("help"); pagesFit("the first run over a player's own setup"); clean("the first run over a player's own setup")
+  -- a later login changes nothing, and a hand change after the first run is left
+  local ledgers = plain(LittleTurtleDB.account)
+  login("Aly"); settle(); assert(#chat == 0, "a later login says nothing: "..table.concat(chat, " | ")); identical(plain(LittleTurtleDB.account), ledgers, "and records nothing new")
+  map().moveFade = 0.5; world.cvars.statusTextDisplay = "PERCENT"; OpenMapCharDB.worldmap.unexploredOwn = true
+  login("Aly"); settle(); assert(map().moveFade == 0.5 and world.cvars.statusTextDisplay == "PERCENT" and OpenMapCharDB.worldmap.unexploredOwn == true and #chat == 0, "hand changes after the first run are left")
+  -- a second character: the account's things are done (the hand changes stay); its own things are its first run
+  login("Bo", { layout = 2 }); OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "dim"; settle()
+  login("Bo"); settle()
+  assert(map().moveFade == 0.5 and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 3 and me.ofa.profile == "LittleTurtle" and world.layouts[1].bundled == true and layoutSaves == 0, "a second character: the account's things as they are")
+  assert(LittleTurtleDB.account.layout.replaced.mine == "layout" and LittleTurtleDB.account.oneforall.stored.qol.mine == "profile", "the backups are not written over")
+  login("Aly"); settle()
+  -- switched off, all of it: every previous value is back
+  lt("restore all"); settle()
+  local now = state()
+  had.ofaOn = "Default"   -- (as before; listed for the comparison below)
+  identical(now, had, "everything off: the player's own setup is back, every value of it")
+  identical(LittleTurtleDB.account, {}, "and LittleTurtle keeps nothing"); clean("everything off")
+  login("Bo"); settle(); assert(OpenMapCharDB.worldmap.unexploredOwn == true and me.activeLayout == 2 and me.ofa.profile == "Default", "the second character puts its own things back at its next login")
   assert((questieReloadsEver or 0) == 0, "Questie never had to reload the UI in any of this")
   end
 
@@ -8702,13 +8896,22 @@ do
     -- subtitles that are still where LittleTurtle put them follow a later LittleTurtle
     spokenWorld(); login("Aly"); logout(); newVersion = function(ns) ns.otherAddons.spokenPlayback.Subtitle = { top = 600, x = 0 } end
     login("Aly"); identical(sp().global.Layout.Subtitle, { top = 600, x = 0 }, "subtitles still as LittleTurtle placed them follow"); newVersion = nil
-    -- subtitles the player had placed before LittleTurtle came: never touched, nothing saved
-    spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; login("Aly")
+    -- subtitles the player had placed before LittleTurtle came, on an account an earlier version
+    -- set up: never touched, nothing saved
+    spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; older("Aly"); login("Aly")
     identical(sp().global.Layout.Subtitle, { top = 400, x = -30 }, "the player's own place"); assert((account() or {})["spoken.Subtitle"] == nil and SpokenEnv.Subtitle.placed == 0)
     -- quest lines the player had switched off themselves before LittleTurtle came (Spoken saves
-    -- nothing until then): theirs, and left
-    spokenWorld(); quests.SkipHeardQuestLines = false; login("Aly")
+    -- nothing until then): theirs, and left, on such an account
+    spokenWorld(); quests.SkipHeardQuestLines = false; older("Aly"); login("Aly")
     assert(quests.SkipHeardQuestLines == false and setters.skip == 0 and (account() or {})["spoken.SkipHeardQuestLines"] == nil, "a choice the player made in Spoken Quests is left")
+    -- On a first run both are LittleTurtle's (the owner, 2026-12-02): saved first, set, in the
+    -- ledger; the switch gives them back
+    spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; quests.SkipHeardQuestLines = false; login("Aly")
+    identical(sp().global.Layout.Subtitle, { top = 528, x = 0 }, "a first run places the subtitles over the player's own place"); assert(SpokenEnv.Subtitle.placed == 1)
+    identical(account()["spoken.Subtitle"], { was = { top = 400, x = -30 } }, "which is saved first")
+    assert(quests.SkipHeardQuestLines == true and setters.skip == 1 and account()["spoken.SkipHeardQuestLines"].was == false and mine()["spoken.SkipHeardQuestLines"] == true, "and the quest lines, over the player's no")
+    logout(); login("Aly"); assert(#chat == 0 and SpokenEnv.Subtitle.placed == 0, "once")
+    lt("restore addons"); identical(sp().global.Layout.Subtitle, { top = 400, x = -30 }, "off: the player's own place again"); assert(quests.SkipHeardQuestLines == false, "and their quest lines")
     -- switched off: everything back as it was
     spokenWorld(); login("Aly"); lt("restore addons")
     assert(quests.SkipHeardQuestLines == nil or quests.SkipHeardQuestLines == false, "off: quest lines as before")
@@ -8821,6 +9024,137 @@ do
     ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "1", "(Forever Fishing puts back what it found)")
     lt("restore settings"); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_AmbienceVolume == "0.6" and st("settings") == nil and LittleTurtleDB.account.cvars == nil and #errors == 0, "and after it: back")
     newVersion = nil
+  end
+  do
+    -- The first run -------------------------------------------------------------------------------
+    -- The owner, 2026-12-02: "on first run of littleturtle we definitely should trample the other
+    -- addon's settings with our own since the users may have already installed some of the addons
+    -- we're including". A player who had every one of these addons before LittleTurtle, each set
+    -- their own way and every question answered, ends up with LittleTurtle's setup, not a mix:
+    -- what they had is saved first, and the switch gives every bit of it back. After that first
+    -- run nothing changes: a later login writes nothing, and a hand change is left.
+    -- `o.share`: OpenMap's "Share where you are" answered yes (true) or no (false), or never
+    -- asked (nil). `o.consent`: QuestieTrace's question, the same three.
+    local own = { quest = 16, objective = 14, header = 18, padding = 2, play = true, width = 0.30, height = 0.80 }
+    local function tk(short) return "qtk."..trackerKeys[short] end
+    local page = function() return helpPage("Other addons' setup") end
+    local function used(o)
+      o = o or {}
+      fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false
+      login("Aly")                          -- without LittleTurtle's setup: the addons ask, and the player answers
+      questieChoose("questie")              -- Questie's own objectives: the game's are switched off with it
+      for short, name in pairs(trackerKeys) do world.questie[name] = own[short] end
+      QuestieTrace.settings.dataCollectionConsent = o.consent
+      openTheMap(); openMapChoose(true)     -- OpenMap's "Classic" map
+      if o.share ~= nil then openTheMap(); openMapAnswer(o.share) end
+      ForeverFishing.db.soundFocusVolumes = { Sound_MusicVolume = 0.5, Sound_AmbienceVolume = 0.05, Sound_DialogVolume = 1 }
+      if o.quiet then world.spf.whatsNew = false end   -- (a setting that already says what LittleTurtle says)
+      logout(); login("Aly")
+      assert(world.ofa.welcomeSeen == "6.0.0" and world.spoken.global.Welcomed == true and world.cvars.questPOI == "0" and world.questie.iconTheme == "questie", "(the player has seen and answered everything)")
+      local was = saved()
+      LittleTurtleDB = copy(only)           -- and now LittleTurtle is installed: it has no record of anything
+      return was
+    end
+    local parts = { "ofa", "questie", "questieGlobal", "trace", "openmap", "spoken", "profile", "spf", "ff", "poi" }
+
+    -- never asked about sharing, never answered QuestieTrace
+    local was = used()
+    login("Aly")
+    identical(LittleTurtleDB.firstRun, { account = true, ["Aly-Realm"] = true }, "an account LittleTurtle has no record of: its first run")
+    identical(shown, { traceLine = 1 }, "nothing is asked")
+    -- Questie: LittleTurtle's answer over the player's, and its tracker over the player's sizes
+    assert(world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and world.cvars.questPOI == "1" and world.questieGlobal.tutorialObjectiveTypeChosen == true, "Questie's chooser: LittleTurtle's answer, over the player's")
+    identical(tracker(), trackerSet, "the tracker: LittleTurtle's values, over the player's sizes")
+    -- QuestieTrace: no; OpenMap: sharing on (never asked), its map question as answered; Shortest Path; Forever Fishing; Spoken
+    assert(QuestieTrace.settings.dataCollectionConsent == false and map().friendsShare == true and map().shareAsked == true and map().presetAsked == true and openMapSends(), "QuestieTrace: no. OpenMap: sharing, which the player was never asked about")
+    assert(world.spf.whatsNew == false and me.spoken.Contribute.HideFeedback == true, "Shortest Path's notice, Spoken's invitation")
+    identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "Forever Fishing: LittleTurtle's levels over the player's")
+    -- every previous value is in the backup; what was LittleTurtle's answer already has none
+    local backup = { ["q.iconTheme"] = { was = "questie" }, ["q.enableObjectives"] = { was = true }, ["q.questPOI"] = { was = "0" }, ["qt.consent"] = {},
+      ["om.friendsShare"] = { was = false }, ["om.shareAsked"] = {}, ["sp.whatsNew"] = { was = true },
+      ["ff.Sound_MusicVolume"] = { was = 0.5 }, ["ff.Sound_AmbienceVolume"] = { was = 0.05 }, ["ff.Sound_DialogVolume"] = { was = 1 } }
+    for short in pairs(trackerKeys) do backup[tk(short)] = { was = own[short] } end
+    identical(account(), backup, "every value the player had is saved first")
+    identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
+    -- and every value is in the ledger: the ones written, and the ones found in place
+    local ledger = { ["ofa.welcomeSeen"] = "6.0.0", ["q.chosen"] = true, ["q.iconTheme"] = "blizzard", ["q.enableObjectives"] = false, ["q.questPOI"] = "1", ["qt.consent"] = false,
+      ["om.presetAsked"] = true, ["om.friendsShare"] = true, ["om.shareAsked"] = true, ["om.newsSeen"] = "v0.8.15", ["spoken.Welcomed"] = true, ["sp.whatsNew"] = false,
+      ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2 }
+    for short in pairs(trackerKeys) do ledger[tk(short)] = trackerSet[short] end
+    identical(mine(), ledger, "the ledger: what was written, and what was found in place"); assert(theirs() == nil)
+    -- no extra chat line, and no list of what was replaced: the one line of the feature, then the help window
+    assert(#chat == 2 and chat[1]:find("set up for you: Questie, QuestieTrace, OpenMap, Spoken, Shortest Path and Forever Fishing. OpenMap now shares where you are", 1, true) and chat[2]:find("this character is set up", 1, true), table.concat(chat, " | "))
+    assert(not page():find("as you had it", 1, true) and not page():find("Left as you have it", 1, true) and page():find("\nOpenMap shares your position", 1, true), page())
+    -- a later login changes nothing
+    local after, saves = saved(), plain(LittleTurtleDB)
+    logout(); login("Aly"); assert(#chat == 0 and #errors == 0, "a later login says nothing: "..table.concat(chat, " | "))
+    identical(saved(), after, "and writes nothing"); identical(plain(LittleTurtleDB), saves, "nor in its own record")
+    -- a hand change after the first run is left, also of a thing the first run had found in place
+    world.questie.trackerFontSizeQuest = 20; map().friendsShare = false; levels().Sound_MusicVolume = 0.7; world.cvars.questPOI = "0"
+    logout(); login("Aly")
+    assert(world.questie.trackerFontSizeQuest == 20 and map().friendsShare == false and levels().Sound_MusicVolume == 0.7 and world.cvars.questPOI == "0" and #chat == 0, "hand changes after the first run are left")
+    identical(account(), backup, "and the backup is still what was there before LittleTurtle")
+    -- a second character: the account's things are done, and what the player changed stays
+    login("Bo"); assert(world.questie.trackerFontSizeQuest == 20 and map().friendsShare == false and levels().Sound_MusicVolume == 0.7 and me.spoken.Contribute.HideFeedback == true, "a second character: only its own things")
+    identical(account(), backup); assert(LittleTurtleDB.firstRun["Bo-Realm"] == true)
+    -- switched off: every previous value is back, also where the player has changed it back by hand... the
+    -- feature only puts back what still holds LittleTurtle's value, so the four hand changes stay
+    login("Aly"); world.questie.trackerFontSizeQuest = 12; map().friendsShare = true; levels().Sound_MusicVolume = 0.2; world.cvars.questPOI = "1"   -- (as LittleTurtle had them)
+    lt("disable addons")
+    local now = saved()
+    for _, part in ipairs(parts) do identical(now[part], was[part], "switched off: the player's own "..part.." is back") end
+    assert(account() == nil and mine() == nil and st("addons") == nil, "and nothing of LittleTurtle's is left")
+    -- off and on again: a first run again, with the same result and the same backup
+    lt("enable addons")
+    identical(tracker(), trackerSet, "on again: everything is LittleTurtle's again"); assert(world.questie.iconTheme == "blizzard" and map().friendsShare == true and world.spf.whatsNew == false and levels().Sound_AmbienceVolume == 0.2)
+    identical(account(), backup, "and what the player had is saved again")
+    lt("disable addons"); now = saved()
+    for _, part in ipairs(parts) do identical(now[part], was[part], "off again: the player's own "..part) end
+
+    -- A value that already says what LittleTurtle says: nothing is saved for it, and it is in
+    -- the ledger all the same, so that a change the player makes later is theirs. (Without
+    -- that, the next login would take the changed value for one nobody had set, and set it.)
+    used({ quiet = true }); login("Aly")
+    assert(world.spf.whatsNew == false and account()["sp.whatsNew"] == nil and mine()["sp.whatsNew"] == false, "found in place: written down, nothing saved")
+    world.spf.whatsNew = true; logout(); login("Aly")
+    assert(world.spf.whatsNew == true and theirs()["sp.whatsNew"] == true and #chat == 0, "changed by hand later: left, and the player's")
+    lt("disable addons"); assert(world.spf.whatsNew == true, "and the switch has nothing to put back for it")
+
+    -- The sharing exception (the assistant's rule, pending the owner's word: ns.keepEarlierNo).
+    -- The first run never switches sharing or data collection on over a "no" the player gave.
+    -- OpenMap's "Share where you are", the three states:
+    --   never asked: on (above). Said yes: stays on, nothing saved.
+    was = used({ share = true }); login("Aly")
+    assert(map().friendsShare == true and map().shareAsked == true and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == true and not page():find("as you had it", 1, true), "said yes before: stays on")
+    assert(chat[1]:find("set up for you", 1, true) and not chat[1]:find("OpenMap now shares", 1, true), "(and the line does not claim to have switched it on): "..chat[1])
+    --   Said no: stays off, at the first run, at later logins and at /lt addons.
+    was = used({ share = false }); login("Aly")
+    assert(map().friendsShare == false and map().shareAsked == true and not openMapSends() and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == nil, "said no before: sharing stays off, and nothing is written or recorded for it")
+    identical(tracker(), trackerSet, "(everything else is LittleTurtle's)"); assert(not said("OpenMap now shares"), "and the line does not say it shares")
+    assert(page():find("\n\nLeft as you have it:\n- Location sharing: left off, as you had it", 1, true) and not page():find("OpenMap shares your position", 1, true), page())
+    lt("help"); pagesFit("the sharing exception on the page")
+    logout(); login("Aly"); assert(map().friendsShare == false and #chat == 0, "nor at a later login")
+    lt("addons"); assert(map().friendsShare == false, "nor by /lt addons")
+    -- (the exception is one switch: without it, the first-run rule sets this like everything else)
+    ns.keepEarlierNo = false; lt("disable addons"); lt("enable addons"); assert(map().friendsShare == true and account()["om.friendsShare"].was == false, "ns.keepEarlierNo is the whole exception")
+    lt("disable addons"); assert(map().friendsShare == false and map().shareAsked == true)
+    -- QuestieTrace's consent, the three states: never answered: "no" is written (above).
+    --   Said yes: their data, their yes. It stays, and LittleTurtle only ever writes "no".
+    was = used({ consent = true }); login("Aly")
+    assert(QuestieTrace.settings.dataCollectionConsent == true and shown.traceCollects == 1 and account()["qt.consent"] == nil and mine()["qt.consent"] == nil, "said yes before: left")
+    assert(page():find("\n\nLeft as you have it:\n- QuestieTrace: left on, as you had it", 1, true) and not page():find("QuestieTrace: no data collection", 1, true), page())
+    --   Said no: it is LittleTurtle's answer already.
+    was = used({ consent = false }); login("Aly")
+    assert(QuestieTrace.settings.dataCollectionConsent == false and account()["qt.consent"] == nil and mine()["qt.consent"] == false and page():find("- QuestieTrace: no data collection", 1, true), "said no before: nothing to do")
+
+    -- The same player on an account an earlier version set up (v1, v2 or a beta): as before this
+    -- rule. What they answered and what they set is left, and nothing is recorded for it.
+    was = used({ share = false, consent = true }); older("Aly"); login("Aly")
+    local kept = saved()
+    for _, part in ipairs({ "ofa", "questieGlobal", "trace", "openmap", "poi" }) do identical(kept[part], was[part], "an earlier version's account: the player's own "..part) end
+    local theirOwn = copy(own); theirOwn.play = false   -- (the play buttons were on Questie's default: that one is LittleTurtle's to set, as before)
+    identical(tracker(), theirOwn, "and their tracker"); assert(world.questie.iconTheme == "questie" and levels().Sound_MusicVolume == 0.5 and levels().Sound_AmbienceVolume == 0.05, "their theme and their levels")
+    assert(mine()["q.chosen"] == nil and mine()[tk("quest")] == nil and account()[tk("quest")] == nil and account()[tk("play")].was == true and not page():find("as you had it", 1, true), "nothing claimed, nothing saved, no line about sharing")
   end
   say("ADDONS OK")
 end
