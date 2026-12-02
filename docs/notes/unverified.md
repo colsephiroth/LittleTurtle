@@ -340,6 +340,13 @@
         same and nobody draws them there.
       - With its "Only places you've found" (`foundOnly`, off by default, left alone) an entrance
         shows only once the player has explored there or been inside.
+    - **Low-level quests** (2026-12-01, harness only; from source, nothing run in game).
+      - Unseen: the grey "!" of quests below the player's level on the map and the minimap after
+        a first login without a reload, and gone again with the switch.
+      - Assumed: Questie's two functions can be called from outside its options with nothing
+        else set up; a `lowLevelStyle` written while Questie is starting is read by its first
+        draw; `C_Minimap.SetTracking` on the TrivialQuests entry does what the game's own
+        Setting does, and the game's tracking list has that entry on Forever.
     - **Quest icons on top** (2026-12-01, harness only; from source, nothing run in game).
       - Unseen: Questie's quest icons over Shortest Path's, OneForAll's and the game's marks on
         OpenMap's map and under the arrow there; just under the arrow on the game's own map;

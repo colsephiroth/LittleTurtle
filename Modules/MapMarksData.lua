@@ -50,10 +50,13 @@ ns.mapMarks = {
 
     -- The game's own minimap tracking, by Enum.MinimapTrackingFilter name. Off for the kinds
     -- Shortest Path draws on the minimap. Flight masters are the exception: Shortest Path draws
-    -- them on the world map only, so the game shows them on the minimap. Stable masters,
-    -- battlemasters, low-level quests and the tracking spells are not listed: left alone.
+    -- them on the world map only, so the game shows them on the minimap. Low-level quests are on
+    -- (the owner, 2026-12-01: "low level quests should be shown as well"): the same switch as the
+    -- world map filter's "Trivial Quests", off in the game's defaults. Stable masters,
+    -- battlemasters and the tracking spells are not listed: left alone.
     tracking = {
         { "TaxiNode", true, "flight masters" },
+        { "TrivialQuests", true, "low-level quests" },
         { "Innkeeper", false, "innkeepers" },
         { "Repair", false, "repair" },
         { "Banker", false, "bankers" },
@@ -69,6 +72,15 @@ ns.mapMarks = {
         { "Flight Master", false, "flight masters" },
         { "Innkeeper", false, "innkeepers" },
         { "Mailbox", false, "mailboxes" },
+    },
+
+    -- Questie's other settings (Questie.db.profile, the one profile every character shares). A
+    -- line is { key, value, description }.
+    -- lowLevelStyle: which quests below the player's level Questie shows. 1 none (its default),
+    -- 2 all of them (a grey "!"), 3 and 4 a range of levels. The owner, 2026-12-01: "low level
+    -- quests should be shown as well".
+    questieSettings = {
+        { "lowLevelStyle", 2, "low-level quests" },
     },
 
     -- Questie's settings that are only set while OneForAll draws the same thing

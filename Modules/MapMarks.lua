@@ -20,8 +20,9 @@
 -- The feature has six parts, one per source (Questie has two):
 --   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
---                 flight masters. The game keeps it per character.
---   questie       its flight master, innkeeper and mailbox pins go off. One profile for everyone.
+--                 flight masters and low-level quests. The game keeps it per character.
+--   questie       its flight master, innkeeper and mailbox pins go off, and it shows low-level
+--                 quests (the owner, 2026-12-01). One profile for everyone.
 --   nameplates    Questie's quest icons on nameplates go off, but only while OneForAll draws its
 --                 own quest marks there. The same one profile.
 --   oneforall     its flight-master and transport landmarks go off, in the profile in use. Its
@@ -42,7 +43,7 @@
 --   LittleTurtleDB.account.mapmarks = {
 --       shortestpath = { level = "off", switches = { townServiceRepair = false, ... },
 --                        kinds = { repair = false, ... } },      -- entries of townServiceKinds
---       questie      = { ["Flight Master"] = true, ... },
+--       questie      = { ["Flight Master"] = true, ..., settings = { lowLevelStyle = 1 } },
 --       nameplates   = { nameplateEnabled = true },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
 --       openmap      = { flight = true, boats = true, ..., unexplored = "show" },
@@ -60,7 +61,7 @@
 -- Questie was not.
 --
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
--- named by its part and its key ("sp.level", "sp.townServiceRepair", "q.Innkeeper",
+-- named by its part and its key ("sp.level", "sp.townServiceRepair", "q.Innkeeper", "qs.lowLevelStyle",
 -- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's
 -- ledger, the others in the account's). When the data file changes, each is judged on its own:
 -- still as LittleTurtle set it, it gets the new value; changed by the player since, it is left.
@@ -374,7 +375,32 @@ local function ApplyQuestie(store, force)
         end
     end
     if changed and not RefreshQuestie() then WantReload() end
-    return (was and not force) and "kept" or "applied"
+
+    -- Its other settings (questieSettings in the data file), in the profile itself. What was
+    -- there is kept apart from the pins', under `settings`. A Questie that does not have a
+    -- setting (it fills in every one it has) is not given it, and the part says so.
+    local profile, unknown, told = Questie.db.profile, {}, false
+    local settings = backup.settings or {}
+    for _, line in ipairs(ns.mapMarks.questieSettings) do
+        local key, id = line[1], "qs." .. line[1]
+        wanted[id] = true
+        if profile[key] == nil then
+            unknown[#unknown + 1] = line[3]
+        else
+            ledger:Manage(how, id, profile[key], line[2], function(value) profile[key] = value; told = true end, settings, key)
+        end
+    end
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^qs%.(.+)$")
+        if key and not wanted[id] then
+            ledger:Release(id, profile[key], function(value) profile[key] = value; told = true end, settings, key)
+        end
+    end
+    backup.settings = next(settings) ~= nil and settings or nil
+    if told then M:QuestieChanged() end
+
+    local remark = #unknown > 0 and ("not in this version of it: " .. table.concat(unknown, ", ")) or nil
+    return (was and not force) and "kept" or "applied", remark
 end
 
 local function RestoreQuestie(store)
@@ -387,12 +413,22 @@ local function RestoreQuestie(store)
 
     local changed = false
     for key, old in pairs(backup) do
-        if (config[key] and true or false) ~= old then
+        -- (a table is not a pin: `settings`, below)
+        if type(old) ~= "table" and (config[key] and true or false) ~= old then
             config[key] = old
             changed = true
         end
     end
     if changed and not RefreshQuestie() then WantReload() end
+
+    local profile, told = Questie.db.profile, false
+    for key, old in pairs(type(backup.settings) == "table" and backup.settings or {}) do
+        if profile[key] ~= old then
+            profile[key] = old
+            told = true
+        end
+    end
+    if told then M:QuestieChanged() end
     store.questie = nil
     return true
 end
@@ -999,7 +1035,9 @@ local ARROW_PINS = "GroupMembersPinTemplate" -- the game's pin with the player's
 local ICON_FRAMES = "QuestieFrame"           -- Questie names its icon frames QuestieFrame1, 2, ...
 local QUESTIE_WAIT, QUESTIE_TRIES = 2, 30    -- how long, and how often, a Questie that is still starting is waited for
 
+local watcher = {} -- owns this piece's events
 local order = {
+    recalc = false, -- a setting of Questie's was written that it has to be told about (further down)
     want = false,   -- Map marks is on and applied here
     on = false,     -- the icons are being raised
     hooked = false, -- Questie's function has our hook, for the rest of the session
@@ -1102,29 +1140,62 @@ local function HookQuestieDrawing()
     return true
 end
 
+-- Which quests Questie shows depends on the player's level and on its lowLevelStyle setting,
+-- and it remembers the answer per quest. After that setting is written it is told the way its own
+-- options and its "Trivial Quest" menu entry do it (12.17.0): AvailableQuests'
+-- ResetLevelRequirementCache(), then CalculateAndDrawAll(). Neither is a public function, so each
+-- is checked and runs in an error trap. False when Questie could not be told: the change then
+-- shows after a reload.
+local function ShowQuestLevels()
+    local loader = QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return false end
+    local ok, quests = pcall(loader.ImportModule, loader, "AvailableQuests")
+    if not ok or type(quests) ~= "table" then return false end
+    if type(quests.ResetLevelRequirementCache) ~= "function" or type(quests.CalculateAndDrawAll) ~= "function" then return false end
+    return pcall(quests.ResetLevelRequirementCache) and (pcall(quests.CalculateAndDrawAll))
+end
+
 -- Does what has to wait for Questie: called when Map marks is applied, switched off or enabled,
--- and by its own timer while Questie is still starting.
+-- when a setting of Questie's was written, when combat ends, and by its own timer while Questie
+-- is still starting.
 function M:FollowQuestie()
-    if order.want and not order.hooked and not HookQuestieDrawing() then
-        -- Questie is there and has not finished starting: looked at again a little later, for
-        -- about a minute of the session. A Questie that never gets there, or that lacks the
-        -- function, leaves this piece off.
-        if type(Questie) == "table" and Questie.started ~= true and not order.waiting
-            and order.tries < QUESTIE_TRIES and C_Timer and C_Timer.After then
-            order.waiting, order.tries = true, order.tries + 1
-            C_Timer.After(QUESTIE_WAIT, function()
-                order.waiting = false
-                M:FollowQuestie()
-            end)
-        end
-        return
-    end
+    local there = type(Questie) == "table"
+    local started = there and Questie.started == true
+    if order.want and not order.hooked then HookQuestieDrawing() end
     local on = order.want and order.hooked
     if on ~= order.on then
         order.on = on
         pcall(LevelQuestIcons)
         ns:RefreshIntro()
     end
+    -- A setting was written: a Questie that has started is told, out of combat. One that is
+    -- still starting reads the setting as it draws its quests for the first time; it is told
+    -- once more when it has started, in case it had read it already.
+    if order.recalc and started then
+        if InCombat() then
+            ns:RegisterEvent(watcher, "PLAYER_REGEN_ENABLED", function() M:FollowQuestie() end)
+        else
+            ns:UnregisterEvent(watcher, "PLAYER_REGEN_ENABLED")
+            order.recalc = false
+            if not ShowQuestLevels() then WantReload() end
+        end
+    end
+    -- Questie is there and has not finished starting: looked at again a little later, for about
+    -- a minute of the session. A Questie that never gets there is left alone.
+    if there and not started and (order.recalc or (order.want and not order.hooked)) and not order.waiting
+        and order.tries < QUESTIE_TRIES and C_Timer and C_Timer.After then
+        order.waiting, order.tries = true, order.tries + 1
+        C_Timer.After(QUESTIE_WAIT, function()
+            order.waiting = false
+            M:FollowQuestie()
+        end)
+    end
+end
+
+-- A setting of Questie's that it has to be told about was written (lowLevelStyle).
+function M:QuestieChanged()
+    order.recalc = true
+    self:FollowQuestie()
 end
 
 -- Quest icons over the other marks, on or off. Off also stops the waiting for Questie.
@@ -1389,7 +1460,7 @@ function M:Own()
     for id in pairs(ns:Kept(KEY)) do
         if id:find("^sp%.") then found.shortestpath = true
         elseif id:find("^t%.") then found.tracking = true
-        elseif id:find("^q%.") or id:find("^qn%.") then found.questie = true
+        elseif id:find("^q%.") or id:find("^qn%.") or id:find("^qs%.") then found.questie = true
         elseif id:find("^om%.") then found.openmap = true
         elseif profile and id:sub(1, #profile) == profile then found.oneforall = true end
     end
@@ -1445,6 +1516,7 @@ function M:Describe(state)
         quests,
     }
     if self:QuestsOnTop() then lines[#lines + 1] = "- Quests draw on top of other marks" end
+    lines[#lines + 1] = "- Low-level quests are shown too"
     if ofa or questie then
         lines[#lines + 1] = "- Quest progress on nameplates: " .. (ofa and questie and "OneForAll and Questie" or ofa and "OneForAll" or "Questie")
     end

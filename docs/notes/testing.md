@@ -143,6 +143,17 @@ python3 tests/harness.py .
     combat, an addon gone at restore, the reload cases, the help page.
   - All of that runs without OpenMap, which is the test that the feature is unchanged for players
     who do not have it.
+  - Low-level quests (2026-12-01), before that: both settings with backup and ledger, hand
+    changes left and named on the help page, `/lt mapmarks`, the switch, a player with a level
+    range or with both on already, a second character, Questie starting (told once it has
+    started, also after a fight, also when switched off meanwhile, never when it does not
+    start), each of Questie's two functions missing or raising an error, a Questie without the
+    setting, a client without the tracking kind, a profile that cannot be written.
+    - The records of v1, v2 and the v3 betas getting both are in `UPDATE OK`, after the
+      nameplate icons: each version, a second character, a player's own range, and a later
+      version that drops them again.
+    - The mock: `questieAvailable` (Questie's two functions; `levelResets`, `levelDraws`,
+      `levelAttempts`, `levelDrawn`, `levelError`).
   - Quest icons on top (2026-12-01), at the end of the block: which frames are raised and to
     which levels, the fixed flag, the hook installed once, the arrow at several levels and none,
     the map opening with the arrow moved, the switch off (three ways, and in combat) and on, a
@@ -501,6 +512,10 @@ python3 tests/harness.py .
   twice, any tooltip, an anchor without a frame taken as the corner, off by default, a read of
   the tooltip's text, three guards removed): 9 failed. The two that passed are guards the
   `pcall` covers anyway (`GetPoint` missing, `FadeOut` missing): the outcome is the same.
+- And for the low-level quests of 2026-12-01 with 27: 23 failed at the first run. The four
+  that passed got a test and fail now (the second function still called after the first raised
+  an error, no waiting for a starting Questie once there is nothing left to hook, the combat
+  event left registered, a module that is not a table).
 - And for the quest icons on top of 2026-12-01 with 34: 23 failed at the first run. Of the
   eleven that passed, five were guards that did nothing and were taken out (a second "already
   hooked" check, a `hooksecurefunc` type check in front of its `pcall`, the lowering in

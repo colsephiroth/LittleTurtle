@@ -155,6 +155,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Unexplored areas are hidden in OpenMap (the owner answered "yes", 2026-11-30).
   - Quest marks on nameplates come from OneForAll, with Questie's off (the owner, 2026-12-01:
     "yeah i like oneforall's nameplate marks better").
+  - Low-level quests are shown (the owner, 2026-12-01: "low level quests should be shown as
+    well"): Questie's `lowLevelStyle` and the game's TrivialQuests tracking.
   - Questie's quest icons draw over the other marks on the world map, under the player's
     arrow (the owner, 2026-12-01: "on top of everything other than our player icon"). A hook
     on Questie's draw order; nothing saved. See "Quest icons on top" in `map-marks.md`.
@@ -234,7 +236,7 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - **Questie and Baganator stay on their own defaults for now** (the owner's decision,
   2026-11-30). The owner will configure them by hand in game and have the settings copied out
   of `WTF\...\SavedVariables` later. See `questie.md`.
-  - The exceptions the owner asked for since are listed there: Map marks' four settings, the
+  - The exceptions the owner asked for since are listed there: Map marks' five settings, the
     answer to Questie's chooser, and its tracker's text sizes, width, height and play buttons.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag
   unprompted.

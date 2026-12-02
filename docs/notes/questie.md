@@ -20,9 +20,10 @@
   - Added 2026-11-30 as CurseForge dependencies; since Map marks they are also `OptionalDeps` in the
     `.toc`.
   - GPLv3 by intent: depend on them, never copy their code or icons.
-  - **Map marks writes four of Questie's settings**: the townsfolk pins for flight masters,
+  - **Map marks writes five of Questie's settings**: the townsfolk pins for flight masters,
     innkeepers and mailboxes, switched off, and since 2026-12-01 `nameplateEnabled` (its quest icons
-    on nameplates), switched off while OneForAll draws its own (see `map-marks.md`).
+    on nameplates), switched off while OneForAll draws its own, and `lowLevelStyle = 2` (see
+    `map-marks.md`). It also hooks its draw order, which writes nothing.
   - **The Other addons feature writes the answer to its first question** (see `other-addons.md`),
     and QuestieTrace's consent.
   - **The Other addons feature also writes seven values of its tracker** since 2026-12-01: four
@@ -82,6 +83,22 @@
     defaults and on in the bundled profile; `OneForAll.QoL.Get("questMarks")` reads the live
     settings at once, but it only starts drawing at `PLAYER_LOGIN` or through `QoL.Set`.
   - Neither draws inside instances on Forever.
+
+## Low-level quests
+
+- Read at 12.17.0 on 2026-12-01. Not seen in game.
+  - `Questie.db.profile.lowLevelStyle`: 1 `LOWLEVEL_NONE` (the default: "Show only quests
+    granting experience"), 2 `LOWLEVEL_ALL` (all of them, with a grey "!"), 3 `LOWLEVEL_OFFSET`
+    (with `manualLevelOffset`), 4 `LOWLEVEL_RANGE` (an absolute range).
+  - Read in `Modules/Quest/AvailableQuests/IsLevelRequirementFulfilled.lua`, whose answers are
+    kept in a cache per quest.
+  - Its options (`NativeOptionsGeneral.lua`) and its "Trivial Quest" menu entry
+    (`QuestieMenu.lua`) write the value and then call
+    `AvailableQuests.ResetLevelRequirementCache()` and `AvailableQuests.CalculateAndDrawAll()`,
+    both with a dot and no arguments. The second queues itself behind a pass that is running.
+  - Resetting the profile puts it back to 1.
+  - The game's side is the tracking kind `Enum.MinimapTrackingFilter.TrivialQuests`, off by
+    default, the same switch as the world map filter's trivial quests (`map-marks.md`).
 
 ## Draw order on the world map
 
