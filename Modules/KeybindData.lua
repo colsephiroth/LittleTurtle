@@ -55,6 +55,8 @@ ns.keybindData = {
     -- Other keys the feature sets: { key, command }. A command of false means "unbind this key".
     fixed = {
         { "G", "INTERACTTARGET" }, -- F, the default interact key, is an action button here
+        -- The ping key (the owner's list, 2026-12-02: "ping hotkey -> mouse button 5"). Its
+        -- default key is taken off further down (unbindCommands), so it is on this one only.
         { "BUTTON5", "TOGGLEPINGLISTENER" },
         { "A", "STRAFELEFT" },     -- Q and E no longer strafe, so A and D do instead of turning
         { "D", "STRAFERIGHT" },
@@ -110,6 +112,8 @@ ns.keybindData.help = {
         TOGGLEUI = "hide interface", SITORSTAND = "sit", TOGGLECHARACTER0 = "character",
         NAMEPLATES = "nameplates", TARGETLASTHOSTILE = "last target", REPLY = "reply", TOGGLEPINGLISTENER = "ping",
     },
+    -- A key the page names in words instead of by the game's name for it.
+    keys = { BUTTON5 = "Mouse button 5" },
 }
 
 -- Modifier-click settings: { action, modifier }. "NONE" turns the modifier off, which keeps Alt
