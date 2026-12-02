@@ -59,6 +59,8 @@ LittleTurtle (main; /lt, /lt options, the turtle's right-click, the help window'
   [x] Share quests with my party   (PartyQuests' switch)
       > [x] Share button on new quests     grey while sharing is off (option `active`)
   [x] Question mark button         (option `minimap`)
+  -- Tooltip --
+  [x] Hide the mouse tooltip at once   (Tooltip's switch; `tooltip.md`)
 
 LittleTurtle > Keybindings (sub-page)
   -- Key held for each bar --      (the header has a tooltip)
@@ -70,6 +72,8 @@ LittleTurtle > Keybindings (sub-page)
   switch reads as the module's `label` (or its title) with its `desc`, an option as its `name` and
   `tooltip`. Every label and tooltip is asserted in the harness (`OPTIONS OK`). Change them there
   first.
+- The fourth header, "Tooltip", came on 2026-12-01 with the Tooltip module: one switch, at the
+  end, because it is neither a setup step nor about a button.
 - A module that `PAGE` does not list comes last, under a header that is its title: its switch reads
   "Enable", its options sit under it. `section`, `optionsSection` and `order` are gone from
   `ns:NewModule`.

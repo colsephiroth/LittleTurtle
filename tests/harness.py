@@ -235,7 +235,13 @@ GameTooltip = { lines = {} }
 function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:Show() end
-function GameTooltip:Hide() self.owner, self.lines = nil, {} end
+function GameTooltip:Hide() self.owner, self.lines, self.fading = nil, {}, nil; self.hides = (self.hides or 0) + 1 end
+-- The fade the game starts when the mouse leaves a unit or an object: the tooltip is still up.
+-- `anchor` is its first anchor ({ point, relativeTo, relativePoint, x, y }), nil for none.
+function GameTooltip:FadeOut() self.fading = true; self.fades = (self.fades or 0) + 1 end
+function GameTooltip:GetPoint(i) assert(i == 1) if self.anchor then return unpack(self.anchor) end end
+gameTooltipFadeOut = GameTooltip.FadeOut; realFadeOut = gameTooltipFadeOut   -- (a new session has the game's own function again: see login)
+GameTooltipDefaultContainer = { name = "GameTooltipDefaultContainer" }
 function GameTooltip:IsOwned(frame) return self.owner == frame end
 
 -- the minimap --------------------------------------------------------------------------------------
@@ -651,6 +657,7 @@ function login(name, o)
   -- the other addons' minimap buttons, the game's own minimap parts and LibDBIcon, when a test
   -- wants them (see "the minimap" below): they are there before LittleTurtle loads
   if minimapSetup then minimapSetup(o) end
+  if GameTooltip then GameTooltip.FadeOut = gameTooltipFadeOut end   -- no hook of an earlier session is left
   ns = {}
   for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
   -- a later version of LittleTurtle: its data files say something else from this login on
@@ -1232,7 +1239,7 @@ do
   -- every checkbox and dropdown is on a page, once
   local VARIABLES = { "LittleTurtle_Layout_enabled", "LittleTurtle_Keybinds_enabled", "LittleTurtle_GameSettings_enabled", "LittleTurtle_OneForAllSetup_enabled",
     "LittleTurtle_MapMarks_enabled", "LittleTurtle_OtherAddons_enabled", "LittleTurtle_MinimapButtons_enabled", "LittleTurtle_MinimapButtons_button",
-    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_minimap" }
+    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_minimap", "LittleTurtle_Tooltip_enabled" }
   local DROPDOWNS = { "LittleTurtle_Keybinds_bar1", "LittleTurtle_Keybinds_bar2", "LittleTurtle_Keybinds_bar3", "LittleTurtle_Keybinds_extra" }
   local function allThere(what, withDropdowns)
     local count, total = {}, 0
@@ -1258,7 +1265,8 @@ do
   local function under(list_) local out = {} for i, s in ipairs(list_) do out[i] = "> "..s end return out end
   local afterKeys = { game, oneforall, marks, addons }
   local buttons = { "# Minimap buttons", turtleBox, "> "..keep }
-  local party = { "# Party quest sharing", share, "> "..shareButton, mark }
+  local tipRow = "LittleTurtle_Tooltip_enabled=Hide the mouse tooltip at once"
+  local party = { "# Party quest sharing", share, "> "..shareButton, mark, "# Tooltip", tipRow }
   -- the tree the owner approved (2026-12-01): a main page of switches and two buttons, and the
   -- modifier dropdowns on a page of their own
   local main = list(help, "# Set up for you", layout, keybinds, "> "..change, afterKeys, buttons, party)
@@ -1301,6 +1309,8 @@ do
     { "Share quests with my party", "Offers the quests you accept to your party with one click. Right-clicking its question mark button switches it on or off too." },
     { "Share button on new quests", "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests." },
     { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
+    { "Tooltip" },
+    { "Hide the mouse tooltip at once", "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does." },
   }, "the main page's texts")
   local swaps = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two."
   identical(texts(subpanel), {
@@ -1527,7 +1537,7 @@ do
   -- A client without parent and child rows: every row is there, flat, and a label that leaned
   -- on the row above it stands by itself.
   local keepFlat = "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind the turtle"
-  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, mark }
+  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, mark, "# Tooltip", tipRow }
   noNesting = true
   fallback("without parent and child rows", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {}); allThere("without parent and child rows")
   local flatDropdowns = { "LittleTurtle_Keybinds_bar1:Keybindings: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybindings: Action bar 2",
@@ -1570,18 +1580,18 @@ do
   -- a client without the game's header: the same rows in the same order, on both pages
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark)
+  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark, tipRow)
   fallback("without the header function", noHeaders, dropdowns, 7, keyRows); allThere("without the header function")
   CreateSettingsListSectionHeaderInitializer = realHeader
   -- when the category comes back without a layout there is nothing to add headers or a button
   -- to: the dropdowns sit on the main page
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark), nil, 6, DROPDOWNS); allThere("without a layout")
+  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark, tipRow), nil, 6, DROPDOWNS); allThere("without a layout")
   Settings.RegisterVerticalLayoutCategory = realRegister
-  -- and with nothing but the checkboxes: one flat list of the eleven, nothing raised
+  -- and with nothing but the checkboxes: one flat list of the twelve, nothing raised
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = true, nil, nil, nil, nil
-  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, mark), nil, 0, {}); allThere("with nothing but checkboxes", false)
+  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, mark, tipRow), nil, 0, {}); allThere("with nothing but checkboxes", false)
   noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = false, realButton, realHeader, realSub, realDropdown
   -- without the Settings functions the page is skipped, and nothing is raised
   local realAddOn = Settings.RegisterAddOnSetting
@@ -1605,15 +1615,111 @@ do
   -- flat, an option names its module; without headers the switch reads as the module's title
   noNesting, CreateSettingsListSectionHeaderInitializer = true, nil
   rebuild()
-  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, mark,
+  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, mark, tipRow,
     "LittleTurtle_Scratch_enabled=Scratch feature", "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", "LittleTurtle_Joiner_pick:Joiner: Pick"), "two more modules, flat")
   noNesting, CreateSettingsListSectionHeaderInitializer = false, realHeader
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
   ns.db.enabled.Joiner, ns.db.enabled.Scratch = nil, nil
-  assert(#ns.moduleOrder == 8)
+  assert(#ns.moduleOrder == 9)
 
   rebuild(); same(main, "the same page every time it is built"); sameSub(sub, "every time"); allThere("every time"); parents("every time", 7); grey("every time", {})
+
+  -- The tooltip at the mouse (Modules/Tooltip.lua): the game's fade is cut short by a hook after
+  -- GameTooltip:FadeOut, only while the tooltip is not in the game's corner and the switch is on.
+  local T = ns.modules.Tooltip
+  local tip = GameTooltip
+  local atMouse = { "TOPLEFT", UIParent, "BOTTOMLEFT", 418, 280 }       -- where OneForAll puts it
+  local inCorner = { "BOTTOMRIGHT", GameTooltipDefaultContainer, "BOTTOMRIGHT", 0, 0 }
+  -- the mouse leaves a unit: the game starts the fade. Returns whether the tooltip was hidden.
+  local function leave(anchor)
+    tip.owner, tip.lines, tip.fading, tip.anchor = UIParent, { "Kobold" }, nil, anchor
+    local hides, fades = tip.hides or 0, tip.fades or 0
+    tip:FadeOut()
+    assert(tip.fades == fades + 1, "the game's own fade ran first, once")
+    local hidden = (tip.hides or 0) - hides
+    assert(hidden <= 1, "hidden "..hidden.." times: hooked more than once")
+    assert((hidden == 1) == (tip.owner == nil and not tip.fading))
+    return hidden == 1
+  end
+  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 0, "on by default, one switch, no options")
+  local hookedFade = tip.FadeOut
+  assert(hookedFade ~= gameTooltipFadeOut, "hooked at login")
+  assert(leave(atMouse), "at the mouse: hidden at once")
+  assert(leave(nil), "the game's own anchor at the pointer has no first anchor: hidden too")
+  assert(not leave(inCorner) and tip.fading and tip.owner == UIParent and tip.lines[1] == "Kobold", "in the game's corner the fade is left alone")
+  SharedTooltipDefaultContainer = { name = "SharedTooltipDefaultContainer" }
+  assert(not leave({ "BOTTOMRIGHT", SharedTooltipDefaultContainer }), "the corner of a client that only has the shared container")
+  SharedTooltipDefaultContainer = nil
+  -- the switch: off is the game's behaviour at once, on is back at once; the hook is put in once
+  tick("LittleTurtle_Tooltip_enabled", false)
+  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading, "off: the game fades it")
+  assert(tip.FadeOut == hookedFade, "switching off takes no hook out")
+  tick("LittleTurtle_Tooltip_enabled", true)
+  assert(T.enabled and tip.FadeOut == hookedFade and leave(atMouse), "on again: no second hook, and hidden once")
+  lt("disable tooltip"); assert(not leave(atMouse)); lt("toggle tooltip"); lt("toggle tooltip"); lt("enable tooltip")
+  assert(tip.FadeOut == hookedFade and leave(atMouse) and not leave(inCorner), "by command, any number of times: still one hook")
+  -- its line on the help page is there while it is on
+  local tipLine = "\n- Tooltip at your mouse, hidden at once when you point elsewhere\n"
+  assert(helpPage("Quest and vendor helpers"):find(tipLine, 1, true)); lt("disable tooltip")
+  assert(not helpPage("Quest and vendor helpers"):find("Tooltip at your mouse", 1, true)); lt("enable tooltip"); intro().close:Click()
+  -- another tooltip is not touched: not when it fades by its own function, and not when the
+  -- hooked function is called for it
+  local other = { owner = UIParent, hides = 0, Hide = function(self) self.hides = self.hides + 1 end, GetPoint = function() return unpack(atMouse) end, FadeOut = gameTooltipFadeOut }
+  other:FadeOut(); tip.FadeOut(other); assert(other.hides == 0 and other.fading and other.fades == 2, "only GameTooltip is hidden")
+  -- nothing of the tooltip is read but its first anchor: no text, no unit, no owner
+  local asked = {}
+  setmetatable(tip, { __index = function(_, key) asked[#asked + 1] = key error("the hook read GameTooltip."..tostring(key)) end })
+  local realAdd, realOwned = tip.AddLine, tip.IsOwned
+  tip.AddLine, tip.IsOwned = nil, nil
+  for _, anchor in ipairs({ atMouse, inCorner }) do
+    tip.owner, tip.lines, tip.fading, tip.anchor, tip.hides = UIParent, { "Kobold" }, false, anchor, 0
+    tip:FadeOut()
+    assert(#asked == 0 and tip.hides == (anchor == atMouse and 1 or 0), "it asked for "..table.concat(asked, ", "))
+  end
+  setmetatable(tip, nil); tip.AddLine, tip.IsOwned = realAdd, realOwned
+  -- an error in the hook does not reach the game, and leaves the game's fade
+  local realPoint, realHide = tip.GetPoint, tip.Hide
+  tip.GetPoint = function() error("anchor restricted") end
+  assert(pcall(leave, atMouse) and tip.fading and #errors == 0, "an error from GetPoint goes nowhere")
+  tip.GetPoint = function() return "TOPLEFT" end
+  assert(leave(atMouse), "an anchor with no frame named is not the corner")
+  tip.GetPoint = nil
+  assert(not leave(atMouse) and tip.fading, "a tooltip that cannot say where it is keeps the game's fade")
+  tip.GetPoint = realPoint
+  tip.Hide = function() error("hide exploded") end
+  local okHide = pcall(tip.FadeOut, tip); assert(okHide and #errors == 0, "an error from Hide goes nowhere")
+  tip.Hide = nil; okHide = pcall(tip.FadeOut, tip); assert(okHide, "a tooltip without Hide")
+  tip.Hide = realHide
+  -- the corner container is gone from this client: a tooltip anchored to the screen is at the mouse
+  local realCorner = GameTooltipDefaultContainer; GameTooltipDefaultContainer = nil
+  assert(leave(atMouse) and leave(nil)); GameTooltipDefaultContainer = realCorner
+  -- GameTooltip itself gone after the hook went in
+  GameTooltip = nil; assert(pcall(hookedFade, tip)); GameTooltip = tip
+  assert(#errors == 0 and #chat >= 0)
+  -- A client that lacks a piece: nothing is hooked, nothing is raised, the switch still flips,
+  -- and the next switch-on looks again.
+  local realHook = hooksecurefunc
+  hooksecurefunc = nil; login("Aly"); T = ns.modules.Tooltip
+  assert(T.enabled and tip.FadeOut == gameTooltipFadeOut and not leave(atMouse) and #errors == 0, "without hooksecurefunc")
+  hooksecurefunc = realHook; lt("disable tooltip"); lt("enable tooltip")
+  assert(tip.FadeOut ~= gameTooltipFadeOut and leave(atMouse), "found at the next switch-on")
+  hooksecurefunc = function() error("hooks are forbidden") end; login("Aly")
+  assert(tip.FadeOut == gameTooltipFadeOut and #errors == 0, "with a hooksecurefunc that raises"); hooksecurefunc = realHook
+  GameTooltip = nil; login("Aly"); GameTooltip = tip
+  assert(ns.modules.Tooltip.enabled and tip.FadeOut == gameTooltipFadeOut and #errors == 0, "without GameTooltip")
+  gameTooltipFadeOut = nil; login("Aly")
+  assert(tip.FadeOut == nil and #errors == 0, "without GameTooltip:FadeOut")
+  gameTooltipFadeOut = realFadeOut
+  -- switched off before login: the hook goes in when it is first switched on, and not before
+  login("Aly"); lt("disable tooltip"); login("Aly"); T = ns.modules.Tooltip
+  assert(not T.enabled and tip.FadeOut == gameTooltipFadeOut and not leave(atMouse), "off over a relog: nothing hooked")
+  lt("enable tooltip"); assert(tip.FadeOut ~= gameTooltipFadeOut and leave(atMouse) and not leave(inCorner))
+  -- both docs say it, and the README says where the fade stays
+  assert(readme:find("hides it at once when you point\n  elsewhere", 1, true) and readme:find('"Hide the mouse tooltip at once" switch in the options', 1, true)
+    and readme:find("In the game's corner the game's slow fade stays.", 1, true), "the README on the tooltip")
+  assert(curseforge:find("- **Tooltip:** at your mouse it goes away as soon as you point elsewhere", 1, true), "the CurseForge description on the tooltip")
+  assert(curseforge:match("\n## ([^\n]+)\n[^#]*$") == "About this addon", "About this addon stays last")
   say("OPTIONS OK")
 end
 ''')
@@ -2919,6 +3025,7 @@ do
   reads(w.body._text, {
     'Switched OneForAll to the "LittleTurtle" profile:',
     "- Auto accept and turn in quests", "- Sell junk and repair", "- Loot feed", "- Quest progress on nameplates",
+    "- Tooltip at your mouse, hidden at once when you point elsewhere",
     "Your old profile is still in OneForAll.",
   }, "Quest and vendor helpers")
   -- Map marks, in a world without Shortest Path Forever: its page says what it needs, then what it would do

@@ -344,6 +344,11 @@ function M:Describe(state)
             end
         end
     end
+    -- (LittleTurtle's own addition to OneForAll's tooltip at the mouse: Modules\Tooltip.lua)
+    local tooltip = ns.modules.Tooltip
+    if qol.tipMouse == true and tooltip and tooltip.enabled then
+        lines[#lines + 1] = "- Tooltip at your mouse, hidden at once when you point elsewhere"
+    end
     lines[#lines + 1] = "Your old profile is still in OneForAll."
     local blocks = { table.concat(lines, "\n") }
 

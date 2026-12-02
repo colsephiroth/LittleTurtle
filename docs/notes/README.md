@@ -23,6 +23,8 @@
 - `party-quest-sharing.md`: its button's right-click, and the yellow question mark.
 - `minimap-buttons.md`: the turtle button and the collector of the other addons' minimap buttons:
   the research, what was built, each pitfall, existing players.
+- `tooltip.md`: the tooltip at the mouse goes away at once: the decision, the hook, the corner
+  test.
 - `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from.
 
 ## The dependencies
