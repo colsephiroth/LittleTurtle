@@ -93,7 +93,7 @@ local NAMES = { -- as players are told of them; the first is "Shortest Path Fore
 }
 local M = ns:NewModule("MapMarks", {
     title = "Map marks",
-    desc = "OpenMap sends new pins and notes to your party or raid and adds group pins. Change it under Pins and quill. Off: settings go back to how they were before.",
+    desc = "One addon draws each kind of mark, so nothing shows twice. OpenMap then sends the pins you drop to your group and adds theirs. Off: every addon is as you had it before.",
     defaultEnabled = true,
 })
 
@@ -1852,13 +1852,16 @@ function M:Describe(state)
     if mapOn and not entrances then lines[#lines + 1] = "- The map itself: OpenMap" end
     lines[#lines + 1] = "- Everything else: OneForAll"
     local blocks = { table.concat(lines, "\n") }
+    -- What OpenMap sends to other players with these settings: said in full, with the way out,
+    -- like "Share where you are" on the Other addons' page. As the settings are right now.
     local map = OpenMapSettings()
-    if mapOn and map and (map.pinsShareGroup == true or map.pinsGroupAdd == true) then
-        local sharing = {}
-        if map.pinsShareGroup then sharing[#sharing + 1] = "- New pins and their notes go to your party or raid." end
-        if map.pinsGroupAdd then sharing[#sharing + 1] = "- Pins from your group are added automatically." end
-        sharing[#sharing + 1] = "- Switch these off under OpenMap menu > Pins and quill."
-        blocks[#blocks + 1] = table.concat(sharing, "\n")
+    local sends, adds = mapOn and map and map.pinsShareGroup == true, mapOn and map and map.pinsGroupAdd == true
+    if sends or adds then
+        -- (each of these is one line of the page)
+        local what = sends and adds and "sends your pins and their notes to your group, and adds theirs"
+            or sends and "sends your pins and their notes to your party or raid"
+            or "adds the pins your party or raid sends, without asking"
+        blocks[#blocks + 1] = "OpenMap " .. what .. ".\n- Switch it off: OpenMap's menu > More > Sharing."
     end
 
     -- Applied, and what it can't do without has gone since: the town marks are missing.
@@ -1912,8 +1915,15 @@ function M:Describe(state)
             if name == "openmap" then Part(name, openmap) else Part(name, parts[name]) end
         end
     end
-    if failed then unset[#unset + 1] = "/lt mapmarks tries again." end
-    blocks[#blocks + 1] = ns.Listed("Not set:", unset, mapOn and map and (map.pinsShareGroup or map.pinsGroupAdd) and 2 or 6)
+    -- (The page has to fit its window. While the block on pins is there, fewer lines of this,
+    -- with the way to try again kept in sight after them.)
+    if sends or adds then
+        local listed = ns.Listed("Not set:", unset, 2)
+        blocks[#blocks + 1] = listed and failed and (listed .. "\n- /lt mapmarks tries again.") or listed
+    else
+        if failed then unset[#unset + 1] = "/lt mapmarks tries again." end
+        blocks[#blocks + 1] = ns.Listed("Not set:", unset, 6)
+    end
 
     -- What the player has changed by hand since, which is left as they have it: named by its addon.
     local own = self:Own()
