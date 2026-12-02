@@ -210,6 +210,8 @@ The main page has only on/off switches and two buttons:
 | Share quests with my party | Sharing on or off, the same switch as the question mark button's right-click |
 | Share button on new quests | A Share button for each quest you accept |
 | Question mark button | Shows or hides the question mark button |
+| **Tooltip** | |
+| Hide the mouse tooltip at once | At your mouse, the tooltip goes away as soon as you point elsewhere (see Quest and vendor helpers) |
 
 - A row that depends on another sits under it, and is grey while that one is off: Modifier keys
   under Keybindings, Keep other buttons behind it under Turtle button, Share button on new quests
@@ -392,6 +394,12 @@ Good to know:
 - `/lt oneforall` puts the profile back to the bundled version.
 - OneForAll's own free-slot count on the bags is off in the profile. The game's own count is used
   instead (Game settings).
+- The profile shows the tooltip at your mouse. There LittleTurtle hides it at once when you point
+  elsewhere: the game would hold it for about a second and then fade it.
+  - In the game's corner the game's slow fade stays. With the profile that is in dungeons, raids
+    and battlegrounds, and wherever you switch OneForAll's "Tooltip at the mouse" off.
+  - It is the "Hide the mouse tooltip at once" switch in the options. Off is the game's fade again,
+    at once. It is not part of the profile, and saves nothing.
 
 ## Map marks
 

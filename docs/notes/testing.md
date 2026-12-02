@@ -69,6 +69,14 @@ python3 tests/harness.py .
   that raises an error; and every fallback (no sub-page function, no parent and child rows,
   controls that return no row, no dropdown, no button, no header, no layout, nothing but
   checkboxes, no Settings at all), and modules the page does not list.
+  - At its end, the tooltip at the mouse (`tooltip.md`): hooked once, also over any number of
+    switches; hidden at the mouse and with no anchor, left to fade in either corner container;
+    the switch from the page and by command; another tooltip untouched; nothing read but the
+    anchor (a tooltip that raises on any other field); errors from `GetPoint` and `Hide` going
+    nowhere; a client without `hooksecurefunc`, `GameTooltip` or `FadeOut`, and the hook found
+    at the next switch-on; off over a relog; its help line; both docs.
+  - The mock's `GameTooltip` has `FadeOut`, `GetPoint` (its `anchor`) and counts `fades` and
+    `hides`. `login` gives it the game's own `FadeOut` back, as a new session would.
   - The Settings mock: `panel` is the main page, `subpanel` the sub-page; `opened` and `openedSub`
     count which was opened. A row has `SetParentInitializer`, `AddModifyPredicate` and
     `EvaluateModifyPredicates` as the game's has; `indented(e)` is true while its parent is on the
@@ -451,6 +459,10 @@ python3 tests/harness.py .
   without titles, a module the page does not list dropped, ...): 37 failed at the first run.
 - The one that passed got a test and fails now: a label of the old page left in the README's
   Options section.
+- And for the tooltip module (2026-12-01) with 11 (no corner test, no switch, no `pcall`, hooked
+  twice, any tooltip, an anchor without a frame taken as the corner, off by default, a read of
+  the tooltip's text, three guards removed): 9 failed. The two that passed are guards the
+  `pcall` covers anyway (`GetPoint` missing, `FadeOut` missing): the outcome is the same.
 
 ## CI
 

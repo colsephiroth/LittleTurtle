@@ -46,6 +46,7 @@ Use the CurseForge app so these are installed automatically.
 - **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie shows Blizzard objectives, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator still asks once which bag view you want.
 - **Location sharing:** one of those answers switches OpenMap's sharing on. OpenMap shares your position, class and level with your guild and with friends who use OpenMap. To switch it off: OpenMap's menu > More > Sharing > "Share where you are".
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
+- **Tooltip:** at your mouse it goes away as soon as you point elsewhere, where the game would fade it slowly. One switch in the options.
 - **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is.
 
 ## Commands

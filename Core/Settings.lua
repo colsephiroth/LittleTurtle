@@ -3,7 +3,7 @@
 -- Two pages (the owner, 2026-12-01, of the one long page there was: "ugly / not user friendly",
 -- and of this arrangement: "i like the sub page model"):
 --   LittleTurtle                the main page: the help button, then nothing but on/off switches
---                               under three headers. /lt and the turtle's right-click open it.
+--                               under four headers. /lt and the turtle's right-click open it.
 --   LittleTurtle > Keybindings  a sub-page with the four modifier dropdowns. The game folds it
 --                               away in the AddOns list until the player opens the arrow, so the
 --                               main page has a "Modifier keys [Change]" button under the
@@ -47,6 +47,8 @@ local PAGE = {
         { module = "PartyQuests", option = "active" },
     } },
     { module = "PartyQuests", option = "minimap" },
+    { header = "Tooltip" },
+    { module = "Tooltip" },
 }
 
 local HELP = { "What LittleTurtle set up", "Show", "Opens the help window: what was set up on this character, one page per part. Also /lt help." }

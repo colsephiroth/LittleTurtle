@@ -426,6 +426,11 @@
     `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
     does nothing.
 
+## `Modules/Tooltip.lua`
+
+- All of it (2026-12-01, harness only). The list is at the end of `tooltip.md`: the hook being
+  reached from both callers, what `GetPoint(1)` returns for the corner, no taint in combat.
+
 ## `Modules/Keybinds.lua`
 
 - `Modules/Keybinds.lua` (reworked 2026-11-30, again that day for save, reset, apply, and a third

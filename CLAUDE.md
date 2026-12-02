@@ -42,6 +42,7 @@ Modules/OneForAll*.lua    the OneForAll feature (its title for players: "Quest a
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
 Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
 Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
+Modules/Tooltip.lua       the tooltip at the mouse is hidden at once when the mouse leaves (a hook after GameTooltip:FadeOut; the game's fade stays in its corner); one switch, nothing saved
 Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests, right-click switches sharing on or off; collected like any other addon's), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
@@ -217,7 +218,7 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - **The options are a main page of switches and a sub-page for the modifier keys** (the owner,
   2026-12-01). Of the one long page: "our settings page ugly / not user friendly". Of the
   proposal: "i like the sub page model. yes. keep."
-  - Main page: the help button, then only on/off switches under three headers, and a "Modifier
+  - Main page: the help button, then only on/off switches under four headers, and a "Modifier
     keys [Change]" button under Keybindings that opens the sub-page "Keybindings" with the four
     dropdowns. A row that depends on another sits under it and is grey while that one is off.
   - "yes": the two feature names a new player cannot guess were renamed. "OneForAll settings"
@@ -450,6 +451,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   the page-fit limits. Read before changing any text a player reads, or the options pages.
 - `party-quest-sharing.md`: its button's right-click, and the yellow question mark. Read before
   touching `Modules/PartyQuests.lua`.
+- `tooltip.md`: the tooltip at the mouse hidden at once (the owner's "option 3"), the hook and
+  the corner test. Read before touching `Modules/Tooltip.lua`.
 - `minimap-buttons.md`: the turtle button and the collector: the research, what was built, each
   pitfall, existing players. Read before touching `Modules/MinimapButtons*.lua` or
   `Core/RimButton.lua`.
