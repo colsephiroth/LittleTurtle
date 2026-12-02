@@ -3354,9 +3354,9 @@ do
   local function keysPage(modifiers, others)
     local lines = { "Every action bar uses the same keys, laid out like your keyboard:", "    1 2 3 4", "    Q E R F", "    Z X C V", "Modifiers:" }
     for _, line in ipairs(modifiers) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- BUTTON5: ping"; lines[#lines + 1] = "- A / D: strafe"
+    lines[#lines + 1] = "Other keys:"; lines[#lines + 1] = "- G: interact"; lines[#lines + 1] = "- Mouse button 5: ping"; lines[#lines + 1] = "- A / D: strafe"
     for _, line in ipairs(others) do lines[#lines + 1] = line end
-    lines[#lines + 1] = "Change modifiers in Options. Off restores your old keys."
+    lines[#lines + 1] = "Change the modifiers in the options. Off: your old keys come back."
     return lines
   end
   reads(w.body._text, keysPage({ "- Action bar 1: none", "- Action bar 2: Ctrl", "- Action bar 3: Shift", "- Pet/Stance/Totem: Alt + 1 2 3 4 Q E R F" },

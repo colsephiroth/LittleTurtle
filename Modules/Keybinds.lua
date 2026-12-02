@@ -1045,12 +1045,13 @@ function M:Describe(state)
     for _, entry in ipairs(data.fixed) do
         taken[entry[1]] = true
         local what = entry[2] and (help.commands[entry[2]] or entry[2])
+        local key = help.keys and help.keys[entry[1]] or entry[1] -- (a mouse button by its name)
         if what and last and last.what == what then
-            last.keys = last.keys .. " / " .. entry[1]
+            last.keys = last.keys .. " / " .. key
             lines[last.at] = ("- %s: %s"):format(last.keys, what)
         elseif what then
-            lines[#lines + 1] = ("- %s: %s"):format(entry[1], what)
-            last = { what = what, keys = entry[1], at = #lines }
+            lines[#lines + 1] = ("- %s: %s"):format(key, what)
+            last = { what = what, keys = key, at = #lines }
         end
     end
     for _, barKey in ipairs(extraKeys) do
@@ -1061,7 +1062,9 @@ function M:Describe(state)
             lines[#lines + 1] = ("- %s: %s"):format(Shown(modifiers.extra, entry[1]), help.commands[entry[2]] or entry[3]:match("^[^;]+"))
         end
     end
-    lines[#lines + 1] = "Change modifiers in Options. Off restores your old keys."
+    -- (one line: until 2026-12-02 it read "... Your old keys come back when you switch this off.",
+    -- two lines, and with the ping key's line the longest page no longer fitted its window)
+    lines[#lines + 1] = "Change the modifiers in the options. Off: your old keys come back."
     local blocks = { table.concat(lines, "\n") }
 
     -- Keys the game would not take at the last apply.
