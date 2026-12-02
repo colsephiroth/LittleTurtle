@@ -340,6 +340,19 @@
         same and nobody draws them there.
       - With its "Only places you've found" (`foundOnly`, off by default, left alone) an entrance
         shows only once the player has explored there or been inside.
+    - **Quest icons on top** (2026-12-01, harness only; from source, nothing run in game).
+      - Unseen: Questie's quest icons over Shortest Path's, OneForAll's and the game's marks on
+        OpenMap's map and under the arrow there; just under the arrow on the game's own map;
+        back in Questie's order the moment Map marks goes off.
+      - Every level quoted in `map-marks.md` is read from code, none measured (`/fstack`).
+      - Assumed: `hooksecurefunc` on `QuestieMap.utils` is reached by every draw; the arrow's
+        pin answers `GetFrameLevel` with the level it is drawn at; OpenMap has moved the arrow
+        within half a second of the map opening; running Questie's `SetDrawOrder` over all its
+        map icons at once costs nothing a player notices; setting a level on Questie's pins in
+        combat is not blocked.
+      - Not verifiable from source: the game's quest POI badges (taint if re-levelled, left
+        alone); what OpenMap's own view does to levels in combat; whether the minimap's arrow
+        really sits under every child frame on Forever.
 
 ## `Modules/OtherAddons.lua` and the early phase
 

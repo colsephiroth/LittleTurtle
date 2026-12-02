@@ -545,7 +545,7 @@ function newWorld()
   quietBindings = false
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
-  nameplateError = nil
+  nameplateError, arrowError = nil, nil
   openMapBuilt, openMapError = true, nil
   minimapSetup, LeaPlusDB, OneForAllMinimapCollector = nil, nil, nil   -- no other addon has a minimap button, and none collects them
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
@@ -597,6 +597,18 @@ function login(name, o)
   -- table lacks; QuestieDB is found by its global; Questie's profile is one for every character
   -- (its defaults are in it already), and Questie has finished starting unless questieStarted says not.
   ShortestPathForeverDB, LibQuestieDB, Questie, QuestieLoader = nil, nil, nil, nil
+  -- Questie's icon frames and the world map are the session's: none yet, and the map is closed
+  -- with no arrow on it (the game places that when the map first opens)
+  for _, name in ipairs(questIconNames or {}) do _G[name] = nil end
+  questIconNames, questieMap, drawOrders, drawOrderError, arrowPins, arrowLooks = {}, nil, 0, nil, {}, 0
+  WorldMapFrame = CreateFrame("Frame", "WorldMapFrame"); WorldMapFrame._shown = false
+  WorldMapFrame.EnumeratePinsByTemplate = function(self, template)
+    assert(self == WorldMapFrame and template == "GroupMembersPinTemplate", "WorldMapFrame:EnumeratePinsByTemplate(template)")
+    arrowLooks = arrowLooks + 1
+    if arrowError then error(arrowError) end
+    local i = 0
+    return function() i = i + 1 return arrowPins[i] end
+  end
   if world.addons.ShortestPathForever then
     world.spf = plain(world.spf or {})
     for k, v in pairs(spfDefaults) do if world.spf[k] == nil then world.spf[k] = copy(v) end end
@@ -607,10 +619,11 @@ function login(name, o)
   if world.addons.Questie then
     world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, nameplateTargetFrameEnabled = true })
     Questie = { started = questieStarted, db = { profile = world.questie } }
+    questieMap = { utils = { SetDrawOrder = questieDrawOrder } }   -- (a table of its own each session: a hook is for the session)
     -- (as in Questie, a module that is asked for and does not exist comes back as an empty one)
     QuestieLoader = { ImportModule = function(self, name)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
-      return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate,
+      return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate, QuestieMap = questieMap,
         QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil,
         QuestieTracker = world.prompts and questieTracker or nil })[name] or { private = {} }
     end }
@@ -792,6 +805,33 @@ questieMenu = { OnLogin = function(self, forceRemove)
   if questieError then error(questieError) end
   questieRefreshes = questieRefreshes + 1; questieDrawn = copy(Questie.db.profile.townsfolkConfig)
 end }
+-- Questie's own way of giving an icon its frame level, which it runs each time it draws one
+-- (QuestieMap.utils.SetDrawOrder(frame), 12.17.0); not a public function. From 2016 up: townsfolk
+-- pins lowest, then quest icons, turn-ins in front; fixed, so that a new parent does not change it.
+function questieDrawOrder(frame)
+  if drawOrderError or frame.explodes then error(drawOrderError or frame.explodes) end
+  drawOrders = drawOrders + 1
+  local level = 2016 + ((frame.data and frame.data.Type == "complete") and 40 or (frame.isManualIcon and 0 or 20))
+  frame:SetFixedFrameLevel(false); frame:SetFrameLevel(level); frame:SetFixedFrameLevel(true)
+end
+-- questIcon(o): the next of Questie's icon frames (QuestieFrame1, 2, ...), drawn as Questie draws
+-- it. o.kind is its data's Type ("complete", "available", "monster", ...), o.mini a minimap icon,
+-- o.manual a townsfolk pin, o.pooled a frame that is back in Questie's pool.
+function questIcon(o)
+  o = o or {}
+  local name = "QuestieFrame"..(#questIconNames + 1)
+  local frame = CreateFrame("Button", name)
+  questIconNames[#questIconNames + 1] = name; _G[name] = frame
+  if o.pooled then frame.isManualIcon = false return frame end
+  frame.data, frame.isManualIcon, frame.miniMapIcon = { Type = o.kind or "monster" }, o.manual or false, o.mini or false
+  if o.draw ~= false then questieMap.utils.SetDrawOrder(frame) end
+  return frame
+end
+-- the player's arrow on the world map, at this frame level (nil: the map has none)
+function arrowAt(level)
+  arrowPins = {}
+  if level then local pin = CreateFrame("Frame"); pin:SetFrameLevel(level); arrowPins[1] = pin end
+end
 -- Questie's own way of taking down the quest icons it has on nameplates, which its checkbox for
 -- them runs when it is unticked (QuestieNameplate:HideCurrentFrames(), 12.16.0); not a public
 -- function. New icons are not drawn while Questie.db.profile.nameplateEnabled is off: it reads
@@ -3712,9 +3752,10 @@ do
   -- the help window: who draws what, in one list. What each addon is set to for it is in the
   -- README, not here. Under the list only what carries information: what could not be set, and
   -- what was left as the player has it.
-  local function marksPage(extra)   -- the page without OpenMap, with these lines after its list
+  local function marksPage(extra, plainOrder)   -- the page without OpenMap, with these lines after its list; plainOrder: Questie's icons are not raised
     local lines = { "One addon draws each kind of mark, so nothing shows twice:", "- Town services: Shortest Path", "- Flight masters: Shortest Path (map), the game (minimap)",
-      "- Quests on the map and minimap: Questie", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
+      "- Quests on the map and minimap: Questie", "- Quests draw on top of other marks", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
+    if plainOrder then table.remove(lines, 5) end
     for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
     return lines
   end
@@ -3732,9 +3773,9 @@ do
   -- a part that was skipped, and one that is waiting, say so under the list
   marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly", { tracking = false })
   w = intro(); for _ = 1, 5 do w.next:Click() end
-  reads(w.body._text, marksPage({ "", "Not set:", "- Minimap tracking: waiting for the game to load it.", "- Questie: not loaded." }), "Questie missing, the tracking not loaded yet")
+  reads(w.body._text, marksPage({ "", "Not set:", "- Minimap tracking: waiting for the game to load it.", "- Questie: not loaded." }, true), "Questie missing, the tracking not loaded yet")
   trackingReady = true; fire("MINIMAP_UPDATE_TRACKING")
-  reads(w.body._text, marksPage({ "", "Not set:", "- Questie: not loaded." }), "the page follows when the tracking is done")
+  reads(w.body._text, marksPage({ "", "Not set:", "- Questie: not loaded." }, true), "the page follows when the tracking is done")
   -- a kind of tracking this client lacks, a client without any, and a part that failed (its reason cut short)
   marksWorld(); Enum.MinimapTrackingFilter.Mailbox = nil; login("Aly")
   reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Minimap tracking: not on this client: mailboxes." }), "a kind this client does not have")
@@ -3917,7 +3958,7 @@ do
   assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0 and world.ofa.qol.lmDungeons == nil)
   local _, w = helpPage("Map marks")
   local toCome = marksPage({ "", "Not set:", "- OpenMap: follows at your next login, or with /lt mapmarks." })
-  table.insert(toCome, 6, "- Dungeon entrances: OneForAll"); table.insert(toCome, 7, "- The map itself: OpenMap")
+  table.insert(toCome, 7, "- Dungeon entrances: OneForAll"); table.insert(toCome, 8, "- The map itself: OpenMap")
   reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
   local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
@@ -4262,6 +4303,205 @@ do
     and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
     and worst:sub(-15) == "OpenMap choice.", worst)
   fits("everything gone wrong at once")
+  -- Questie's quest icons over the other marks on the world map ---------------------------------
+  -- The owner, 2026-12-01: "quest icons should also show up on top of everything other than our
+  -- player icon". Questie gives an icon its frame level each time it draws it; Map marks runs
+  -- after that, once per session, and raises the quest icons on the world map. Nothing is saved.
+  local topLine = "\n- Quests draw on top of other marks\n"
+  local function onTop() return helpPage("Map marks"):find(topLine, 1, true) ~= nil end
+  local function hooked() return questieMap.utils.SetDrawOrder ~= questieDrawOrder end
+  local function level(frame) return frame:GetFrameLevel() end
+  local function levels(list) local out = {} for i, frame in ipairs(list) do out[i] = level(frame) end return out end
+  -- one of each kind, in Questie's order of frames
+  local function icons()
+    return { questIcon({ kind = "complete" }), questIcon({ kind = "available" }), questIcon({ kind = "monster" }), questIcon({ kind = "object" }),
+      questIcon({ kind = "complete", mini = true }), questIcon({ kind = "available", manual = true }), questIcon({ pooled = true }), questIcon({ kind = "event" }) }
+  end
+  local own = { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036 }       -- Questie's own levels for them
+  local raised = { 3102, 3101, 3100, 3100, 2056, 2016, 1, 3100 }    -- turn-ins over available quests over the rest; the others untouched
+  identical(data().questIcons, { turnIn = 3102, available = 3101, other = 3100 }, "the levels are in the data file")
+
+  -- a first login: nothing before the first pass, then every quest icon on the map is raised, and
+  -- every one Questie draws from then on. Minimap icons, townsfolk pins and pooled frames are not.
+  marksWorld(); login("Aly", { wait = false })
+  local before = icons()
+  identical(levels(before), own, "not before Map marks is applied"); assert(not hooked())
+  runTimers()
+  assert(hooked() and st("mapmarks").status == "applied" and #errors == 0)
+  identical(levels(before), raised, "the icons that were there are raised when Map marks is applied")
+  for i, frame in ipairs(before) do assert(frame:HasFixedFrameLevel() == (i ~= 7), "the level stays fixed, as Questie leaves it: "..i) end
+  identical(levels(icons()), raised, "and so is every icon drawn later")
+  assert(onTop(), "the help page says so")
+  identical(st("mapmarks").parts, allParts, "no part in the record")
+  identical(LittleTurtleDB.account.mapmarks, { shortestpath = store().shortestpath, questie = store().questie, nameplates = store().nameplates, oneforall = store().oneforall }, "and nothing saved")
+  -- the hook is there once, whatever is applied again or switched off and on
+  lt("mapmarks"); lt("mapmarks"); tick("LittleTurtle_MapMarks_enabled", false); tick("LittleTurtle_MapMarks_enabled", true); lt("mapmarks")
+  arrowLooks, drawOrders = 0, 0
+  local one = questIcon({ kind = "complete" })
+  assert(level(one) == 3102 and arrowLooks == 1 and drawOrders == 1, "one hook: it looked at the arrow "..arrowLooks.." times")
+
+  -- under the player's arrow. The game's own map has it lower than the levels in the data file:
+  -- the icons then go just under it, in the same order
+  marksWorld(); login("Aly"); arrowAt(2770)
+  identical(levels(icons()), { 2769, 2768, 2767, 2767, 2056, 2016, 1, 2767 }, "just under the arrow of the game's own map")
+  arrowAt(3102); identical(levels(icons()), { 3101, 3100, 3099, 3099, 2056, 2016, 1, 3099 }, "an arrow at the highest level itself")
+  arrowAt(3103); identical(levels(icons()), raised, "an arrow one above")
+  arrowAt(8540); identical(levels(icons()), raised, "OpenMap's arrow is far above")
+  arrowAt(1000); identical(levels(icons()), own, "an arrow below Questie's own levels moves nothing: only ever up")
+  arrowAt(2038); identical(levels(icons()), own, "and so does one just above them: an icon is only moved when that is up")
+  arrowAt(2057); identical(levels(icons()), { 2056, 2055, 2054, 2054, 2056, 2016, 1, 2054 }, "(the turn-in stays where Questie has it, the others go up)")
+  -- the arrow has no level until the map first opens, and Questie draws at login: when the map
+  -- opens with the arrow somewhere else than the icons were levelled against, they are levelled again
+  marksWorld(); login("Aly")
+  local early = icons(); identical(levels(early), raised, "before the map was ever open")
+  arrowAt(2770); drawOrders = 0; WorldMapFrame:Show(); runTimers()
+  identical(levels(early), { 2769, 2768, 2767, 2767, 2056, 2016, 1, 2767 }, "the map opens: under the arrow")
+  assert(drawOrders == 5, "through Questie's own function, for its quest icons on the map only: "..drawOrders)
+  drawOrders = 0; WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); assert(drawOrders == 0, "the arrow is where it was: nothing is levelled again")
+  arrowAt(8540); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); identical(levels(early), raised, "OpenMap has moved the arrow up")
+  arrowAt(nil); drawOrders = 0; WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); assert(drawOrders == 5 and equal(levels(early), raised), "no arrow any more")
+  -- (looked at twice as the map opens, at once and half a second later: the game and OpenMap place the arrow in between)
+  arrowAt(nil); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(0); identical(levels(early), raised)
+  arrowAt(2770); runTimers(); identical(levels(early), { 2769, 2768, 2767, 2767, 2056, 2016, 1, 2767 }, "the second look")
+  -- (several arrow pins: the lowest counts)
+  arrowAt(2500); arrowPins[2] = CreateFrame("Frame"); arrowPins[2]:SetFrameLevel(8540); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers()
+  identical(levels(early), { 2499, 2498, 2497, 2497, 2056, 2016, 1, 2497 }, "under the lowest arrow pin")
+  -- (a client without timers looks at once)
+  local realTimer = C_Timer; C_Timer = nil
+  arrowAt(2770); WorldMapFrame:Hide(); WorldMapFrame:Show(); C_Timer = realTimer
+  identical(levels(early), { 2769, 2768, 2767, 2767, 2056, 2016, 1, 2767 }, "without C_Timer")
+
+  -- switched off in the middle of a session: Questie's own levels at once, and nothing raised
+  -- from then on; switched on again: raised again. The same for /lt restore and /lt disable.
+  for _, off in ipairs({ function() tick("LittleTurtle_MapMarks_enabled", false) end, function() lt("restore mapmarks") end, function() lt("disable mapmarks") end }) do
+    marksWorld(); login("Aly")
+    local there = icons(); identical(levels(there), raised)
+    off()
+    identical(levels(there), own, "off: Questie's own levels at once")
+    identical(levels(icons()), own, "and nothing is raised any more")
+    assert(not onTop() and hooked() and #errors == 0, "the page no longer says it; the hook stays for the session and does nothing")
+    WorldMapFrame:Show(); arrowAt(2770); WorldMapFrame:Hide(); drawOrders = 0; WorldMapFrame:Show(); runTimers()
+    identical(levels(there), own, "nor when the map opens"); assert(drawOrders == 0, "Questie's function is not run for nothing")
+    arrowAt(nil); lt("mapmarks")
+    identical(levels(there), raised, "on again: raised again"); identical(levels(icons()), raised); assert(onTop())
+  end
+  -- in combat the settings wait for the fight to end, the icons do not: nothing protected is touched
+  marksWorld(); login("Aly"); local fighting = icons(); combat = true
+  tick("LittleTurtle_MapMarks_enabled", false); identical(levels(fighting), own, "off in combat: at once"); assert(store() ~= nil, "(the settings wait)")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); assert(store() == nil and #errors == 0)
+  -- a later login: raised from the start, before the pass after login has run
+  marksWorld(); login("Aly"); logout(); login("Aly", { wait = false })
+  assert(hooked()); identical(levels(icons()), raised, "a character that is set up already"); runTimers(); assert(#chat == 0 and #errors == 0)
+  -- a second character: the same
+  login("Bo"); identical(levels(icons()), raised, "a second character")
+  -- switched off for the account: not at the next login either
+  lt("restore mapmarks"); logout(); login("Bo"); assert(not hooked()); identical(levels(icons()), own, "off stays off")
+  -- Map marks does nothing while Shortest Path is missing, and neither does this
+  marksWorld({ QuestieDB = true, Questie = true }); login("Aly")
+  assert(not hooked() and status("mapmarks") == "needs" and not onTop()); identical(levels(icons()), own, "not while the feature needs something")
+  -- without Questie there is nothing to hook
+  marksWorld({ ShortestPathForever = true, QuestieDB = true }); login("Aly"); assert(st("mapmarks").status == "applied" and not onTop() and #timers == 0 and #errors == 0)
+
+  -- OpenMap lifts Questie's icons over its art through a hook on the same function, and only
+  -- those that are under it. Whichever hook came first, ours ends on top; and switched off, the
+  -- icons are back on OpenMap's levels.
+  local function openMapLift()
+    hooksecurefunc(questieMap.utils, "SetDrawOrder", function(frame)
+      if frame.miniMapIcon == false and level(frame) <= 2100 then
+        frame:SetFixedFrameLevel(false); frame:SetFrameLevel(2101 + level(frame) - 2015); frame:SetFixedFrameLevel(true)
+      end
+    end)
+  end
+  local lifted = { 2142, 2122, 2122, 2122, 2056, 2102, 1, 2122 }
+  marksWorld(); login("Aly"); openMapLift()                          -- OpenMap's hook after ours
+  local a = icons(); identical(levels(a), { 3102, 3101, 3100, 3100, 2056, 2102, 1, 3100 }, "OpenMap's hook after ours")
+  lt("restore mapmarks"); identical(levels(a), lifted, "off: OpenMap's levels")
+  marksWorld(); login("Aly", { wait = false }); openMapLift(); runTimers()   -- OpenMap's hook before ours
+  a = icons(); identical(levels(a), { 3102, 3101, 3100, 3100, 2056, 2102, 1, 3100 }, "OpenMap's hook before ours")
+  lt("restore mapmarks"); identical(levels(a), lifted, "off: OpenMap's levels")
+
+  -- Questie is still starting when Map marks is applied: looked at again every two seconds, and
+  -- hooked once it has started; the icons that were drawn meanwhile are raised then
+  marksWorld(); questieStarted = nil; login("Aly")
+  assert(st("mapmarks").status == "applied" and not hooked() and #timers == 1 and timers[1].delay == 2 and not onTop())
+  local meanwhile = icons(); identical(levels(meanwhile), own)
+  runTimers(); assert(not hooked() and #timers == 1, "still starting: waited for again")
+  lt("mapmarks"); assert(#timers == 1, "and asked for again meanwhile: still one timer")
+  local _, open = helpPage("Map marks"); assert(not open.body._text:find(topLine, 1, true))
+  Questie.started = true; runTimers()
+  assert(hooked() and #timers == 0 and #errors == 0); identical(levels(meanwhile), raised, "raised once Questie has started")
+  assert(open.body._text:find(topLine, 1, true), "the open help page follows"); assert(onTop())
+  -- a Questie that never gets there: given up after thirty looks, without a word
+  marksWorld(); questieStarted = nil; login("Aly")
+  local looks = 0; while #timers > 0 do looks = looks + 1; assert(looks < 100, "it never stops waiting"); runTimers() end
+  assert(looks == 30 and not hooked() and #errors == 0 and #chat > 0 and not said("Questie"), "thirty looks, got "..looks)
+  identical(levels(icons()), own)
+  -- switched off while waiting: the timer finds nothing to do, also when Questie starts after all
+  marksWorld(); questieStarted = nil; login("Aly"); lt("restore mapmarks"); Questie.started = true; runTimers()
+  assert(not hooked() and #timers == 0 and #errors == 0)
+  -- a client without timers does not wait: the next apply looks again
+  marksWorld(); questieStarted = nil; login("Aly", { wait = false }); runTimers(); timers = {}
+  realTimer = C_Timer; C_Timer = nil; lt("mapmarks"); C_Timer = realTimer
+  assert(not hooked() and #timers == 0 and #errors == 0); Questie.started = true; lt("mapmarks"); assert(hooked())
+
+  -- Everything it works through is Questie's inside. A piece that is missing or has changed
+  -- leaves it doing nothing, without an error, and the help page without its line.
+  for what, breakIt in pairs({
+    ["no loader"] = function() QuestieLoader = nil end,
+    ["a loader without ImportModule"] = function() QuestieLoader = {} end,
+    ["a loader that raises an error"] = function() local real = QuestieLoader.ImportModule
+      QuestieLoader.ImportModule = function(self, name) if name == "QuestieMap" then error("no such module") end return real(self, name) end end,
+    ["no such module"] = function() questieMap = nil end,
+    ["a module without utils"] = function() questieMap.utils = nil end,
+    ["utils without the function"] = function() questieMap.utils.SetDrawOrder = nil end,
+    ["the function is something else"] = function() questieMap.utils.SetDrawOrder = "2016" end,
+  }) do
+    marksWorld(); login("Aly", { wait = false }); breakIt(); runTimers()
+    assert(st("mapmarks").status == "applied" and st("mapmarks").note == nil and #errors == 0 and #timers == 0 and marksSet({ questie = QuestieLoader ~= nil and nil }), what)
+    assert(not onTop(), what..": the page does not say it")
+    lt("restore mapmarks"); assert(#errors == 0 and store() == nil, what..": and off again")
+  end
+  -- a client without hooksecurefunc
+  local realHook = hooksecurefunc
+  marksWorld(); login("Aly", { wait = false }); hooksecurefunc = nil; runTimers(); hooksecurefunc = realHook
+  assert(st("mapmarks").status == "applied" and #errors == 0 and not hooked() and not onTop())
+  -- hooksecurefunc itself raises an error
+  marksWorld(); login("Aly", { wait = false }); hooksecurefunc = function() error("hooks are locked") end; runTimers(); hooksecurefunc = realHook
+  assert(st("mapmarks").status == "applied" and #errors == 0 and not hooked() and not onTop())
+  -- no world map to ask for the arrow, or one that cannot be asked: the levels of the data file
+  marksWorld(); login("Aly", { wait = false }); WorldMapFrame = nil; runTimers()
+  assert(hooked() and #errors == 0); identical(levels(icons()), raised, "without WorldMapFrame")
+  marksWorld(); login("Aly", { wait = false }); WorldMapFrame.EnumeratePinsByTemplate = false; WorldMapFrame.HookScript = false; runTimers()
+  assert(hooked() and #errors == 0); identical(levels(icons()), raised, "a map without the function")
+
+  -- What runs inside Questie's drawing never raises an error into it: the icon keeps Questie's level
+  marksWorld(); login("Aly")
+  arrowError = "the map exploded"; identical(levels(icons()), own, "asking for the arrow raises an error"); assert(#errors == 0)
+  WorldMapFrame:Show(); runTimers(); assert(#errors == 0, "also when the map opens")
+  arrowError = nil
+  arrowPins = { {} }; identical(levels(icons()), own, "an arrow that is not a frame"); arrowAt(nil)
+  local odd = questIcon({ kind = "complete", draw = false })
+  odd.SetFrameLevel = function(_, to) if to > 2100 then error("levels are locked") end end; odd.GetFrameLevel = function() return 2056 end
+  questieMap.utils.SetDrawOrder(odd); assert(#errors == 0, "a frame that cannot be levelled")
+  odd = questIcon({ kind = "complete", draw = false }); odd.data = "complete"
+  questieMap.utils.SetDrawOrder(odd); assert(level(odd) == 3100 and #errors == 0, "data that is not a table: taken as any other icon")
+  odd = questIcon({ kind = "complete", draw = false }); odd.miniMapIcon = nil
+  questieMap.utils.SetDrawOrder(odd); assert(level(odd) == 2056, "a frame that does not say it is a map icon is left alone")
+  -- Questie's own function raising an error while Map marks runs it over the icons: trapped, and
+  -- the switch still does everything else
+  marksWorld(); login("Aly"); local stuckIcons = icons()
+  drawOrderError = "questie's drawing exploded"; tick("LittleTurtle_MapMarks_enabled", false); drawOrderError = nil
+  assert(#errors == 0 and store() == nil and st("mapmarks") == nil and equal(world.spf, spfDefaults), "switched off all the same")
+  identical(levels(stuckIcons), raised, "(the icons keep their level until Questie draws them again)")
+  identical(levels(icons()), own, "and what Questie draws from then on has its own")
+  -- and for one icon only: the others still go back
+  marksWorld(); login("Aly"); stuckIcons = icons(); stuckIcons[2].explodes = "this one exploded"
+  lt("restore mapmarks"); assert(#errors == 0)
+  identical(levels(stuckIcons), { 2056, 3101, 2036, 2036, 2056, 2016, 1, 2036 }, "every icon but the one Questie could not draw")
+  -- a frame name that is taken by something else is passed over without an error
+  marksWorld(); login("Aly"); local some = icons(); questIconNames[#questIconNames + 1] = "QuestieFrame9"; QuestieFrame9 = "not a frame"
+  some[9] = questIcon({ kind = "complete" }); assert(some[9]:GetName() == "QuestieFrame10")
+  lt("restore mapmarks"); assert(#errors == 0); identical(levels(some), { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036, 2056 })
   marksWorld(withOpenMap); login("Aly")
   assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true), "the switch's tooltip")
   say("MARKS OK")

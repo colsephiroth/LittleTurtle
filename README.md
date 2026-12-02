@@ -439,6 +439,7 @@ What the step sets for that, addon by addon:
   - its quest icons on nameplates off, while OneForAll draws its own quest marks there
   - nothing else of Questie's is touched. Its quest marks on the map stay, and so does its icon on
     the target frame
+  - its quest icons on the map are drawn on top of the other marks (no setting: see below)
 - **OneForAll**
   - its flight master landmarks off
   - its boat, zeppelin and tram landmarks off
@@ -496,6 +497,21 @@ Good to know:
 - Switching Map marks off puts every setting back on what it was before. `/lt mapmarks` sets them
   all again.
 - Which kinds are on is a list in `Modules\MapMarksData.lua`.
+
+Quest icons on top:
+
+- On the map, Questie's quest icons are drawn over the other addons' marks and the game's own,
+  and under your own arrow. Turn-ins are over available quests, and those over the rest.
+- Questie has no setting for this. LittleTurtle raises each icon right after Questie has drawn
+  it, so nothing is saved and nothing has to be put back. Switching Map marks off gives the icons
+  Questie's own order again at once.
+- On the game's own map (without OpenMap) the arrow is lower. The icons then go just under it,
+  which leaves OneForAll's landmarks and Shortest Path's journey stops over them.
+- The game's own quest badges on the map are not moved.
+- On the minimap Questie's icons are over every other mark already. The game draws your arrow
+  under all addon icons there, and no addon can change that.
+- If a later Questie works differently inside, this does nothing, and the help page no longer
+  says "Quests draw on top of other marks".
 
 Quest objectives:
 

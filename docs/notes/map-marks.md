@@ -13,6 +13,7 @@
 - Unverified in the game: `unverified.md`, under `Modules/MapMarks.lua`.
 - Still to do in game, and the decisions left with the owner: `open-items.md`, item 6.
 - Tests: `MARKS OK` and the Map marks part of `UPDATE OK` (`testing.md`).
+- Since 2026-12-01 also the order of the marks: "Quest icons on top", below.
 
 ## The rule, and who draws what
 
@@ -87,6 +88,69 @@
     - A character with its own choice keeps it, and where that is in force and is not "hide" the
       part's remark says so ("this character's own choice keeps unexplored areas shown" or
       "darkened"), which puts it in the status, the chat line and the help page.
+
+## Quest icons on top
+
+- The owner, 2026-12-01: "quest icons should also show up on top of everything other than our
+  player icon if possible on both minimap and big map". Built the same day, harness only.
+  Research: `quest-icons-on-top.md` in the research folder of that session; the facts are in
+  `questie.md` ("Draw order on the world map").
+- The minimap needs nothing: Questie's icons are children of the Minimap at fixed levels 2016 to
+  2024, over every other mark.
+  - Known limit: the player's arrow (and the tracking blips) on the minimap are drawn by the game
+    under all child frames, so icons also cover the arrow, and no frame level changes that.
+- The world map: no setting of any addon decides the order. Questie sets a fixed level, 2016 and
+  up, in `QuestieMap.utils.SetDrawOrder` each time it draws an icon; OpenMap hooks that function
+  and lifts the icons to about 2101 to 2105 on its map.
+  - Above them before this: Shortest Path's services, hearth and docks (2110), goal pin (2112),
+    journey stops (2855) and flight masters (2103), OneForAll's landmarks and guild dots (3002 to
+    3007), the game's area POIs, vignettes, quest offers and quest POI badges (to about 2830).
+  - The player's arrow: about 2770 on the game's own map, about 8500 on OpenMap's (OpenMap sets
+    the game's `GroupMembersPinTemplate` pin to its view's level plus 8500).
+- What Map marks does (`Modules/MapMarks.lua`, "Questie: its quest icons over the other marks"):
+  - Once per session, when `Questie.started == true`: `hooksecurefunc(QuestieMap.utils,
+    "SetDrawOrder", ...)`, the module through `QuestieLoader:ImportModule("QuestieMap")`.
+  - The hook does nothing while Map marks is off or not applied on the character, for a frame
+    whose `miniMapIcon` is not exactly `false` (a minimap icon, or a frame that does not say) and
+    for one with `isManualIcon` (a townsfolk pin).
+  - Otherwise `SetFixedFrameLevel(false)`, `SetFrameLevel(level)`, `SetFixedFrameLevel(true)`:
+    turn-in (`data.Type == "complete"`) 3102, available 3101, anything else 3100. The numbers
+    are `questIcons` in `Modules/MapMarksData.lua`.
+  - The guard for the map without OpenMap: the arrow's level P is read from
+    `WorldMapFrame:EnumeratePinsByTemplate("GroupMembersPinTemplate")` each time. With P at or
+    under 3102 the levels are P-3, P-2, P-1. Only ever up: a level that is not above the one
+    Questie (or OpenMap) gave is not set.
+  - Without OpenMap that leaves OneForAll's landmarks (3002 to 3007), Shortest Path's journey
+    stops (2855) and the game's quest badges over the quest icons: under the arrow comes first.
+  - OpenMap's lift only moves an icon that is under its own top level, so whichever of the two
+    hooks was installed first, the icon ends at ours.
+- Not in the research note, found while building: the arrow's pin is only there once the map
+  has been opened, and OpenMap moves it as its map opens, while Questie draws at login with the
+  map closed. So the icons are levelled again when the map opens (looked at once at the next
+  frame and once half a second later) and the arrow is not where they were last levelled
+  against. "Again" is Questie's own `SetDrawOrder` run over `QuestieFrame1`, `2`, ... for the
+  quest icons on the map, which ends in OpenMap's hook and ours.
+- The same run is how the icons are raised when Map marks comes on in the middle of a session,
+  and how they go back when it goes off: the hook stays for the session and does nothing.
+  - Off is the module's `OnDisable`, so it also happens at once in combat, where the settings
+    wait for the fight to end. Nothing protected is touched.
+- Questie still starting when Map marks is applied (or enabled at a later login, which is where
+  an applied character gets the hook: `OnEnable`, before the pass): looked at again every two
+  seconds, thirty times, then given up for the session without a word. `/lt mapmarks` looks
+  again.
+- Nothing is saved: no backup, no ledger entry, no part in the record, no surroundings. The
+  levels are in the data file, so a change of them changes the feature's signature and nothing
+  else.
+- The help page has "- Quests draw on top of other marks" under the quests line while the icons
+  are being raised, and not otherwise. That is all it says when a piece of Questie is missing.
+- Everything guarded: no loader, no module, no `utils`, no function, no `hooksecurefunc`, no
+  `WorldMapFrame` or pin function, or an error in any of them leaves the piece doing nothing, or
+  doing its job without the guard where only the map is missing. The hook body and each call of
+  Questie's function run in `pcall`.
+- Limits: the game's own quest POI badges cannot be re-levelled safely (taint) and stay where
+  they are; in combat OpenMap's own view squeezes levels; the fields used are Questie's
+  internals; an arrow that moves while the map stays open is only noticed for icons Questie
+  draws after that.
 
 ## When, and for whom
 

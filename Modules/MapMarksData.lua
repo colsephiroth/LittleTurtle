@@ -128,4 +128,15 @@ ns.mapMarks = {
         { "icons", true, "dungeon and raid entrances" },
         { "unexplored", "hide", "unexplored areas" },
     },
+
+    -- Questie's quest icons on the world map: the frame levels they are raised to, so that they
+    -- draw over the other addons' and the game's marks (the owner, 2026-12-01: "quest icons should
+    -- also show up on top of everything other than our player icon"). Nothing is saved for this:
+    -- Questie sets an icon's level each time it draws it, and Map marks raises it right after.
+    -- Turn-ins over available quests over everything else, as Questie orders them itself.
+    -- Over: Shortest Path's marks (to 2855), the game's own pins (to about 2830) and OneForAll's
+    -- landmarks (3002 to 3007), read from their code on 2026-12-01. Under: the player's arrow on
+    -- OpenMap's map (about 8500). Where the arrow is lower than these (the game's own map has it
+    -- near 2770), the three levels go just under the arrow instead.
+    questIcons = { turnIn = 3102, available = 3101, other = 3100 },
 }

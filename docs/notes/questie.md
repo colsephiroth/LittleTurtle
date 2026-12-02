@@ -83,6 +83,23 @@
     settings at once, but it only starts drawing at `PLAYER_LOGIN` or through `QoL.Set`.
   - Neither draws inside instances on Forever.
 
+## Draw order on the world map
+
+- Read at 12.17.0 on 2026-12-01 for "quest icons on top" (`map-marks.md`). Not seen in game.
+  - `QuestieMap.utils.SetDrawOrder(frame)` (`Modules/Map/QuestieMapUtils.lua`) sets a fixed
+    frame level: 2016, plus a per-icon-type order, plus a step that keeps manual icons
+    (townsfolk) under quest icons; turn-ins (`frame.data.Type == "complete"`) in front of all.
+    It ends with `SetFixedFrameLevel(false)`, `SetFrameLevel`, `SetFixedFrameLevel(true)`.
+  - It is called through the table (`QuestieMap.utils.SetDrawOrder(frame)`) from the draw queue
+    in `Modules/Map/QuestieMap.lua`, for map icons and minimap icons alike, so a
+    `hooksecurefunc` on the table is seen by every call.
+  - A map icon has `miniMapIcon = false`, its minimap twin `true`; a frame back in the pool has
+    `nil`. Townsfolk pins have `isManualIcon = true`.
+  - Icon frames are named `QuestieFrame<n>`, numbered from 1 without gaps
+    (`Modules/FramePool/QuestieFramePool.lua`).
+  - `Questie.started` is set true at the end of its third start stage
+    (`Modules/QuestieInit.lua`), and false again if its start fails.
+
 ## The tracker
 
 - Read at Questie 12.16.0 and 12.17.0 on 2026-12-01. Nothing was run in game. The first pass is

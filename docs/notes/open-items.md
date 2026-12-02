@@ -92,6 +92,13 @@
   player's choice then.
 - Decisions left with the owner for OpenMap: whether its guild badges should stay; and what to do if
   OneForAll and OpenMap fight over the map window's place.
+- Quest icons on top (new 2026-12-01, harness only). To check in game, with and without OpenMap:
+  a quest giver standing on a town's service marks or under a OneForAll landmark shows its "!"
+  on top; the player's arrow is still over the icons; the first map opening after a login already
+  has it; Map marks off puts the order back without a reload; `/fstack` on an icon reads 3100 to
+  3102 (OpenMap) or just under the arrow (the game's map).
+  - Left with the owner: on the game's own map, "under the arrow" keeps the icons under
+    OneForAll's landmarks and Shortest Path's journey stops. The other way round is one number.
 
 ## 7. Questie and Baganator settings
 

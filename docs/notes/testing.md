@@ -143,6 +143,15 @@ python3 tests/harness.py .
     combat, an addon gone at restore, the reload cases, the help page.
   - All of that runs without OpenMap, which is the test that the feature is unchanged for players
     who do not have it.
+  - Quest icons on top (2026-12-01), at the end of the block: which frames are raised and to
+    which levels, the fixed flag, the hook installed once, the arrow at several levels and none,
+    the map opening with the arrow moved, the switch off (three ways, and in combat) and on, a
+    later login, a second character, the feature needing something, OpenMap's hook before and
+    after ours, Questie starting (and never getting there, and without timers), each missing
+    piece, and errors inside the hook and inside Questie's own function.
+    - The mock: `questieMap.utils.SetDrawOrder` (Questie's levels), `questIcon(o)` makes
+      `QuestieFrame<n>`, `arrowAt(level)` puts the arrow's pin on `WorldMapFrame`, which is
+      closed at login; `drawOrders` and `arrowLooks` count.
   - All of that also asserts that OneForAll's entrance switch (`lmDungeons`) is never touched.
   - Then the same ground again with OpenMap installed: its six targets with their backup (a value
     that already matched not saved, the text "show" saved as a text and surviving the
@@ -492,6 +501,13 @@ python3 tests/harness.py .
   twice, any tooltip, an anchor without a frame taken as the corner, off by default, a read of
   the tooltip's text, three guards removed): 9 failed. The two that passed are guards the
   `pcall` covers anyway (`GetPoint` missing, `FadeOut` missing): the outcome is the same.
+- And for the quest icons on top of 2026-12-01 with 34: 23 failed at the first run. Of the
+  eleven that passed, five were guards that did nothing and were taken out (a second "already
+  hooked" check, a `hooksecurefunc` type check in front of its `pcall`, the lowering in
+  `Restore` as well as in `OnDisable`, an error trap around a call that traps everything
+  itself, a stricter end of the frame walk); six got a test and fail now (off in combat, one
+  icon Questie cannot draw, Questie's function not run when the map opens while off, the second
+  look after the map opens, the lowest of several arrow pins, the open help page following).
 
 ## CI
 

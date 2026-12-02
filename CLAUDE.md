@@ -155,6 +155,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Unexplored areas are hidden in OpenMap (the owner answered "yes", 2026-11-30).
   - Quest marks on nameplates come from OneForAll, with Questie's off (the owner, 2026-12-01:
     "yeah i like oneforall's nameplate marks better").
+  - Questie's quest icons draw over the other marks on the world map, under the player's
+    arrow (the owner, 2026-12-01: "on top of everything other than our player icon"). A hook
+    on Questie's draw order; nothing saved. See "Quest icons on top" in `map-marks.md`.
   - Full table and text: `map-marks.md`, `openmap.md`.
 - **The other addons' first-time questions are answered for the player** (the owner,
   2026-12-01: "for the 3rd party addons is there any way we can silence/preselect their intro
