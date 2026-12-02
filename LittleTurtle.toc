@@ -38,6 +38,7 @@ Modules\MapMarks.lua
 Modules\OtherAddonsData.lua
 Modules\OtherAddonsBaganatorData.lua
 Modules\OtherAddonsBaganator.lua
+Modules\OtherAddonsQuestie.lua
 Modules\OtherAddons.lua
 Modules\MinimapButtonsData.lua
 Modules\MinimapButtons.lua

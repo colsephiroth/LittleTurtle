@@ -365,12 +365,19 @@ end
 
 -- Questie's townsfolk settings, in its one profile. Nil when Questie is not loaded; before its
 -- own ADDON_LOADED its `db` is a placeholder without them, which counts the same.
-local function QuestieConfig()
+local function QuestieConfig(profile)
     local questie = Questie
     local db = type(questie) == "table" and questie.db
-    local profile = type(db) == "table" and db.profile
+    profile = profile or (type(db) == "table" and db.profile)
     local config = type(profile) == "table" and profile.townsfolkConfig
     if type(config) == "table" then return config end
+end
+
+local function QuestieWritable(store)
+    local setup, addons = ns.questieSetup, ns.modules.OtherAddons
+    if not setup.Available() then return store.questieProfile == nil end
+    if store.questieProfile or (addons and addons.enabled) then return setup.OnProfile() end
+    return true
 end
 
 -- Questie has no setter for these. A Questie that has finished starting is told through the
@@ -387,6 +394,7 @@ local function RefreshQuestie()
 end
 
 local function ApplyQuestie(store, force)
+    if not QuestieWritable(store) then return "waiting" end
     local config = QuestieConfig()
     if not config then
         return "absent"
@@ -396,6 +404,7 @@ local function ApplyQuestie(store, force)
     local how = ledger:How(force, was)
     local backup = store.questie or {}
     store.questie = backup
+    if ns.questieSetup.OnProfile() then store.questieProfile = ns.questieSetup.name end
 
     local changed, wanted = false, {}
     local function Write(key)
@@ -447,7 +456,9 @@ end
 local function RestoreQuestie(store)
     local backup = store.questie
     if not backup then return true end
-    local config = QuestieConfig()
+    local profile = store.questieProfile and ns.questieSetup.Profile(store.questieProfile)
+        or (not store.questieProfile and Questie and Questie.db and Questie.db.profile)
+    local config = profile and QuestieConfig(profile)
     if not config then
         return false, "it is not loaded"
     end
@@ -460,16 +471,17 @@ local function RestoreQuestie(store)
             changed = true
         end
     end
-    if changed and not RefreshQuestie() then WantReload() end
+    local active = profile == Questie.db.profile
+    if changed and active and not RefreshQuestie() then WantReload() end
 
-    local profile, told = Questie.db.profile, false
+    local told = false
     for key, old in pairs(type(backup.settings) == "table" and backup.settings or {}) do
         if profile[key] ~= old then
             profile[key] = old
             told = true
         end
     end
-    if told then M:QuestieChanged() end
+    if told and active then M:QuestieChanged() end
     store.questie = nil
     return true
 end
@@ -698,6 +710,7 @@ local function HideQuestieNameplates()
 end
 
 local function ApplyNameplates(store, force)
+    if not QuestieWritable(store) then return "waiting" end
     local profile = QuestieProfile()
     if not profile then
         return "absent"
@@ -707,6 +720,7 @@ local function ApplyNameplates(store, force)
     local how = ledger:How(force, was)
     local backup = store.nameplates or {}
     store.nameplates = backup
+    if ns.questieSetup.OnProfile() then store.questieProfile = ns.questieSetup.name end
 
     local hidden, wanted = false, {}
     local function Write(key)
@@ -748,18 +762,52 @@ end
 local function RestoreNameplates(store)
     local backup = store.nameplates
     if not backup then return true end
-    local profile = QuestieProfile()
+    local profile = store.questieProfile and ns.questieSetup.Profile(store.questieProfile)
+        or (not store.questieProfile and QuestieProfile())
     if not profile then
         return false, "it is not loaded"
     end
     for key, old in pairs(backup) do
         if (profile[key] and true or false) ~= old then
             profile[key] = old
-            if not old then HideQuestieNameplates() end
+            if not old and profile == Questie.db.profile then HideQuestieNameplates() end
         end
     end
     store.nameplates = nil
     return true
+end
+
+-- Snapshot the values before AceDB strips the old profile's defaults during the switch.
+function M:PrepareQuestieProfileChange(profile, previous)
+    local store = Store()
+    if not store or (store.questieProfile and store.questieProfile ~= previous) then return end
+    local ledger = ns:Ledger(KEY, true)
+    local pins = QuestieConfig(profile)
+    local work = {}
+    local function Queue(prefix, backup, values, boolean)
+        if not values then return end
+        for key, old in pairs(backup or {}) do
+            if type(old) ~= "table" then
+                local live = values[key]
+                if boolean then live = live and true or false end
+                work[#work + 1] = { prefix .. key, live, values, backup, key }
+            end
+        end
+    end
+    Queue("q.", store.questie, pins, true)
+    Queue("qs.", store.questie and store.questie.settings, profile)
+    Queue("qn.", store.nameplates, profile, true)
+    return function()
+        for _, item in ipairs(work) do
+            local id, live, values, backup, key = unpack(item)
+            ledger:Release(id, live, function(old) values[key] = old end, backup, key)
+        end
+        -- Entries without a backup were observed, not changed. They belong to the old profile.
+        for _, id in ipairs(ledger:Ids()) do
+            if id:match("^q[ns]?%.") then ledger:Settle(id, "drop") end
+        end
+        store.questie, store.nameplates, store.questieProfile = nil, nil, nil
+    end
 end
 
 -- Who draws quest objectives on the map right now, for the help page: Questie (its own objective
@@ -1262,6 +1310,14 @@ local function Run(fn, ...)
     return { kind, remark }
 end
 
+function M:RefreshManagedQuestie(force)
+    local state, store = ns:FeatureState(KEY), Store()
+    if not (self.enabled and state and state.status == "applied" and state.parts and store) then return end
+    state.parts.questie = Run(ApplyQuestie, store, force)
+    state.parts.nameplates = Run(ApplyNameplates, store, force)
+    self:QuestieChanged()
+end
+
 -- What goes with "Applied": only what did not go as planned.
 local function Note(parts)
     local notes = {}
@@ -1424,6 +1480,7 @@ function M:Restore(state)
         Part("oneforall", RestoreOneForAll, store)
         Part("nameplates", RestoreNameplates, store)
         Part("questie", RestoreQuestie, store)
+        if not store.questie and not store.nameplates then store.questieProfile = nil end
     end
     Part("tracking", RestoreTracking, state.backup or {})
     if store then

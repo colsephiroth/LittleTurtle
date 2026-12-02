@@ -175,6 +175,10 @@ local function QuestieSaved()
     return { global = global, profile = profile }
 end
 
+local function LegacyQuestieSaved()
+    if not ns.questieSetup.Available() then return QuestieSaved() end
+end
+
 local function QuestieModule(name)
     local loader = QuestieLoader
     if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
@@ -408,7 +412,8 @@ local PROMPTS = {
         shown = function() return "ours" end,
     },
     {
-        key = "questie", addon = "Questie", label = "Questie's objective question", said = "Blizzard objectives",
+        key = "questie", addon = "Questie", label = "Questie's objective question",
+        said = function() return ns.questieSetup.Available() and "Blizzard and Questie objectives" or "Blizzard objectives" end,
         at = "login", shared = true, together = true,
         find = QuestieSaved,
         -- (Questie only asks on a client that has the game's own quest objectives)
@@ -424,7 +429,11 @@ local PROMPTS = {
         after = function(found, moment)
             if Questie.started ~= true then return end -- it reads these as it starts
             local told
-            if moment == "restore" then told = QuestieRedraw() else told = QuestieTheme(found.profile.iconTheme) end
+            if moment == "restore" or ns.questieSetup.Available() then
+                told = QuestieRedraw()
+            else
+                told = QuestieTheme(found.profile.iconTheme)
+            end
             if not told then WantReload() end
         end,
         things = {
@@ -435,11 +444,17 @@ local PROMPTS = {
             { id = "q.iconTheme",
               read = function(found) return found.profile.iconTheme end,
               write = function(found, value) found.profile.iconTheme = value end,
-              target = function() return Line("questie", "iconTheme") end },
+              target = function()
+                  if ns.questieSetup.Available() then return true, nil end
+                  return Line("questie", "iconTheme")
+              end },
             { id = "q.enableObjectives",
               read = function(found) return found.profile.enableObjectives ~= false end,
               write = function(found, value) found.profile.enableObjectives = value end,
-              target = function() return Line("questie", "enableObjectives") end },
+              target = function()
+                  if ns.questieSetup.Available() then return true, nil end
+                  return Line("questie", "enableObjectives")
+              end },
             { id = "q.questPOI",
               read = function() return GetVar("questPOI") end,
               write = function(_, value) return SetVar("questPOI", value) end,
@@ -449,7 +464,7 @@ local PROMPTS = {
     {
         key = "q.tracker", addon = "Questie", label = "Questie's tracker text", said = "tracker text sized like the game's",
         at = "login", shared = true, setting = true,
-        find = QuestieSaved,
+        find = LegacyQuestieSaved,
         after = QuestieTrackerRedraw,
         things = {
             TrackerThing("trackerFontSizeQuest", 10),
@@ -465,7 +480,7 @@ local PROMPTS = {
     {
         key = "q.play", addon = "Questie", label = "Questie's play buttons", said = "no play buttons",
         at = "login", shared = true, setting = true,
-        find = QuestieSaved,
+        find = LegacyQuestieSaved,
         after = QuestieTrackerRedraw,
         things = { TrackerThing("trackerShowPlayButtons", true) },
     },
@@ -945,6 +960,7 @@ function M:Apply(state, force)
     local okBags, bags = pcall(ns.bags.Apply, state, force)
     if not okBags then ns:Debug("Other addons: Baganator", tostring(bags)) end
     bags = okBags and (bags == "imported" or bags == "pointed") and bags or nil
+    local profileChanged, profileIssue = ns.questieSetup.Apply(state, force)
 
     -- What this session answered and has not said yet, by addon. What was answered before the
     -- pass is counted for it here, so that a pass that brings the feature up to date says so.
@@ -967,13 +983,14 @@ function M:Apply(state, force)
         end
     end
     if bags then names[#names + 1] = "Baganator" end
-    if #names == 0 then return true end
+    if profileChanged and not seen.Questie then names[#names + 1] = "Questie" end
+    if #names == 0 then return true, nil, profileIssue end
     local message = ("set up for you: %s."):format(Join(names))
     if bags == "pointed" then message = message .. " Baganator shows its bags that way after a /reload." end
     if sharing then
         message = message .. " OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off."
     end
-    return true, message
+    return true, message, profileIssue
 end
 
 -- Puts back what the feature wrote, where the thing still holds it. Returns false and why when
@@ -981,6 +998,8 @@ end
 function M:Restore(state)
     LoudNews()
     local stuck = {}
+    local profileRestored, profileIssue = ns.questieSetup.Restore(state)
+    if not profileRestored then stuck[#stuck + 1] = profileIssue end
     for _, prompt in ipairs(PROMPTS) do
         local ok, why = pcall(function()
             local shared = prompt.shared
@@ -991,7 +1010,7 @@ function M:Restore(state)
                 if store[thing.id] ~= nil then any = true end
             end
             if not any then return end
-            local found = prompt.find()
+            local found = (prompt.key == "q.tracker" or prompt.key == "q.play") and QuestieSaved() or prompt.find()
             if not found then return "it is not loaded" end
 
             local ours, theirs = View(shared)
@@ -1043,6 +1062,7 @@ end
 -- released). The pass after login looks at the feature again when this is not what it was.
 function M:Surroundings()
     local around = {}
+    if ns.questieSetup.Available() then around[#around + 1] = "questie-profiles" end
     for _, prompt in ipairs(PROMPTS) do
         local ok, found = pcall(prompt.find)
         if ok and found then
@@ -1115,6 +1135,9 @@ function M:Describe(state)
     local okShare, sharing = pcall(function() return map ~= nil and map.friendsShare == true end)
     if okShare and sharing then shares = "now" end
 
+    if applied and ns.questieSetup.OnProfile() then
+        phrases.Questie = { "LittleTurtle profile. Your old profile is still in Questie." }
+    end
     local lines = { applied and "Set for you in the other addons, so they don't ask:" or "Sets these in the other addons, so they don't ask:" }
     for _, addon in ipairs(ADDONS) do
         if phrases[addon] then lines[#lines + 1] = ("- %s: %s"):format(addon, table.concat(phrases[addon], ", ")) end
@@ -1149,6 +1172,8 @@ ns:RegisterFeature({
     title = M.title,
     help = "answer the other addons' first-time questions that are still open, and set their settings again",
     revision = 1,
+    ready = ns.questieSetup.Ready,
+    notReady = "Questie was still starting",
     targets = function() return ns.otherAddons end,
     baseline = function() return {} end, -- the release v2 had no such feature: it set none of this
     surroundings = function() return M:Surroundings() end,

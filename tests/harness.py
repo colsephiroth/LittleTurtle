@@ -1125,6 +1125,26 @@ function promptsEarly(c, o)
     for name, value in pairs(trackerDefaults) do if world.questie[name] == nil then world.questie[name] = value end end
     world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
     Questie.db.global, Questie.started = world.questieGlobal, nil
+    if world.questieProfiles then
+      local db, profiles = Questie.db, world.questieProfiles
+      db.sv = { profiles = profiles }
+      local current = c.questieProfile or "Default"
+      local function use(name)
+        local profile = profiles[name] or {}
+        profiles[name] = profile
+        for key, value in pairs(world.questieProfileDefaults) do
+          if profile[key] == nil then profile[key] = copy(value) end
+        end
+        current, c.questieProfile, db.profile = name, name, profile
+      end
+      function db:GetCurrentProfile() return current end
+      function db:SetProfile(name)
+        assert(Questie.started == true and not combat, "a profile switch must wait for Questie and combat")
+        if world.questieSwitchFails then error("Questie could not switch") end
+        use(name)
+      end
+      use(current)
+    end
   end
   -- QuestieTrace: its code's table, and its saved variables, which are nil on a new install
   if world.addons.QuestieTrace then QuestieTraceCore, QuestieTrace = {}, world.trace end
@@ -7428,7 +7448,7 @@ do
   -- Shortest Path were there for Map marks, OneForAll is a dependency.
   local deps = toc:match("## OptionalDeps:([^\n]*)") or ""
   for _, addon in ipairs({ "QuestieTrace", "OpenMap", "Questie", "ShortestPathForever" }) do assert((deps..","):find(" "..addon..",", 1, true), addon.." is not in the .toc's OptionalDeps: "..deps) end
-  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddonsBaganatorData.lua\nModules\\OtherAddonsBaganator.lua\nModules\\OtherAddons.lua\n", 1, true), "the feature's files, the data first")
+  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddonsBaganatorData.lua\nModules\\OtherAddonsBaganator.lua\nModules\\OtherAddonsQuestie.lua\nModules\\OtherAddons.lua\n", 1, true), "the feature's files, the data first")
 
   -- The docs ------------------------------------------------------------------------------------
   -- The README has the feature, each answer, the sharing with its way out, the fishing levels
