@@ -1,12 +1,14 @@
 -- LittleTurtle: what the other addons are told so that a new player is not met by a row of
--- first-time windows, how Forever Fishing mixes the other sounds while fishing, and how
--- Questie's tracker is sized.
+-- first-time windows, how Forever Fishing mixes the other sounds while fishing, what Questie's
+-- "LittleTurtle" profile holds, and a few of Spoken's settings.
 -- Modules\OtherAddons.lua writes every line below into the other addon's saved settings and puts
 -- back what was there before; this file only says what the answers are. A line taken out is a
 -- question (or a setting) the feature leaves to the player.
 --
--- The answers are the owner's decisions of 2026-12-01. How each addon asks, which saved setting
--- holds its answer and when that is read is in docs\notes\first-run-windows.md.
+-- The answers are the owner's decisions of 2026-12-01, the profile and Spoken's settings the
+-- owner's list of 2026-12-02 (docs\notes\research\owner-changes-2026-12-02.md). How each addon
+-- asks, which saved setting holds its answer and when that is read is in
+-- docs\notes\first-run-windows.md; the profile is in docs\notes\questie.md.
 local _, ns = ...
 
 ns.otherAddons = {
@@ -20,16 +22,30 @@ ns.otherAddons = {
         quietNews = true,
     },
 
-    -- Questie's "Welcome to Questie" chooser: "Blizzard Objectives". What that answer sets: the
-    -- icon theme, Questie's own objective icons off, and the game's quest objectives on (the
-    -- game's setting questPOI).
+    -- Questie's "Welcome to Questie" chooser: marked as answered, with the game's quest
+    -- objectives on (the game's setting questPOI).
+    -- iconTheme and enableObjectives are what its "Blizzard Objectives" button sets, which was
+    -- LittleTurtle's answer until 2026-12-02. They are only written into a Questie whose
+    -- settings have no profiles (none does today). With profiles, the two are the profile's
+    -- (questieProfile below: Questie's own objective icons on as well, the owner's "i like the
+    -- blizzard ones + the questie ones"), and what a v3 beta wrote of them into the player's
+    -- own profile goes back.
     questie = {
         iconTheme = "blizzard",
         enableObjectives = false,
         questPOI = "1",
     },
 
-    -- Settings for the named profile. The legacy values below can still be read for restore.
+    -- Questie's "LittleTurtle" profile (Modules\OtherAddonsQuestie.lua): the owner's settings,
+    -- set by hand in game and listed on 2026-12-02 ("create LittleTurtle profile and switch to
+    -- it"), with the tracker's values LittleTurtle had set before. Questie's own default, and
+    -- its option's name, are in docs\notes\questie.md. A value is only written into a Questie
+    -- that has the setting (trackerShowOnlyCurrentZoneQuests came with 12.17.0).
+    -- Never in here: where the tracker is or how large it was dragged (TrackerLocation,
+    -- TrackerWidth, TrackerHeight), ldbDisplayText, the minimap button's place, and
+    -- tutorialShowRunesDone. They are the player's, or the machine's.
+    -- Map marks adds its own to the same profile (MapMarksData.lua): lowLevelStyle, the
+    -- nameplate icons and three kinds of townsfolk. Each value has one owner.
     questieProfile = {
         enableObjectives = true,
         iconTheme = "custom",
@@ -110,12 +126,22 @@ ns.otherAddons = {
         -- The chat line at every login that invites to rate voices: hidden.
         hideFeedback = true,
     },
+    -- Spoken's settings from the owner's list of 2026-12-02, by Spoken's own names for them:
     spokenPlayback = {
+        -- "Read Quest Lines Once per Account" (Spoken Quests; one setting for the account)
         SkipHeardQuestLines = true,
+        -- "Show Story Beside Map": off, and "Include Places Found Before": off (Spoken Places)
         showMapPanel = false,
         autoplayExplored = false,
+        -- "Stop When Book Closes" (Spoken Readables)
         stopOnClose = true,
+        -- "Lock Position": the narrator can't be dragged by accident
         LockFrame = true,
+        -- Where its subtitles sit: `top` is the top edge's height above the bottom of the
+        -- screen, `x` the middle's offset from the screen's middle. Spoken's own place (336, 0)
+        -- covers the party frames of LittleTurtle's layout; this one ends just above the cast
+        -- bar (the owner picked it of two, 2026-12-02). Only written while the player has not
+        -- dragged them.
         Subtitle = { top = 528, x = 0 },
     },
 
