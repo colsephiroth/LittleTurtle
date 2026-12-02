@@ -1,6 +1,19 @@
 -- LittleTurtle: bundled game settings, applied in order by /lt settings.
--- The December 2 setup includes targeting, ping, audio and selected social settings.
--- Graphics, frame rate, and OneForAll's camera zoom and loot outline stay with their owners.
+-- Deliberately left out: graphics and frame rate (hardware-specific), and what OneForAll manages
+-- itself (camera zoom, loot outline).
+-- Until 2026-12-02 sound, the profanity filter, the Lua error display and soft-target interact
+-- were left out too. The owner's list of that day asks for them (the last twelve lines below):
+-- the interact key and action targeting, the camera, the silhouette, the language filter,
+-- quick-join, the ping mode, four sound settings, and no Lua error pop-ups ("some way to hide
+-- lua errors from popping up in the middle of my screen").
+--   The interact key is set here although OneForAll's node glow wants it too: with the bundled
+--   profile OneForAll does not switch it on on another machine (docs\notes\bundled-data.md).
+--   The sound settings and the ping mode are the machine's, not the account's or the
+--   character's. They are treated as the account's: saved once, not once per character.
+--   Music and ambience are not looked at while Forever Fishing's own mix is on (it holds them
+--   down while the fishing bar is open): they follow at the next login outside it.
+--   The game's coordinates are Map marks' (MapMarksData.lua), which has to write them after
+--   OpenMap. The ping key is the keybinding feature's (KeybindData.lua).
 -- The tutorials too (showTutorials, showNPETutorials): v1, v2 and v3-beta1 switched them off,
 -- and the owner took that out on 2026-12-01, because the addon is for new players ("we should
 -- actually probably not disable the tutorial by default"). They are left as the game has them.
@@ -36,18 +49,21 @@ ns.gameSettings = {
     { "raidFramesDisplayPowerBars", "1", "power bars (mana, rage, energy) on party and raid frames" },
     { "raidFramesDisplayOnlyHealerPowerBars", "0", "power bars for every role, not only healers" },
     { "enableFloatingCombatText", "1", "floating combat text" },
-    { "SoftTargetInteract", "3", "interact key enabled for keyboard and gamepad" },
-    { "SoftTargetEnemy", "3", "action targeting enabled for keyboard and gamepad" },
-    { "cameraSmoothStyle", "1", "horizontal camera following while moving" },
-    { "occludedSilhouettePlayer", "1", "player silhouette when obscured" },
+    -- The owner's list of 2026-12-02 (see the header). 0 off, 1 gamepad only, 2 keyboard and
+    -- mouse, 3 both, for the two soft-target settings; the camera style 1 is "only horizontal
+    -- when moving"; ping mode 1 is "Relaxed Ping" (press the key, then click or drag).
+    { "SoftTargetInteract", "3", "interact key" },
+    { "SoftTargetEnemy", "3", "action targeting" },
+    { "cameraSmoothStyle", "1", "camera follows only sideways while moving" },
+    { "occludedSilhouettePlayer", "1", "your silhouette when something hides you" },
     { "profanityFilter", "0", "mature language filter off" },
-    { "autoAcceptQuickJoinRequests", "1", "automatically accept quick-join requests" },
+    { "autoAcceptQuickJoinRequests", "1", "quick-join requests accepted by themselves" },
     { "pingMode", "1", "Relaxed Ping mode" },
-    { "Sound_EnableSoundWhenGameIsInBG", "1", "sound in the background" },
-    { "Sound_NumChannels", "128", "128 audio channels" },
+    { "Sound_EnableSoundWhenGameIsInBG", "1", "sound while the game is in the background" },
+    { "Sound_NumChannels", "128", "128 sound channels" },
     { "Sound_MusicVolume", "1", "music at 100%" },
     { "Sound_AmbienceVolume", "1", "ambience at 100%" },
-    { "scriptErrors", "0", "Lua error pop-ups off" },
+    { "scriptErrors", "0", "no Lua error pop-ups" },
 }
 
 -- Extra action bars to show. 2 = bottom left, 3 = bottom right (the Ctrl and Shift keybinds use them).

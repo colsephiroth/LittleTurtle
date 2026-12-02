@@ -517,6 +517,10 @@ function customise(bindings, modifiedClicks)
 end
 -- settings the game keeps for the whole account, and the ones it keeps per character. One already
 -- has the value LittleTurtle sets; showSwingTimer and showQuestLevel do not exist on this client.
+-- The twelve settings of the owner's list of 2026-12-02 (the two rows from SoftTargetInteract to
+-- scriptErrors, and SoftTargetEnemy for the character) start on LittleTurtle's values in this
+-- world, so that the counts of the older tests hold. Their own tests, at the end of the Other
+-- addons block, start from the game's real defaults.
 accountDefaults = { nameplateShowEnemies="1", nameplateShowClassColor="0", nameplateShowFriendlyClassColor="0", statusText="0",
   statusTextDisplay="NONE", xpBarText="0", countdownForCooldowns="0", displayFreeBagSlots="0",
   enableFloatingCombatText="0", showTutorials="1", showNPETutorials="1",
@@ -8602,6 +8606,55 @@ do
     assert(not spoken.profile.Modules.Readables.stopOnClose and spoken.global.Layout.Subtitle == nil)
     VoiceOver = nil
 
+    -- Game settings: the owner's list of 2026-12-02 --------------------------------------------
+    -- Twelve settings, from the game's own defaults (and the owner's own Lua error pop-ups, which
+    -- were on). Eleven are kept for the account or the machine, and saved once for the account;
+    -- action targeting is the character's. Written out here, not read from the data file.
+    local gameOwn = { SoftTargetInteract = "1", cameraSmoothStyle = "4", occludedSilhouettePlayer = "0", profanityFilter = "1", autoAcceptQuickJoinRequests = "0",
+      pingMode = "0", Sound_EnableSoundWhenGameIsInBG = "0", Sound_NumChannels = "64", Sound_MusicVolume = "0.4", Sound_AmbienceVolume = "0.6", scriptErrors = "1" }
+    local gameAsked = { SoftTargetInteract = "3", cameraSmoothStyle = "1", occludedSilhouettePlayer = "1", profanityFilter = "0", autoAcceptQuickJoinRequests = "1",
+      pingMode = "1", Sound_EnableSoundWhenGameIsInBG = "1", Sound_NumChannels = "128", Sound_MusicVolume = "1", Sound_AmbienceVolume = "1", scriptErrors = "0" }
+    local settingsOnly = { enabled = { Layout = false, Keybinds = false, OneForAllSetup = false, MapMarks = false, OtherAddons = false } }
+    local own = { cvars = { SoftTargetEnemy = "1" } }   -- (the character's: action targeting on the game's default)
+    local function gameWorld() fresh({}); LittleTurtleDB = copy(settingsOnly); for name, value in pairs(gameOwn) do world.cvars[name] = value end end
+    local function asAsked(what) for name, value in pairs(gameAsked) do assert(world.cvars[name] == value, what..": "..name.." is "..tostring(world.cvars[name])) end end
+    local function asBefore(what) for name, value in pairs(gameOwn) do assert(world.cvars[name] == value, what..": "..name.." is "..tostring(world.cvars[name])) end end
+    local function saved() local out = {} for name in pairs(gameOwn) do out[name] = (LittleTurtleDB.account.cvars or {})[name] end return out end
+    do
+      local set = {}
+      for _, entry in ipairs(ns.gameSettings) do set[entry[1]] = entry[2] end
+      for name, value in pairs(gameAsked) do assert(set[name] == value, "the data file sets "..name.." to "..tostring(set[name])) end
+      assert(set.SoftTargetEnemy == "3" and set.worldMapShowPlayerCoords == nil and set.minimapShowPlayerCoords == nil and set.SoftTargetIconGameObject == nil, "action targeting too; the coordinates are Map marks', and nothing more of the interact key")
+    end
+    gameWorld(); login("Aly", own)
+    asAsked("a first login"); assert(me.cvars.SoftTargetEnemy == "3", "action targeting, for the character")
+    identical(saved(), gameOwn, "each of the account's is saved for the account, as it was"); assert(st("settings").backup.cvars.SoftTargetEnemy == "1" and st("settings").backup.cvars.pingMode == nil, "the character's with the character")
+    assert(helpPage("Game settings"):find("\n- Interact key, action targeting and Relaxed Ping", 1, true), helpPage("Game settings"))
+    -- a second character: its own action targeting; the account's backup is not written over with LittleTurtle's values
+    login("Bo", own); assert(me.cvars.SoftTargetEnemy == "3" and st("settings").backup.cvars.SoftTargetEnemy == "1"); identical(saved(), gameOwn, "a second character keeps the account's backup")
+    -- changed by hand since: left, also when a later LittleTurtle sets something else
+    world.cvars.profanityFilter, world.cvars.Sound_MusicVolume, me.cvars.SoftTargetEnemy = "1", "0.7", "0"; logout()
+    newVersion = function(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "Sound_NumChannels" then entry[2] = "96" end end end
+    login("Bo")
+    assert(world.cvars.profanityFilter == "1" and world.cvars.Sound_MusicVolume == "0.7" and me.cvars.SoftTargetEnemy == "0" and world.cvars.Sound_NumChannels == "96", "the player's own stay; what is LittleTurtle's follows")
+    newVersion = nil
+    -- switched off: every setting goes back to what was saved for it (as for every game setting)
+    login("Bo"); lt("restore settings")
+    assert(world.cvars.profanityFilter == "1" and world.cvars.Sound_MusicVolume == "0.4" and me.cvars.SoftTargetEnemy == "1" and world.cvars.SoftTargetInteract == "1" and world.cvars.scriptErrors == "1" and world.cvars.Sound_NumChannels == "64" and world.cvars.pingMode == "0", "off: the account's settings as they were")
+    assert(LittleTurtleDB.account.cvars == nil and (LittleTurtleDB.account.ours or {}).settings == nil and #errors == 0, "and the account's backup and ledger are gone")
+    gameWorld(); login("Aly", own); lt("restore settings"); asBefore("untouched, then off"); assert(me.cvars.SoftTargetEnemy == "1" and LittleTurtleDB.account.cvars == nil)
+    -- a record of v2 (no ledger): the twelve are new to it, saved and set at the next login, in one line
+    gameWorld(); newVersion = asV2; login("Aly", own); logout(); legacy(); newVersion = nil
+    asBefore("(v2 set none of them)"); assert(me.cvars.SoftTargetEnemy == "1")
+    login("Aly"); asAsked("after v2"); identical(saved(), gameOwn, "v2: saved first"); assert(me.cvars.SoftTargetEnemy == "3" and #chat == 1 and said("brought up to date: Game settings."), table.concat(chat, " | "))
+    login("Aly"); assert(#chat == 0, "v2: once")
+    -- a client without some of them: the others are set, and the help page says which are missing
+    gameWorld(); world.cvars.pingMode, world.cvars.occludedSilhouettePlayer = nil, nil; login("Aly", own)
+    assert(world.cvars.SoftTargetInteract == "3" and world.cvars.pingMode == nil and st("settings").status == "applied" and #errors == 0, "a client without two of them")
+    assert(helpPage("Game settings"):find("Relaxed Ping mode", 1, true), "and the page names what is missing")
+
+    -- Music and ambience while Forever Fishing's mix is on: neither judged nor saved. They
+    -- follow at the next login outside the mix.
     fresh({ ForeverFishing = true })
     LittleTurtleDB = copy(only)
     LittleTurtleDB.enabled.GameSettings, LittleTurtleDB.enabled.OtherAddons = true, false
@@ -8616,6 +8669,18 @@ do
     assert(LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4", "keep the original account backup")
     lt("restore settings")
     assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_AmbienceVolume == "0.6")
+    -- the fishing bar opens later in a session: a later LittleTurtle does not take the mix's 0
+    -- for the player's own change, and switching off waits with the two until the mix is over
+    fresh({ ForeverFishing = true }); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.GameSettings, LittleTurtleDB.enabled.OtherAddons = true, false
+    login("Aly"); assert(world.cvars.Sound_MusicVolume == "1"); logout()
+    newVersion = function(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "Sound_NumChannels" then entry[2] = "96" end end end
+    login("Aly", { fishing = true })
+    assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_NumChannels == "96" and ((LittleTurtleDB.account.theirs or {}).settings or {}).Sound_MusicVolume == nil, "the mix's level is not taken for the player's own")
+    lt("restore settings")
+    assert(st("settings") ~= nil and st("settings").restoreError and LittleTurtleDB.account.cvars.Sound_MusicVolume == "0.4" and LittleTurtleDB.account.cvars.Sound_NumChannels == nil, "off during the mix: the two wait, the rest is back")
+    ffCloseBar(); assert(world.cvars.Sound_MusicVolume == "1", "(Forever Fishing puts back what it found)")
+    lt("restore settings"); assert(world.cvars.Sound_MusicVolume == "0.4" and world.cvars.Sound_AmbienceVolume == "0.6" and st("settings") == nil and LittleTurtleDB.account.cvars == nil and #errors == 0, "and after it: back")
+    newVersion = nil
   end
   say("ADDONS OK")
 end
