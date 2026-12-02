@@ -110,6 +110,32 @@
 -- takes everything that differs as the player's. What was never applied (a part whose addon
 -- was missing) is applied as new in that same pass.
 --
+-- The first run (the owner, 2026-12-02: "on first run of littleturtle we definitely should
+-- trample the other addon's settings with our own since the users may have already installed
+-- some of the addons we're including"). A thing that is new to LittleTurtle is saved and set,
+-- whatever it holds: the ledger above has always done that. A few places hold back instead when
+-- they find something that looks like the player's own choice (a question that was answered, a
+-- setting off its addon's default, a profile or layout that already has LittleTurtle's name).
+-- Those ask ns:FirstRun(shared), and where it says true they save what is there and set
+-- LittleTurtle's, like everything else. It is true
+--   for the account's things   on an account whose first setup this version (or a later one)
+--                              made: LittleTurtleDB.firstRun.account, decided once, at the
+--                              first load that finds no mark: true when LittleTurtle has no
+--                              record of any kind there, false for an account that v1, v2 or a
+--                              v3 beta set up
+--   for the character's things on such an account, and on any character that was new to
+--                              LittleTurtle at its first login with this version
+--                              (LittleTurtleDB.firstRun["Name-Realm"])
+--   for both                   while /lt defaults runs (ns:Defaults, below)
+-- It only ever matters for a thing LittleTurtle has no record of: what the first run set or
+-- found in place is in the ledger from then on, and a hand change after it is left as before.
+-- So "first run" is the first time LittleTurtle gets to a thing, on an account or character it
+-- set up under this rule: also a thing whose addon was installed later, or that had to wait
+-- for a later login, and everything again after the feature was switched off and on (the
+-- switch drops the ledger). An account of an earlier version keeps the earlier behaviour for
+-- good, until /lt defaults.
+-- ns.keepEarlierNo is the one exception, about sharing and data collection: see where it is set.
+--
 -- Early. The pass above runs a few seconds after the world has loaded. A feature that has to act
 -- before that (another addon decides at login whether to show its first-time window) names an
 -- `early` function. Boot calls it twice at every login while the feature's switch is on, whatever
@@ -185,6 +211,67 @@ end
 
 function ns:FeatureState(key)
     return self:CharState().features[key]
+end
+
+------------------------------------------------------------------------------------------------
+-- The first run (see the header)
+
+-- THE SHARING EXCEPTION. The assistant's rule, pending the owner's confirmation (open item 17 in
+-- docs\notes\open-items.md): the owner's instruction was "trample", and this is a privacy matter.
+-- While this is true, neither the first run nor /lt defaults switches sharing or data collection
+-- on over a "no" the player gave before:
+--   OpenMap's "Share where you are" (OpenMapDB.worldmap.friendsShare) stays off where OpenMap
+--     has asked (shareAsked) and the player is not sharing          Modules\OtherAddons.lua
+--   QuestieTrace's consent (QuestieTrace.settings.dataCollectionConsent) is never written once
+--     the player has answered; LittleTurtle only ever writes "no"   Modules\OtherAddons.lua
+--   OpenMap's "Send new pins to group" (OpenMapDB.worldmap.pinsShareGroup) is not switched on
+--     again by /lt defaults where LittleTurtle had set it and the player switched it off
+--                                                                   Modules\MapMarks.lua
+-- To take the exception out: set this to false. Each of the three places asks it by this name.
+ns.keepEarlierNo = true
+
+local redo = false -- true while /lt defaults applies a feature
+
+-- True when LittleTurtle has no record of having set anything on this account: no character
+-- with a feature's record, and nothing kept for the account.
+local function NoTrace(db)
+    if next(db.account) ~= nil then return false end
+    for _, char in pairs(db.chars) do
+        if type(char) == "table" and type(char.features) == "table" and next(char.features) ~= nil then return false end
+    end
+    return true
+end
+
+-- Decides, once, whether the account (at LittleTurtle's ADDON_LOADED) and the character (at
+-- PLAYER_LOGIN, `character` true) are set up under the first-run rule. Called from Boot.lua
+-- before anything is applied.
+function ns:NoteFirstRun(character)
+    local db = self.db
+    if type(db.firstRun) ~= "table" then db.firstRun = {} end
+    local marks = db.firstRun
+    if marks.account == nil then marks.account = NoTrace(db) end
+    if character then
+        local key = self:CharKey()
+        if marks[key] == nil then
+            marks[key] = marks.account == true or next(self:CharState().features) == nil
+        end
+    end
+end
+
+-- True while a thing LittleTurtle has no record of is to be saved and set whatever it holds:
+-- for what the account shares (`shared`) or for this character's things. See the header.
+function ns:FirstRun(shared)
+    if redo then return true end
+    local marks = self.db and self.db.firstRun
+    if type(marks) ~= "table" then return false end
+    if marks.account == true then return true end
+    if shared then return false end
+    return marks[self:CharKey()] == true
+end
+
+-- True while /lt defaults is applying: also what the player changed after LittleTurtle is set.
+function ns:Redoing()
+    return redo
 end
 
 ------------------------------------------------------------------------------------------------
@@ -643,17 +730,19 @@ local function Record(feature)
 end
 
 -- Recorded, so that it is shown in the help window and not tried again at every login.
-local function Fail(feature, state, reason)
+local function Fail(feature, state, reason, quiet)
     state.status, state.reason = "failed", tostring(reason or "no reason given")
     Stamp(feature, state)
-    feature.module:Print("couldn't apply: " .. state.reason)
+    if not quiet then feature.module:Print("couldn't apply: " .. state.reason) end
     Finish(feature)
+    return false, state.reason
 end
 
 -- The first apply on a character, a try again after one that failed, or one the player asked
 -- for (`force`). A switch that could only half be put back counts as asked for: the feature is
--- applied in full again.
-local function Apply(feature, force)
+-- applied in full again. `quiet` (/lt defaults): nothing is said here; returns whether it went
+-- through, and why not.
+local function Apply(feature, force, quiet)
     local before = ns:FeatureState(feature.key)
     force = force or (before ~= nil and before.restoreError ~= nil)
     local state = Record(feature)
@@ -661,13 +750,14 @@ local function Apply(feature, force)
     local ok, done, message, note = Trap(feature.apply, state, force and true or false)
     End(outer, ok and done, feature.key)
     if not (ok and done) then
-        return Fail(feature, state, (ok and message) or (not ok and done))
+        return Fail(feature, state, (ok and message) or (not ok and done), quiet)
     end
     state.status, state.note = "applied", note
     Stamp(feature, state)
     if feature.reload then ns.reloadNeeded = true end
-    if message then feature.module:Print(message) end
+    if message and not quiet then feature.module:Print(message) end
     Finish(feature)
+    return true
 end
 
 -- Brings a feature that is applied up to date. Quietly: what happened goes into `summary`, for

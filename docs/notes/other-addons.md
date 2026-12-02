@@ -56,6 +56,35 @@
 | Spoken | Six settings: quest lines once per account, no story beside the map, no places found before, books stop when closed, the narrator locked, the subtitles at "the second position", above the cast bar. `spoken.md` |
 | OpenMap's `updateNotice` | Off (it was "left alone"). It is one of OpenMap's thirteen settings, which Map marks sets: `openmap.md` |
 
+## The first run (2026-12-02)
+
+- The owner, 2026-12-02: "on first run of littleturtle we definitely should trample the other
+  addon's settings with our own since the users may have already installed some of the addons
+  we're including". The rule, what a first run is and the marks: "The first run" in
+  `setup-framework.md`.
+- It changes the row "Only while open" below, for an account or character under the rule
+  (`ns:FirstRun(prompt.shared)` in `Judge`):
+  - A thing LittleTurtle has no record of is saved and set whatever it holds: a question the
+    player had answered, a setting off its addon's default, subtitles the player had dragged,
+    a fishing level the player had saved.
+  - A thing that holds LittleTurtle's value already is written into the ledger, with nothing
+    saved for it. So the ledger is no longer "only what it wrote". Without this a hand change
+    made later would read as "nobody set this" and be set at the next login.
+  - Everything after that is as before: a thing in the ledger that the player changes is
+    theirs.
+- **`hold`**: a thing can say that it is not to be written even then. The sharing exception
+  (`ns.keepEarlierNo`: OpenMap's sharing after the player's "no", QuestieTrace's consent once
+  answered), OneForAll's window while it is not due, OpenMap's `presetAsked` while nothing is
+  there, its `newsSeen` while `false`. And no value of another kind than LittleTurtle's is ever
+  written over for the rule's sake (`alike`).
+- **The page.** A held thing is not "answered by LittleTurtle" because the flag beside it holds
+  LittleTurtle's value (`has.spared` in `StateOf`): with sharing declined the page does not say
+  "sharing on". It says "- Location sharing: left off, as you had it" under "Left as you have
+  it:", and "- QuestieTrace: left on, as you had it" for a consent that was "yes".
+- **`/lt defaults`** also answers a question whose answer the player changed after LittleTurtle
+  (`redo`), and moves dragged subtitles back. `/lt addons` still does neither.
+- **An account an earlier version set up** (v1, v2, a v3 beta): everything below is unchanged.
+
 ## How it is built
 
 - **The early phase** is described in `setup-framework.md`: the feature's `early` function runs
@@ -64,7 +93,8 @@
   ("loaded", "login" or "pass"), how to find the addon's table, whether the question is open, and
   the things it writes. The pass runs every prompt again, so switching the feature on in mid-session
   answers what is still open.
-- **Only while open.** A question the player or an earlier install answered is left, and nothing is
+- **Only while open** (after the first run, and on an account an earlier version set up). A
+  question the player or an earlier install answered is left, and nothing is
   recorded. So a v1 or v2 player keeps every choice; for them the feature sets the settings
   (Spoken's invitation, Shortest Path's notice, the fishing levels, Questie's tracker) and says so
   in one line.

@@ -19,7 +19,9 @@
 --   Once per character, it is switched to the profile, and the name of the one it was on is
 --   saved (backup["qp.active"]). Never before Questie.started is true, and never in combat:
 --   before that, Questie's own handler for a profile change finds no tracker and reloads the UI.
---   A profile of that name that was there already (the player's own) is used as it is.
+--   A profile of that name that was there already: on a first run (Core\Setup.lua) its values
+--   are LittleTurtle's from then on, each saved first ("qp.<setting>" in the account's backup)
+--   and given back by the switch; on an account an earlier version set up it is used as it is.
 --   After that, each value LittleTurtle wrote is kept up to date through the account's ledger
 --   ("qp.<setting>"): one that is still as LittleTurtle wrote it follows the data file, one the
 --   player changed is left.
@@ -149,6 +151,13 @@ local function OldSettings(profile)
     end
 end
 
+-- The account's backup of the feature (LittleTurtleDB.account.addons), made when asked for.
+local function Backup(create)
+    local account = ns.db.account
+    if create and type(account.addons) ~= "table" then account.addons = {} end
+    return type(account.addons) == "table" and account.addons or nil
+end
+
 function Q.Apply(state, force)
     local db = Database()
     if not db then return end
@@ -199,34 +208,93 @@ function Q.Apply(state, force)
 
     local changed = false
     if created then shared:Settle(CREATED, "same", true) end
-    if created or shared:Value(CREATED) == true or force then
+    -- A profile of that name that LittleTurtle did not make. On a first run (Core\Setup.lua) it
+    -- can only be the player's own, or what an earlier install left behind: LittleTurtle's
+    -- values are filled into it, and what each held is saved first (the account's backup,
+    -- "qp.<setting>"), so that the switch gives it back. It is LittleTurtle's profile from then
+    -- on. On an account an earlier version set up it is used as it is, as before.
+    local fill = not created and shared:Value(CREATED) ~= true and ns:FirstRun(true)
+    if created or shared:Value(CREATED) == true or force or fill then
+        local store = fill and Backup(true) or nil
+        local how = shared:How(force)
         for key, value in pairs(data) do
             local live = db.profile[key]
             if live ~= nil then
-                shared:Manage(shared:How(force), "qp." .. key, live, value, function(target)
-                    db.profile[key] = target
-                    changed = true
-                end)
+                local id = "qp." .. key
+                -- (a setting of another kind than the value: a later Questie; not written over)
+                if not fill or type(live) == type(value) then
+                    local verdict = shared:Judge(how, id, live, value)
+                    if verdict == "set" then
+                        if store and store[id] == nil then store[id] = { was = live } end
+                        db.profile[key] = value
+                        changed = true
+                    end
+                    shared:Settle(id, verdict, value)
+                end
             end
         end
+        if fill then shared:Settle(CREATED, "same", true) end
     end
     if other or changed then TellQuestie(changed) end
     if marks then marks:RefreshManagedQuestie(force) end
     return other or created or changed
 end
 
+-- What a first run saved of a profile that was there already ("qp.<setting>" in the account's
+-- backup) goes back into the profile, where the value is still what LittleTurtle wrote. AceDB
+-- takes a profile's defaults out of it as it is left, so each value is judged here, while the
+-- character is on the profile, and the function this returns writes them into the stored
+-- profile after the switch. From a character that is on another profile the stored table is all
+-- there is: a value that is not in it is on Questie's default and can't be told, and is left.
+local function Filled(db)
+    local store, profiles = Backup(), Profiles(db)
+    if not store or not profiles then return function() end end
+    local on = Current(db) == Q.name
+    local profile = on and db.profile or profiles[Q.name]
+    local ledger = ns:Ledger(KEY, true)
+    local work = {}
+    for id, past in pairs(store) do
+        local key = type(id) == "string" and id:match("^qp%.(.+)$")
+        if key and type(past) == "table" then
+            local mine, live = ledger:Value(id), nil
+            if type(profile) == "table" then live = profile[key] end
+            work[#work + 1] = { id = id, key = key, old = past.was, back = mine ~= nil and live ~= nil and ns.Fingerprint(live) == mine }
+        end
+    end
+    return function()
+        local stored = profiles[Q.name]
+        for _, item in ipairs(work) do
+            if item.back and type(stored) == "table" then
+                stored[item.key] = item.old
+                if Current(db) == Q.name then db.profile[item.key] = item.old end
+            end
+            store[item.id] = nil
+            ledger:Settle(item.id, "drop")
+        end
+    end
+end
+
 function Q.Restore(state)
     local previous = state.backup[ACTIVE]
-    if not previous then return true end
     local db = Database()
+    if not previous then
+        -- (not moved by LittleTurtle, or moved back already: what a first run filled into the
+        -- profile still goes back, once, from whichever character gets here first)
+        if db and Backup() then Filled(db)() end
+        return true
+    end
     local current = db and Current(db)
     if not current then return false, "Questie's profiles could not be read" end
+    local giveBack = Filled(db)
     if current == Q.name then
         local profiles = Profiles(db)
         if not profiles then return false, "Questie's profiles could not be read" end
         if type(profiles[previous]) ~= "table" then previous = "Default" end
         if not Switch(db, previous) then return false, "Questie could not switch back" end
+        giveBack()
         TellQuestie()
+    else
+        giveBack()
     end
     state.backup[ACTIVE] = nil
     return true

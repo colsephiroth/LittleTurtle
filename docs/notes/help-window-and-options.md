@@ -125,6 +125,14 @@ LittleTurtle > Keybindings (sub-page)
 - The tooltips still say what each is: the first names the OneForAll addon, the second keeps its
   sentence about OpenMap's sharing (a rule, see `other-addons.md`).
 
+
+- **The sharing exception** shows as one line under "Left as you have it:" on the Other
+  addons' setup page, only where the first-run rule would otherwise have set the thing:
+  "- Location sharing: left off, as you had it", "- QuestieTrace: left on, as you had it". With
+  sharing declined the page no longer says "sharing on" for OpenMap.
+- Nothing lists what a first run replaced. "Switch any part off ... to get back what you had"
+  on page 1 covers it.
+
 ## Easy to break
 
 - The help pages have to fit their window (`Core/IntroWindow.lua` caps the height at the screen's

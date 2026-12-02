@@ -166,7 +166,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - **The other addons' first-time questions are answered for the player** (the owner,
   2026-12-01: "for the 3rd party addons is there any way we can silence/preselect their intro
   windows?").
-  - Only a question that is still open is answered. One the player answered is left.
+  - Only a question that is still open is answered. One the player answered is left. (Not on a
+    first run, since 2026-12-02: see the rule above.)
   - OpenMap's "Share where you are" is on ("openmap should default to sharing location as the
     preselect if possible"). It must stay disclosed: help page, options tooltip, first chat
     line, README, CurseForge description.
@@ -243,7 +244,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   2026-12-02: "create LittleTurtle profile and switch to it", for both). It ends the decision
   of 2026-11-30 that both stay on their own defaults until the owner had set them up by hand.
   - Made once per account, each character switched to it, the profile it was on saved, and
-    back with the switch. The player's own profile is never written.
+    back with the switch. The player's own profile is never written. (A profile that already
+    has the name "LittleTurtle" is taken over on a first run, saved first.)
   - Questie: never switched before `Questie.started` or in combat (Questie reloads the UI), and
     `migrationVersion` is copied into the new profile (its migrations would undo it). Objectives
     come from the game and from Questie, both ("i like the blizzard ones + the questie ones").
@@ -405,7 +407,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     LittleTurtle using only Blizzard's own art, which would need the owner's wording for the
     "no reskins" rule. See `raid-frame-addons.md`, `raid-frame-skin.md` and open item 13.
   - Whether `SpokenAll` stays in the `.toc` (open item 2).
-  - The lettered decisions under open items 6, 8, 9, 10, 12 and 16.
+  - The lettered decisions under open items 6, 8, 9, 10, 12, 16 and 17 (17 has the sharing
+    exception of the first run, which is the assistant's rule until the owner confirms it).
 
 ## The settings of 2026-12-02 (branch `beta5-resume`, not merged, not released)
 
@@ -461,6 +464,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - An in-game session starts with a full restart of the client. Files were added and renamed,
   so `/reload` is not enough.
 - Check first:
+  - The first run (open item 17): `/dump LittleTurtleDB.firstRun` is `account = true` on an
+    install with no saved LittleTurtle data and `false` on the owner's own; with the other
+    addons set up beforehand, a first login leaves none of their own settings in place.
   - The layout's measure of "still exactly what LittleTurtle installed". After a first apply
     and a `/reload`, `/dump LittleTurtleDB.account.ours.layout` must have `layout` and
     `bundle`. On a character v2 set up, `/dump LittleTurtleDB.account.theirs` must not hold

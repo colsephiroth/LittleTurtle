@@ -420,3 +420,5 @@
     the README has them).
   - (h) **Sound.** Music and ambience at 100%, 128 channels and sound in the background are
     kept for the machine by the settings dump: they hold for every character on it.
+
+

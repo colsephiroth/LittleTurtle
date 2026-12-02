@@ -60,6 +60,16 @@
 - To LittleTurtle's OneForAll feature that is the player changing a setting by hand: it stays
   until `/lt oneforall`.
 
+## The first run (2026-12-02)
+
+- A stored profile called "LittleTurtle" that LittleTurtle has no note of (no ledger, and no
+  v1 or v2 record) is replaced by the bundled one on a first run, also for a character that is
+  on it. It is saved whole first (`LittleTurtleDB.account.oneforall.stored`) and put back by
+  the switch; Map marks then forgets what it kept for that name. On an account an earlier
+  version set up it is taken as it is, as before. `setup-framework.md`.
+- Its welcome window: marked as seen only while it is due. An id of another window the player
+  saw is OneForAll's own note and is not written over.
+
 ## Landmarks, and the welcome setup
 
 - OneForAll: `lmFlight`, `lmTransport` and `lmDungeons` are on unless saved as false (`DEFAULTS` in

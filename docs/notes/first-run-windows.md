@@ -241,6 +241,10 @@ Auctionator, Syndicator, QuestieDB, the Spoken audio packs (first research pass,
 
 ## Rules the feature follows
 
+- Since 2026-12-02 the first rule below ("only while open") gives way on a first run: see "The
+  first run" in `other-addons.md` and in `setup-framework.md`. The research in this file is
+  unchanged by it.
+
 - Only while open. A question the player (or an earlier install) answered is left, and nothing is
   recorded for it.
 - Before a write, what the thing held is saved once, nil included:

@@ -645,6 +645,35 @@ python3 tests/harness.py .
     the coordinates written over OpenMap's hold or before its part, the tracker's place or
     lock written into its settings table, Baganator imported over a profile that is there.
 
+
+- **Existing cases.** The cases about v1, v2 and beta records run with their expectations as
+  they were for the first-run rule. Where a case's world stood for an earlier version without
+  holding a record of it (a beta's own first login, "a player who had the addons before this
+  feature", the owner's hand-made Baganator profile), `older()` says so now. Cases that were
+  about a new install with something of the player's in place were split: the old expectation
+  stays under `older()`, and a first-run twin was added. Two comparisons of a v2 record with a
+  record of this version leave out the first-run marks and what a first run writes down of the
+  other addons' answers.
+- **New, at the end of `ADDONS OK` ("The first run")**: a player who had every addon set their
+  own way and every question answered: after the first login everything is LittleTurtle's,
+  each previous value is in the backup, the ledger has what was written and what was found in
+  place, one chat line; a later login writes nothing; hand changes after it are left, also of
+  a thing found in place; a second character; off (every previous value back) and on again;
+  the sharing exception in each state (never asked, yes, no) for OpenMap and for QuestieTrace,
+  with the page's line, `/lt addons`, `/lt defaults`, and with `ns.keepEarlierNo` false; the
+  same player on an earlier version's account; the marks themselves from saved data without
+  marks.
+- **Beside the profiles there**: a Questie profile of LittleTurtle's name (filled, saved, a
+  later login, an update, off, a character already on it, `/lt defaults` on an earlier
+  version's account); a Baganator profile of that name (imported over, saved whole, a second
+  character, `/lt defaults`, off, a failed import); the whole setup over a player's own (a
+  layout and a OneForAll profile of that name, OpenMap, Shortest Path, Questie, the tracking, a
+  character's own unexplored choice), compared value by value with what was there before
+  after everything is switched off; a new character on an earlier version's account.
+- **`/lt defaults`**: after hand changes in every feature and each addon; a feature that is
+  off; combat; the one line; the backups; a second character; everything off afterwards.
+- **OneForAll's notes for its node glow** (`UPDATE OK`): `bundled-data.md` has the cases.
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.

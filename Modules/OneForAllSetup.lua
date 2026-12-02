@@ -10,7 +10,9 @@
 --
 -- Applied once per character and then kept up to date (Core\Setup.lua). The profile the
 -- character was on is remembered, and switching the feature off switches back to it the same
--- way; the LittleTurtle profile stays in OneForAll's list. A stored LittleTurtle profile is not
+-- way; the LittleTurtle profile stays in OneForAll's list. (A profile of that name that was
+-- there before LittleTurtle, on a first run: replaced, saved whole first and put back by the
+-- switch; see Apply.) A stored LittleTurtle profile is not
 -- replaced when another character is set up or when the bundled profile changes: it is brought
 -- up to date value by value, and only where a value is still what LittleTurtle wrote. What
 -- OneForAll added to the profile itself and what the player changed in it are left.
@@ -201,11 +203,22 @@ function M:Apply(state, force)
     -- This character: put on the profile when that is new to it or the player asked. One that
     -- the player has moved to another profile since stays there.
     local verdict = mine:Judge(mine:How(force), "profile", using, true)
-    local switch = force or verdict == "set"
+    -- A stored profile of that name that LittleTurtle has no note of. On a first run
+    -- (Core\Setup.lua) it is the player's own, or what an earlier install left behind: the
+    -- bundled one replaces it, also for a character that is on it already, and the whole
+    -- profile is saved first (LittleTurtleDB.account.oneforall.stored), so that the switch puts
+    -- it back. On an account an earlier version set up it is taken as it is, as before.
+    local takeover = have and account.legacy and not account.was and ns:FirstRun(true)
+    local switch = force or verdict == "set" or takeover
 
-    -- The stored profile. It is written anew when the player asked, or when there is none and
-    -- this character is about to go on it.
-    local fresh = force or (not have and switch)
+    -- The stored profile. It is written anew when the player asked, when there is none and
+    -- this character is about to go on it, or on a first run (above).
+    local fresh = force or (not have and switch) or takeover
+    if takeover then
+        local saved = ns.db.account
+        if type(saved.oneforall) ~= "table" then saved.oneforall = {} end
+        if saved.oneforall.stored == nil then saved.oneforall.stored = Copy(stored) end
+    end
     if not have and not fresh then
         -- The player has deleted it in OneForAll. Nothing to bring up to date.
         mine:Settle("profile", verdict, true)
@@ -318,7 +331,23 @@ end
 -- ledger goes, and a later apply looks at the profile afresh.
 function M:Restore(state)
     local done, message = PutBack(state)
-    if done then ns:Forget(KEY) end
+    if done then
+        -- The profile a first run replaced (see Apply) comes back whole, once, from whichever
+        -- character switches the feature off first.
+        local saved = ns.db.account.oneforall
+        if type(saved) == "table" then
+            local db = OneForAllDB
+            if type(db) ~= "table" then return false, "OneForAll's settings were not found. Is OneForAll installed and enabled?" end
+            if type(saved.stored) == "table" then
+                db.profiles = db.profiles or {}
+                db.profiles[ns.oneForAllProfileName] = Copy(saved.stored)
+                local marks = ns.modules.MapMarks
+                if marks and marks.OneForAllProfileRestored then marks:OneForAllProfileRestored(ns.oneForAllProfileName) end
+            end
+            ns.db.account.oneforall = nil
+        end
+        ns:Forget(KEY)
+    end
     return done, message
 end
 

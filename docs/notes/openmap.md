@@ -242,6 +242,19 @@
 - "Show places to explore" and unexplored areas hidden do not clash: one is an overlay of
   outlines and pins for what is still to find, the other is how unfound areas are drawn.
 
+### The first run and sharing (2026-12-02)
+
+- On a first run LittleTurtle's settings go over what the player had in OpenMap, saved first
+  (`setup-framework.md`). Three things of OpenMap's are special:
+  - "Share where you are": where OpenMap has asked (`shareAsked`) and the player is not
+    sharing, it stays off. The sharing exception, the assistant's rule pending the owner's word
+    (open item 17).
+  - "Send new pins to group" (`pinsShareGroup`): switched on. OpenMap has no question for it
+    and off is its default, so an earlier "no" can't be told from "never looked". `/lt
+    defaults` leaves it off once the player has switched it off after LittleTurtle.
+  - A character's own choice for unexplored areas: switched off on that character's first run,
+    back with the switch (`map-marks.md`).
+
 ### Pins shared with the group: disclosed
 
 - `pinsShareGroup`: a pin the player drops is sent, when its card is closed (Enter, Done, the X,

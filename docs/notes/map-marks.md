@@ -279,6 +279,27 @@
   trainers, hunter pet and warlock demon trainers, spirit healers, profession stations (anvil,
   forge, alchemy lab). A player can switch those on in Questie's menu; LittleTurtle does not.
 
+## The first run (2026-12-02)
+
+- The parts for Shortest Path, Questie, OneForAll's landmarks, OpenMap's settings and the
+  game's tracking already saved and set every thing that is new to LittleTurtle, whatever it
+  held: nothing to change for the owner's "trample" rule (`setup-framework.md`).
+- The one place that held back: a character's own choice for unexplored areas in OpenMap
+  ("Only for this character"). On that character's first run it is switched off
+  (`ApplyOwnUnexplored`), so that the account's value shows; that it was on is saved in the
+  character's backup (`unexploredOwn`) and written in its ledger (`omc.unexploredOwn`), and the
+  switch puts the flag back. OpenMap keeps the choice's value beside the flag, so nothing else
+  has to be saved. A choice made after the first run is the player's and is named on the page
+  as before; on a character an earlier version set up it is never written.
+- `OpenMapDB.worldmap.pinsShareGroup` and the sharing exception: on a first run it is switched
+  on like the other twelve (OpenMap never asks about it and off is its default, so there is no
+  earlier "no" to find). `/lt defaults` leaves it off where LittleTurtle had set it and the
+  player switched it off (`SHARING` in `Modules/MapMarks.lua`, `ns.keepEarlierNo`).
+  `/lt mapmarks` is unchanged: it sets all of the part again.
+- When the OneForAll feature puts back a stored profile its first run had replaced, Map marks
+  forgets what it kept for that profile's name (`OneForAllProfileRestored`), so that nothing of
+  it is written into the player's profile later.
+
 ## The record
 
 - A map marks record has `parts`: for each of `shortestpath`, `tracking`, `questie` and `oneforall`

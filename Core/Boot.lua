@@ -11,6 +11,7 @@ ns:RegisterEvent(boot, "ADDON_LOADED", function(_, _, loadedName)
     ns:UnregisterEvent(boot, "ADDON_LOADED")
     ns:InitDatabase()
     ns:InitModules()
+    ns:NoteFirstRun() -- is this an account LittleTurtle has never set up? (Core\Setup.lua)
     -- What a setup feature has to do before the other addons decide what to show at login
     -- (Core\Setup.lua, "Early"). The saved data and the switches are there from here on.
     ns:RunEarly("loaded")
@@ -23,6 +24,7 @@ end)
 ns:RegisterEvent(boot, "PLAYER_LOGIN", function()
     ns:UnregisterEvent(boot, "PLAYER_LOGIN")
     ns:EnableSavedModules()
+    ns:NoteFirstRun(true) -- and the character
     ns:RunEarly("login")
     ns:StartSetup()
     ns:Debug("loaded version", ns.version)

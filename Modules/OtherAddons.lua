@@ -30,10 +30,22 @@
 -- that switching the feature on in the middle of a session answers what is still open.
 --
 -- The rules, for every thing a prompt writes:
---   Only while it is open. A question is open while the addon's own flag says it was not
---   answered; a setting while LittleTurtle has not set it and it is on the addon's default
---   (Forever Fishing's levels: while none is saved). What the player, or an earlier install,
---   answered is left, and nothing is recorded for it.
+--   On a first run, everything (the owner, 2026-12-02: "on first run of littleturtle we
+--   definitely should trample the other addon's settings with our own since the users may have
+--   already installed some of the addons we're including"). While ns:FirstRun says so
+--   (Core\Setup.lua: an account, or a character, that this version set up first, and /lt
+--   defaults), a thing LittleTurtle has no record of is saved and set whatever it holds, also
+--   a question the player had answered and a setting off its addon's default. One that holds
+--   LittleTurtle's value already is written down as LittleTurtle's (nothing is saved for it),
+--   so that a hand change after the first run is told apart and left. Not written even then
+--   (a thing's `hold`): the sharing exception (ns.keepEarlierNo: OpenMap's sharing after the
+--   player's "no", QuestieTrace's consent once answered), OneForAll's window while it is not
+--   due, and a value of another kind than LittleTurtle's (a later version of the addon).
+--   Otherwise (an account that v1, v2 or a v3 beta set up), only while it is open. A question
+--   is open while the addon's own flag says it was not answered; a setting while LittleTurtle
+--   has not set it and it is on the addon's default (Forever Fishing's levels: while none is
+--   saved). What the player, or an earlier install, answered is left, and nothing is recorded
+--   for it.
 --   Recorded first. What the thing held goes into the backup (first write wins, nil included):
 --   LittleTurtleDB.account.addons[id] = { was = ... } for what the account shares, the
 --   character's record (backup[id]) for Spoken's invitation, which Spoken keeps per profile.
@@ -45,7 +57,7 @@
 --   /lt addons sets the settings again (the sound levels, Spoken's invitation and its four
 --   settings, the notices, the values of Questie's profile), also over the player's own. A
 --   question the player answered is never answered again, and subtitles the player has dragged
---   are not moved.
+--   are not moved. /lt defaults does both (Core\Setup.lua), but for the sharing exception.
 --
 -- Nothing here may break another addon, or raise an error because one changed: every table is
 -- looked at before it is used, every prompt runs in an error trap, and a prompt whose addon,
@@ -425,6 +437,8 @@ end
 --       target(found)         whether the data file has a line for it, and the value it gets
 --                             (nil when that can't be worked out right now)
 --       open(found, live, claimed)  for a setting: true while it is LittleTurtle's to set
+--       hold(found, live)     true while it is not to be written although this is a first run
+--                             or /lt defaults (see the rules above)
 --   setting                   not a question: /lt addons sets it again over the player's own
 --   together                  its things are one answer: put back together or not at all
 --   quiet                     housekeeping at every load: not said in chat
@@ -449,7 +463,10 @@ local PROMPTS = {
             { id = "ofa.welcomeSeen",
               read = function(db) return db.welcomeSeen end,
               write = function(db, value) db.welcomeSeen = value end,
-              target = function() return Line("oneForAll", "welcomeSeen") end },
+              target = function() return Line("oneForAll", "welcomeSeen") end,
+              -- (a window that is not due has nothing to answer: another id there is OneForAll's
+              -- own note of a window the player saw, and writing ours would make it due again)
+              hold = function() return not WelcomeDue() end },
         },
     },
     {
@@ -572,7 +589,9 @@ local PROMPTS = {
                   end
                   QuestieTrace.settings.dataCollectionConsent = value
               end,
-              target = function() return Line("questieTrace", "consent") end },
+              target = function() return Line("questieTrace", "consent") end,
+              -- (the sharing exception: an answer the player gave is theirs, also a "yes")
+              hold = function(_, live) return ns.keepEarlierNo and live ~= nil end },
         },
     },
     {
@@ -600,7 +619,9 @@ local PROMPTS = {
                   return db.presetAsked
               end,
               write = function(db, value) db.presetAsked = value end,
-              target = function() return Line("openMap", "presetAsked") end },
+              target = function() return Line("openMap", "presetAsked") end,
+              -- (nothing there, and not known to be a new install: OpenMap decides at its login)
+              hold = function(_, live) return live == nil end },
         },
     },
     {
@@ -617,7 +638,9 @@ local PROMPTS = {
             { id = "om.friendsShare",
               read = function(db) return db.friendsShare end,
               write = function(db, value) db.friendsShare = value end,
-              target = function() return Line("openMap", "friendsShare") end },
+              target = function() return Line("openMap", "friendsShare") end,
+              -- (the sharing exception: OpenMap has asked, and the player is not sharing)
+              hold = function(db) return ns.keepEarlierNo and db.shareAsked and not db.friendsShare end },
             { id = "om.shareAsked",
               read = function(db) return db.shareAsked end,
               write = function(db, value) db.shareAsked = value end,
@@ -641,7 +664,8 @@ local PROMPTS = {
               write = function(db, value) db.newsSeen = value end,
               target = function() return true, OpenMapNewest() end,
               -- (false is a new install: OpenMap sets the version itself and says nothing)
-              open = function(_, live) return live ~= false end },
+              open = function(_, live) return live ~= false end,
+              hold = function(_, live) return live == false end },
         },
     },
     {
@@ -895,29 +919,44 @@ end
 local function Judge(prompt, found, ours, theirs, store, force)
     local plan = {}
     local open = prompt.open ~= nil and prompt.open(found) and true or false
+    -- The first run (Core\Setup.lua): a thing LittleTurtle has no record of is set whatever it
+    -- holds, and one that has the answer already is written down as LittleTurtle's, so that a
+    -- later hand change is told apart. /lt defaults (`redo`) also sets what the player changed
+    -- after LittleTurtle. Not where the thing holds back (`hold`: the sharing exception, and
+    -- what is no choice of the player's).
+    local first = ns:FirstRun(prompt.shared and true or false)
+    local redo = force and ns:Redoing()
     for _, thing in ipairs(Things(prompt)) do
         local id = thing.id
         local live = thing.read(found)
         local wanted, target = thing.target(found)
         local mine = ours[id]
         local claimed = mine ~= nil or theirs[id] ~= nil or store[id] ~= nil
+        local held = thing.hold ~= nil and thing.hold(found, live) and true or false
+        -- (a value of another kind than the one LittleTurtle writes is a later version of the
+        -- addon: never written over just because this is a first run)
+        local alike = live == nil or type(live) == type(target)
         local verdict
         if not wanted then
             verdict = claimed and "release" or "none"
         elseif target == nil then
             verdict = "wait"
         elseif Same(live, target) then
-            verdict = claimed and "same" or "own"
-        elseif open or (thing.open ~= nil and thing.open(found, live, claimed)) or (force and prompt.setting) then
+            verdict = (claimed or first) and "same" or "own"
+        elseif held then
+            verdict = claimed and "keep" or "own"
+        elseif open or (thing.open ~= nil and thing.open(found, live, claimed)) or (force and prompt.setting) or (redo and alike) then
             verdict = "set"
         elseif mine ~= nil and Same(ns.Fingerprint(live), mine) then
             verdict = "set"
         elseif claimed then
             verdict = "keep"
+        elseif first and alike then
+            verdict = "set"
         else
             verdict = "own"
         end
-        plan[#plan + 1] = { thing = thing, live = live, target = target, verdict = verdict }
+        plan[#plan + 1] = { thing = thing, live = live, target = target, verdict = verdict, held = held }
     end
     return plan
 end
@@ -1043,8 +1082,13 @@ local function StateOf(prompt, state)
         local ours, theirs = View(prompt.shared)
         local plan = Judge(prompt, found, ours, theirs, Store(prompt.shared, false, state) or {}, false)
         local has = {}
-        for _, step in ipairs(plan) do has[step.verdict] = true end
-        local where = has.keep and "theirs" or has.set and "open" or has.wait and "later" or has.same and "ours" or "own"
+        for _, step in ipairs(plan) do
+            has[step.verdict] = true
+            -- (a thing that was held back, the sharing exception say, is not "answered by
+            -- LittleTurtle" because the flag beside it holds LittleTurtle's value)
+            if step.held and step.verdict == "own" then has.spared = true end
+        end
+        local where = has.keep and "theirs" or has.set and "open" or has.wait and "later" or (has.same and not has.spared) and "ours" or "own"
         if prompt.shown then where = prompt.shown(where) end
         return where, found
     end)
@@ -1249,7 +1293,7 @@ end
 -- player has changed since. What each answer writes is in the README.
 function M:Describe(state)
     local applied = state ~= nil and state.status == "applied" and self.enabled
-    local phrases, unset, later, own, ownSeen = {}, {}, {}, {}, {}
+    local phrases, unset, later, own, ownSeen, spared = {}, {}, {}, {}, {}, {}
     local shares = false
     for _, prompt in ipairs(PROMPTS) do
         local where, found = StateOf(prompt, state)
@@ -1275,6 +1319,18 @@ function M:Describe(state)
             own[#own + 1] = prompt.addon
         end
         if prompt.key == "om.share" and (where == "open" or where == "later") then shares = "then" end
+        -- The sharing exception (ns.keepEarlierNo, Core\Setup.lua), where the first run would
+        -- have set it otherwise: said in one line.
+        if where == "own" and ns.keepEarlierNo and ns:FirstRun(true) then
+            local okHeld, held = pcall(function()
+                if prompt.key == "om.share" then return found.shareAsked and not found.friendsShare and "Location sharing: left off, as you had it" end
+                if prompt.key == "trace" then
+                    local settings = type(QuestieTrace) == "table" and QuestieTrace.settings
+                    return type(settings) == "table" and settings.dataCollectionConsent == true and "QuestieTrace: left on, as you had it"
+                end
+            end)
+            if okHeld and held then spared[#spared + 1] = held end
+        end
     end
     -- Baganator's profile (Modules\OtherAddonsBaganator.lua)
     local okBags, bags, welcome = pcall(ns.bags.State, applied)
@@ -1326,6 +1382,7 @@ function M:Describe(state)
     blocks[#blocks + 1] = ns.Listed("Follows at your next login:", later)
     local left = {}
     if #own > 0 then left[1] = "Your changes in " .. Join(own) .. "." end
+    for _, line in ipairs(spared) do left[#left + 1] = line end
     blocks[#blocks + 1] = ns.Listed("Left as you have it:", left)
     return table.concat(blocks, "\n\n")
 end
