@@ -50,6 +50,7 @@ feature's `apply`, which runs every prompt again.
 | Spoken invitation | 10 s after `PLAYER_ENTERING_WORLD` | `db.profile.Contribute.HideFeedback` | `true` | L |
 | Shortest Path what's new | its `PLAYER_LOGIN` | `ShortestPathForeverDB.whatsNew` | `false` | A |
 | Forever Fishing levels | each time its fishing bar opens | `ForeverFishingDB.soundFocusVolumes[cvar]` | 0.2 or the player's level | P |
+| Questie's tracker (not a window; see `questie.md`, "The tracker") | each time the tracker is drawn, first in stage 3 of its start-up | `Questie.db.profile.trackerFontSize*`, `trackerQuestPadding`, `trackerShowPlayButtons` | 12, 12, 14, 8, `false` | L |
 
 ### OneForAll
 
@@ -248,7 +249,7 @@ Auctionator, Syndicator, QuestieDB, the Spoken audio packs (first research pass,
 - Switched off: a thing gets back what it held where it still holds what LittleTurtle wrote. The
   keys of one answer (Questie's four, OpenMap's two for sharing) go back together or not at all.
 - `/lt addons` sets the settings again (fishing levels, Spoken's invitation, Shortest Path's
-  notice). It never answers a question a second time.
+  notice, Questie's tracker). It never answers a question a second time.
 - Every prompt runs in an error trap, and a prompt whose addon, table or function is missing does
   nothing and shows under "Not set" on the help page.
 

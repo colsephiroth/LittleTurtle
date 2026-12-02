@@ -245,6 +245,13 @@
   - (g) the help page always says "Baganator asks once which bag view you want" while Baganator is
     loaded, also after it has asked
   - (h) whether `Spoken` should become an OptionalDep anyway.
+- Questie's tracker (2026-12-01, harness only; `questie.md`, "The tracker"). To do in game:
+  - A new character: the tracker in the new sizes at its first draw, no play buttons.
+  - An existing character: the same at the first login with this version, with one chat line.
+  - A size changed in Questie's options stays over a relog. `/lt addons` sets it again and the
+    tracker redraws at once. The switch off gives Questie's sizes and the buttons back at once.
+  - A tracker the player has sized by hand: whether the larger padding still fits it.
+  - Left with the owner: whether 12, 12, 14 and 8 look right next to the game's tracker.
 
 ## 13. Raid-style party frames (new 2026-12-01)
 

@@ -13,6 +13,8 @@
 - The owner asked: "for the 3rd party addons is there any way we can silence/preselect their intro
   windows?" It writes the answer to each addon's first-time question into that addon's saved
   settings before the addon decides whether to ask, and sets Forever Fishing's sound levels.
+- Since 2026-12-01 it also sets five values of Questie's tracker. They are settings, not answers.
+  The facts are in `questie.md` ("The tracker").
 - **The facts (which setting, when it is read, what was verified in which source file) are in
   `first-run-windows.md`. Read that before changing a prompt; do not copy it in here.**
 
@@ -33,6 +35,8 @@
 | Baganator welcome | Left alone: "for baganator just leave it's popup for now". No hiding, no pre-seeding, no view chosen, its settings not even read |
 | "A newer version is available" (OneForAll `versionNotice`, OpenMap `updateNotice`) | Left alone |
 | Forever Fishing | "preconfigure it to have the other sounds at like 20%ish rather than muted": 20% for music, ambience and dialogue, or the player's own level where that is lower |
+| Questie's tracker, text sizes | "font size/style wise can we make the sizing more like the default tracker?", and "i want questies tracker" (it stays on): titles and objectives 12, header 14, padding 8 |
+| Questie's tracker, play buttons | "yeah i want that spoken button on the quests gone": `trackerShowPlayButtons = false` |
 
 ## How it is built
 
@@ -43,8 +47,12 @@
   the things it writes. The pass runs every prompt again, so switching the feature on in mid-session
   answers what is still open.
 - **Only while open.** A question the player or an earlier install answered is left, and nothing is
-  recorded. So a v1 or v2 player keeps every choice; for them the feature sets the three settings
-  (Spoken's invitation, Shortest Path's notice, the fishing levels) and says so in one line.
+  recorded. So a v1 or v2 player keeps every choice; for them the feature sets the settings
+  (Spoken's invitation, Shortest Path's notice, the fishing levels, Questie's tracker) and says so
+  in one line.
+- **A setting** (`setting = true`) is not a question. Each of its things has its own `open`:
+  LittleTurtle's to set while LittleTurtle has not set it before and it is on the addon's
+  default. `/lt addons` sets it again over the player's own.
 - **Saved and put back.**
   - `LittleTurtleDB.account.addons[id] = { was = value }` (an empty table for nil), Spoken's
     invitation in the character's record, the written value in the ledger.
@@ -52,6 +60,29 @@
     of one answer together or not at all.
   - This is stricter than the other features, which put every backup back.
 - **`/lt addons`** sets the settings again and never answers a question a second time.
+- **Questie's tracker** is two prompts, `q.tracker` (the four sizes) and `q.play` (the play
+  buttons), so that the help page can say each by itself. Both are written at "login".
+  - Why "login" and not "loaded": at PLAYER_LOGIN every addon has loaded, so Questie's settings
+    are real whatever the load order. Questie's start-up only begins in its own PLAYER_LOGIN
+    handler, on a later frame, and the tracker is built far into it. So the values are there
+    before the first draw, whichever handler the game runs first, and Questie is not called.
+  - Written later (the switch or `/lt addons` in mid-session, a restore), Questie is told with
+    `QuestieLoader:ImportModule("QuestieTracker"):Update()`, in an error trap, only when
+    `Questie.started == true` and not in combat.
+  - While Questie is still starting the values are written and the call is skipped. That is
+    unlike its chooser, which waits for the next login: nothing reads these values but the
+    tracker's own draw.
+  - A missing or failing `Update` is not an error, asks for no reload, and is not said on the
+    help page. Questie reads the values at its next redraw (any quest change).
+- **A new setting on a record that exists** (v3-beta1 has the feature without the tracker):
+  - The early phase runs every prompt at every login, so the values are written at
+    PLAYER_LOGIN with no look at the record. That is what gives the right first draw.
+  - The data file's signature has changed, so the pass brings the feature up to date. What the
+    early phase wrote is counted there (`told.early` in `M:Apply`), which gives the one line
+    "brought up to date: Other addons.".
+  - v1 and v2 have no record of this feature: it is applied for the first time, with its usual
+    line, which now names Questie.
+  - Nothing is written, saved or said for a value the player had already changed.
 - **OneForAll's news** have no setting: its `ShowNews` function is replaced by one that does nothing
   from ADDON_LOADED until 10 seconds after PLAYER_LOGIN. Nothing is saved for it.
 - **Never breaks another addon.** Every prompt runs in `pcall`; a missing addon, table or function
@@ -66,7 +97,14 @@
 - OpenMap's `presetAsked` is nil, not false, on a new install at ADDON_LOADED; it is recorded and
   put back as false.
 - Questie is not written while it is starting (`Questie.started == false`), and `questPOI` not in
-  combat: both wait for the next login.
+  combat: both wait for the next login. That is its chooser. Its tracker values are written at
+  any time; only the call into Questie is held back.
+- A tracker thing is open only while `not claimed and live == Questie's default`. Without
+  `not claimed`, a player who sets a size back to Questie's default gets it overwritten at the
+  next login.
+- The tracker's defaults are in `Modules/OtherAddons.lua` (`TrackerThing`), not in the data
+  file. A Questie that changes a default makes that value "the player's own": it is then left.
+- A tracker key that Questie does not have (nil) is not written.
 - The sharing disclosure. The harness asserts it on the page, in the chat line and in both docs.
 - `tests/harness.py` models every one of these addons from the notes (`world.prompts`). When an
   addon changes, change the notes, the mock and the prompt together.

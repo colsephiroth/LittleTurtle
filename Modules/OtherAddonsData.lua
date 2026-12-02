@@ -1,5 +1,6 @@
 -- LittleTurtle: what the other addons are told so that a new player is not met by a row of
--- first-time windows, and how Forever Fishing mixes the other sounds while fishing.
+-- first-time windows, how Forever Fishing mixes the other sounds while fishing, and how
+-- Questie's tracker is sized.
 -- Modules\OtherAddons.lua writes every line below into the other addon's saved settings and puts
 -- back what was there before; this file only says what the answers are. A line taken out is a
 -- question (or a setting) the feature leaves to the player.
@@ -26,6 +27,21 @@ ns.otherAddons = {
         iconTheme = "blizzard",
         enableObjectives = false,
         questPOI = "1",
+    },
+
+    -- Questie's tracker, which replaces the game's: the text sizes of the game's own tracker
+    -- (the owner: "can we make the sizing more like the default tracker?"). Quest titles and
+    -- objectives 12 (Questie's default 10), the header 14 (12), and 8 between quests (4; the
+    -- gap is this plus 2). And no play button before each quest title, which Questie shows
+    -- while Spoken is loaded (the owner: "i want that spoken button on the quests gone").
+    -- Settings, not answers: /lt addons sets them again. The zone lines, the fonts, the
+    -- outline, the colours, the backdrop and the tracker's size are not touched.
+    questieTracker = {
+        trackerFontSizeQuest = 12,
+        trackerFontSizeObjective = 12,
+        trackerFontSizeHeader = 14,
+        trackerQuestPadding = 8,
+        trackerShowPlayButtons = false,
     },
 
     -- QuestieTrace, the data-collection addon that comes inside Questie's download: no.

@@ -210,6 +210,21 @@ python3 tests/harness.py .
     levels; addons arriving or updating, a later version of the data, an account v2 set up; every
     piece of an addon missing or raising an error; the page's states and its worst case; Map marks'
     quest line; the early phase; the `.toc`; the docs.
+  - Questie's tracker (2026-12-01). The mock: `trackerDefaults` in Questie's profile,
+    `trackerShows` (what the tracker was last drawn with; first at the end of Questie's
+    start-up), `questieTracker.Update` counted in `trackerUpdates`, with `trackerError`,
+    `trackerEarly` and `trackerInCombat`.
+    - The five values with their backup and ledger entries; written at PLAYER_LOGIN and not
+      before; the first draw with them and no call; nothing else of the tracker written.
+    - A beta record (the data without the tracker, as `newVersion`): set at the next login, one
+      line, the help window shut, once; its second character first; a player with sizes of their
+      own (nothing written or said). A v2 account. A player who had answered everything.
+    - One size chosen before LittleTurtle; hand changes afterwards (also back to Questie's
+      default) left, remembered, named on the page; `/lt addons`; the switch, value by value;
+      switched on in mid-session.
+    - `Update` missing, raising an error, the loader failing: no error, no reload, the page as
+      usual. Questie still starting. Combat. Questie missing, arriving, gone at the switch. A
+      Questie without a key, or with a value of another kind. A later version of the data.
 - `PARTY OK`: party quest sharing.
   - The Share button and the left-click as before.
   - The right-click (2026-12-01): sharing off and on through the module's saved switch, the options
@@ -309,6 +324,16 @@ python3 tests/harness.py .
   tutorials let go only with or only without a ledger, written whatever they hold, a restore or an
   apply that writes them, a second chat line, the `off` line or the page's sentence back, the
   README's lines, ...): all 30 failed.
+
+- And for Questie's tracker (2026-12-01) with 52 (a prompt at the load or in the pass, not a
+  setting, per character, no redraw or a redraw while starting, in combat, untrapped, with a
+  reload asked, through another module; `open` without "not set before" or always; a wrong
+  default, value, key or id; a value dropped or added in the data, ...): 48 failed at the first
+  run.
+  - Two of the four that passed got tests and fail now: the play buttons written at the load,
+    and a key Questie does not have made by `/lt addons`.
+  - Two can't be seen: the check that `Update` is a function (the error trap repeats it), and
+    a thing in the code with no line in the data file (it does nothing).
 
 ## CI
 

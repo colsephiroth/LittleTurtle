@@ -23,7 +23,8 @@ should have shipped with.
 - Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap and Forever Fishing.
   They are installed alongside, and LittleTurtle still loads without them. They stay on their own
   settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and
-  OpenMap, and the first-time answers and fishing sound levels that the Other addons step sets.
+  OpenMap, and the first-time answers, fishing sound levels and tracker text sizes that the Other
+  addons step sets.
 
 ## Install
 
@@ -49,7 +50,7 @@ A few seconds after a character's first login, once the world has loaded and you
 | Game settings | Shows action bars 2 and 3 and sets the game options listed under Game settings | The old value of every option it changes, and whether the bars were shown |
 | OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
 | Map marks | Gives each kind of mark one addon (see Map marks) | The old value of every setting it changes |
-| Other addons | Answers the other addons' first-time questions and sets Forever Fishing's sound levels (see Other addons) | What each of those settings held |
+| Other addons | Answers the other addons' first-time questions, and sets Forever Fishing's sound levels and Questie's tracker (see Other addons) | What each of those settings held |
 
 - Other addons also acts earlier than that: while the game loads LittleTurtle and at login, which
   is when the other addons decide whether to show their first-time windows.
@@ -143,6 +144,8 @@ judges each thing against that:
   before LittleTurtle, unless you have changed them yourself since.
 - The Other addons step is new as a whole. It is applied at your first login with it, and only
   answers what you have not answered yourself.
+- Questie's tracker gets its new text sizes and loses its play buttons at your next login, also on
+  a character that is already set up.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
   `/lt keybinds`.
 
@@ -478,8 +481,8 @@ you switch them on in Questie's own menu:
 ## Other addons
 
 The addons LittleTurtle installs each greet a new player with a window, a question or a line in
-chat. The Other addons step answers them before they are asked, and sets one thing in Forever
-Fishing:
+chat. The Other addons step answers them before they are asked. It also sets two things nobody
+asks about: Forever Fishing's sound levels and the look of Questie's quest tracker:
 
 | Addon | What it would show or do | What LittleTurtle sets |
 | --- | --- | --- |
@@ -494,6 +497,8 @@ Fishing:
 | Spoken | An invitation in chat to rate voices, at every login | Hidden |
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
+| Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |
+| Questie | A play button before each quest in its tracker, while Spoken is loaded | No play buttons |
 
 Location sharing:
 
@@ -508,6 +513,7 @@ Left alone:
 
 - Baganator's welcome is left alone. It asks once which bag view you want.
 - The "a newer version is available" notices of OneForAll and OpenMap.
+- The rest of Questie's tracker: its fonts, colours, zone lines, background, place and size.
 - QuestieTrace says in chat at every login that data collection is disabled. It has no setting
   that hides that line.
 
@@ -518,6 +524,10 @@ Good to know:
 - The other addons decide while the game logs you in, so these answers are given earlier than
   LittleTurtle's other steps: when the game loads LittleTurtle, and at login. Forever Fishing's
   levels are set with the other steps, a few seconds after the world has loaded.
+- Questie's tracker is set at login too, before Questie draws it. A tracker value is only set
+  while it is on Questie's own default. A size you chose yourself is left.
+- To get the play buttons back: Questie's options > Tracker > "Show Play Buttons". The sizes are
+  on the same page.
 - What each setting held is saved first. Switching Other addons off puts it back, but only where
   it still holds what LittleTurtle wrote. The addons then ask again: OpenMap on its map, the others
   at your next login.
@@ -525,9 +535,9 @@ Good to know:
   sharing off yourself, its question stays answered.
 - An answer you change later is yours. LittleTurtle leaves it, and the help window names the addon
   under "Left as you have it".
-- `/lt addons` answers what is still open and sets the three settings again, also where you
-  changed them: Forever Fishing's levels, Spoken's invitation and Shortest Path's notice. A
-  question you answered yourself is never answered again.
+- `/lt addons` answers what is still open and sets the settings again, also where you changed
+  them: Forever Fishing's levels, Spoken's invitation, Shortest Path's notice, and the sizes and
+  play buttons of Questie's tracker. A question you answered yourself is never answered again.
 - The answers are for the whole account. Spoken's invitation is the exception: Spoken keeps it per
   profile, so each character gets it at its first login.
 - Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your

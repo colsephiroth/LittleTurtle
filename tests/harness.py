@@ -346,6 +346,7 @@ function newWorld()
   QuestieTrace, QuestieTraceCore, ForeverFishing, ForeverFishingDB, SpokenEnv, BAGANATOR_CONFIG = nil, nil, nil, nil, nil, nil
   ofaWelcomeId, ofaNewsId, openMapVersion, spfVersion, ffSchema, questieSlow = "6.0.0", "6.5.0", "v0.8.15", "1.51.2", 6, 5
   questieThemeError, questieResetError, baganatorTouched, promptsTweak = nil, nil, 0, nil
+  trackerError = nil
 end
 
 -- A new session on a character. Options for a character's first login: class, set (2 = its own
@@ -403,7 +404,8 @@ function login(name, o)
     QuestieLoader = { ImportModule = function(self, name)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
       return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate,
-        QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil })[name] or { private = {} }
+        QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil,
+        QuestieTracker = world.prompts and questieTracker or nil })[name] or { private = {} }
     end }
   end
   -- OpenMap, where installed: one table of settings for the account, in which it fills in what
@@ -428,6 +430,7 @@ function login(name, o)
   end
   -- the other addons that load before LittleTurtle, as they are once their own ADDON_LOADED has run
   shown, questieThemes, questieResets, questieShows, questieInCombat = {}, 0, 0, nil, false
+  trackerUpdates, trackerShows, trackerStarted, trackerInCombat, trackerEarly = 0, nil, false, false, false
   if world.prompts then promptsEarly(c, o) end
   trackingReady = o.tracking ~= false
   painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
@@ -653,6 +656,26 @@ questieQuest = { SmoothReset = function(self)
   if questieResetError then error(questieResetError) end
   questieResets = questieResets + 1; questieDraws()
 end }
+-- Questie's tracker (12.16.0 and 12.17.0). Its own defaults for the five values LittleTurtle
+-- sets, as its settings object hands them out. It is first drawn during Questie's start-up, with
+-- the values its profile has then (`trackerShows`). QuestieTracker:Update() is what its own
+-- sliders and its "Show Play Buttons" checkbox call; not a public function. It does nothing
+-- before the tracker has started or in combat, and the next draw reads the profile anyway.
+trackerDefaults = { trackerFontSizeQuest = 10, trackerFontSizeObjective = 10, trackerFontSizeHeader = 12, trackerQuestPadding = 4, trackerShowPlayButtons = true,
+  trackerFontSizeZone = 12, trackerFontQuest = "Friz Quadrata TT", trackerFontOutline = "", trackerBackdropEnabled = false, trackerEnabled = true, TrackerWidth = 0, TrackerHeight = 0 }
+local function trackerDraws()
+  local profile = Questie.db.profile
+  trackerShows = { quest = profile.trackerFontSizeQuest, objective = profile.trackerFontSizeObjective, header = profile.trackerFontSizeHeader,
+    padding = profile.trackerQuestPadding, play = profile.trackerShowPlayButtons }
+end
+questieTracker = { Update = function(self, onlyIfChanged)
+  assert(self == questieTracker and onlyIfChanged == nil, "QuestieTracker:Update()")
+  trackerUpdates = trackerUpdates + 1
+  if trackerError then error(trackerError) end
+  if not trackerStarted then trackerEarly = true return end
+  if combat then trackerInCombat = true return end
+  trackerDraws()
+end }
 -- a click on one of the chooser's three buttons
 function questieChoose(theme) Questie.db.global.tutorialObjectiveTypeChosen = true; questieUtils.ExecuteTheme(nil, theme) end
 -- /ofa news and /ofa setup: OneForAll looks the function up when the command is typed
@@ -720,6 +743,7 @@ function promptsEarly(c, o)
   if world.addons.Questie then
     if world.questie.iconTheme == nil then world.questie.iconTheme = "questie" end
     if world.questie.enableObjectives == nil then world.questie.enableObjectives = true end
+    for name, value in pairs(trackerDefaults) do if world.questie[name] == nil then world.questie[name] = value end end
     world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
     Questie.db.global, Questie.started = world.questieGlobal, nil
   end
@@ -766,6 +790,7 @@ function promptsLogin(o)
     C_Timer.After(questieSlow, function()
       pcall(function()   -- (a test may have broken its settings: that Questie shows nothing)
         questieDraws()
+        trackerDraws(); trackerStarted = true   -- (its tracker is drawn for the first time)
         if C_CVar.GetCVar("questPOI") ~= nil and not Questie.db.global.tutorialObjectiveTypeChosen then show("questieChooser") end
       end)
       Questie.started = true
@@ -5182,6 +5207,13 @@ do
   local function theirs() return (LittleTurtleDB.account.theirs or {}).addons end
   local function map() return world.openmap.worldmap end
   local function levels() return ForeverFishing.db.soundFocusVolumes end
+  -- Questie's tracker: its own defaults, and what LittleTurtle sets (the sizes of the game's tracker, no play buttons)
+  local trackerOwn = { quest = 10, objective = 10, header = 12, padding = 4, play = true }
+  local trackerSet = { quest = 12, objective = 12, header = 14, padding = 8, play = false }
+  local trackerKeys = { quest = "trackerFontSizeQuest", objective = "trackerFontSizeObjective", header = "trackerFontSizeHeader", padding = "trackerQuestPadding", play = "trackerShowPlayButtons" }
+  local function tracker() local now = {} for short, name in pairs(trackerKeys) do now[short] = world.questie[name] end return now end
+  -- (a player's own Questie settings, with the tracker as LittleTurtle sets it)
+  local function withTracker(questie) for short, name in pairs(trackerKeys) do questie[name] = trackerSet[short] end return questie end
   local function line() assert(#chat <= 1, "more than one line in chat: "..table.concat(chat, " | ")) return chat[1] or "" end
   -- what the other addons have saved, as plain data
   local function saved()
@@ -5197,6 +5229,7 @@ do
   openTheMap(); assert(shown.openMapPreset == 1 and shown.openMapShare == nil, "OpenMap's first question, on the map")
   openMapChoose(false); openTheMap(); assert(shown.openMapShare == 1, "then its second"); openMapAnswer(false)
   questieChoose("questie")
+  identical(trackerShows, trackerOwn, "Questie's tracker in its own sizes, with play buttons"); identical(tracker(), trackerOwn)
   assert(account() == nil and st("addons") == nil and mine() == nil and baganatorTouched == 0, "and LittleTurtle has no part in it")
   login("Aly"); identical(shown, { ofaNews = 1, traceConsent = 1, spokenInvite = 1 }, "and at the second: OneForAll's news; QuestieTrace and Spoken's line again")
   assert(ForeverFishing.db.soundFocusVolumes == nil); ffOpenBar()
@@ -5212,7 +5245,7 @@ do
   local realLogin = promptsLogin
   promptsLogin = function(o)
     atLogin = plain({ welcomeSeen = OneForAllDB.welcomeSeen, quiet = OneForAll.ShowNews ~= ofaOwnNews, trace = QuestieTrace, map = OpenMapDB.worldmap, spf = ShortestPathForeverDB.whatsNew,
-      chosen = Questie.db.global.tutorialObjectiveTypeChosen, theme = Questie.db.profile.iconTheme, welcomed = world.spoken.global.Welcomed, ff = ForeverFishingDB == nil,
+      chosen = Questie.db.global.tutorialObjectiveTypeChosen, theme = Questie.db.profile.iconTheme, title = Questie.db.profile.trackerFontSizeQuest, play = Questie.db.profile.trackerShowPlayButtons, welcomed = world.spoken.global.Welcomed, ff = ForeverFishingDB == nil,
       record = st("addons") ~= nil, chars = count(LittleTurtleDB.chars) })
     realLogin(o)
   end
@@ -5223,11 +5256,13 @@ do
   assert(atLogin.map.presetAsked == true and atLogin.map.friendsShare == true and atLogin.map.shareAsked == true and atLogin.spf == false, "OpenMap's two answers, and Shortest Path's notice")
   -- and not yet: what is decided later (Questie, Spoken: at PLAYER_LOGIN), and nothing of the
   -- character's, who is not known then; Forever Fishing's saved table is not made for it
-  assert(atLogin.chosen == false and atLogin.theme == "questie" and atLogin.welcomed == nil and atLogin.ff == true and atLogin.record == false and atLogin.chars == 0,
+  assert(atLogin.chosen == false and atLogin.theme == "questie" and atLogin.title == 10 and atLogin.play == true and atLogin.welcomed == nil and atLogin.ff == true and atLogin.record == false and atLogin.chars == 0,
     "nothing of Questie, Spoken or Forever Fishing, and no record of a character, before PLAYER_LOGIN")
   -- At PLAYER_LOGIN: Questie and Spoken, before the world has loaded; the rest waits for the pass
   assert(world.questieGlobal.tutorialObjectiveTypeChosen == true and world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and world.cvars.questPOI == "1", "Questie: Blizzard objectives")
   assert(world.spoken.global.Welcomed == true and me.spoken.Contribute.HideFeedback == true and me.spoken.Contribute.HideButtons == false, "Spoken: welcomed, the invitation hidden")
+  -- Questie's tracker: written before Questie's start-up has drawn it, and Questie is not called
+  identical(tracker(), trackerSet, "Questie's tracker: the five values, at PLAYER_LOGIN"); assert(trackerShows == nil and trackerUpdates == 0 and Questie.started ~= true)
   assert(ForeverFishing.db.soundFocusVolumes == nil and account()["ff.Sound_MusicVolume"] == nil, "Forever Fishing: nothing before the pass")
   -- the character's record exists from PLAYER_LOGIN on (without it, switching off before the
   -- pass could not put anything back), and counts as not applied yet
@@ -5240,6 +5275,10 @@ do
   assert(world.ofa.welcomeSeen == "6.0.0" and OneForAll.WelcomeDue() == false and world.ofa.newsSeen == nil and OneForAll.ShowNews == ofaOwnNews, "and its own news function is back after the quiet seconds")
   -- Questie started with the answer, so nothing had to be redrawn
   identical(questieShows, { objectives = false, theme = "blizzard", poi = "1" }, "Questie started with it"); assert(questieThemes == 0 and questieResets == 0 and Questie.started == true)
+  -- and its tracker was first drawn with the sizes of the game's tracker and no play buttons;
+  -- nothing else of the tracker's was written
+  identical(trackerShows, trackerSet, "the tracker's first draw"); assert(trackerUpdates == 0, "which needed no call")
+  for name, value in pairs(withTracker(copy(trackerDefaults))) do assert(world.questie[name] == value, "Questie's "..name.." is "..tostring(world.questie[name])) end
   -- QuestieTrace kept the answer through its own start, in its own table
   identical(QuestieTrace, { schemaVersion = 22, settings = { debug = false, dataCollectionConsent = false } }, "QuestieTrace")
   -- OpenMap: nothing asked on the map, and the place is shared
@@ -5256,10 +5295,13 @@ do
   -- already: not written, not saved.
   local backup = { ["ofa.welcomeSeen"] = {}, ["q.chosen"] = { was = false }, ["q.iconTheme"] = { was = "questie" }, ["q.enableObjectives"] = { was = true }, ["qt.consent"] = {},
     ["om.presetAsked"] = { was = false }, ["om.friendsShare"] = { was = false }, ["om.shareAsked"] = {}, ["spoken.Welcomed"] = {}, ["sp.whatsNew"] = { was = true },
-    ["ff.Sound_MusicVolume"] = {}, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {} }
+    ["ff.Sound_MusicVolume"] = {}, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {},
+    ["qtk.trackerFontSizeQuest"] = { was = 10 }, ["qtk.trackerFontSizeObjective"] = { was = 10 }, ["qtk.trackerFontSizeHeader"] = { was = 12 }, ["qtk.trackerQuestPadding"] = { was = 4 },
+    ["qtk.trackerShowPlayButtons"] = { was = true } }
   local written = { ["ofa.welcomeSeen"] = "6.0.0", ["q.chosen"] = true, ["q.iconTheme"] = "blizzard", ["q.enableObjectives"] = false, ["qt.consent"] = false,
     ["om.presetAsked"] = true, ["om.friendsShare"] = true, ["om.shareAsked"] = true, ["spoken.Welcomed"] = true, ["sp.whatsNew"] = false,
-    ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2 }
+    ["ff.Sound_MusicVolume"] = 0.2, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2,
+    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false }
   identical(account(), backup, "the account's backup"); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }, "the character's")
   identical(mine(), written, "the account's ledger: what LittleTurtle wrote"); identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "the character's")
   assert(theirs() == nil and st("addons").theirs == nil and st("addons").status == "applied" and status("addons") == "applied")
@@ -5272,7 +5314,7 @@ do
   local fullPage = {
     "Set for you in the other addons, so they don't ask:",
     "- OneForAll: setup window skipped, news popup off",
-    "- Questie: Blizzard objectives",
+    "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons",
     "- QuestieTrace: no data collection",
     "- OpenMap: its own map style, sharing on, what's new quiet",
     "- Spoken: welcome skipped, feedback invitation hidden",
@@ -5347,7 +5389,9 @@ do
   -- A player who had the addons before this feature, and has answered everything their own way:
   -- Questie's objectives, QuestieTrace allowed, OpenMap's "Classic" map and no sharing, and a
   -- music level of their own for fishing. Nothing they chose is changed, and nothing recorded
-  -- for it. What is set are the three settings nobody had been asked about.
+  -- for it. What is set are the settings nobody had been asked about: Spoken's invitation,
+  -- Shortest Path's notice, the fishing levels, and Questie's tracker, which they had left on
+  -- Questie's defaults.
   fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly")
   questieChoose("questie"); QuestieTrace.settings.dataCollectionConsent = true; openTheMap(); openMapChoose(true); openTheMap(); openMapAnswer(false)
   ForeverFishing.db.soundFocusVolumes = { Sound_MusicVolume = 0.5 }
@@ -5355,19 +5399,27 @@ do
   assert(world.cvars.questPOI == "0" and world.questie.iconTheme == "questie" and map().icons == false)
   LittleTurtleDB.enabled.OtherAddons = nil   -- as saved by a version that had no such feature: it is on by default
   openMapVersion = "v0.8.16"; answered.openmap.worldmap.newsSeen = "v0.8.16"   -- (and OpenMap was updated meanwhile: its news are kept quiet, without a word)
-  login("Aly")
+  local ownQuestie = copy(answered.questie); withTracker(answered.questie)
+  login("Aly", { wait = false })
+  identical(tracker(), trackerSet, "the tracker's values are there at PLAYER_LOGIN, before Questie draws it"); runTimers()
+  identical(trackerShows, trackerSet, "an existing install: the tracker is drawn with them at this login"); assert(trackerUpdates == 0)
   identical(shown, { traceCollects = 1 }, "nothing asked; QuestieTrace collects, as the player allowed")
   local now = saved()
   for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], answered[part], "the player's own "..part) end
   assert(world.spoken.global.Welcomed == true and me.spoken.Contribute.HideFeedback == true and world.spf.whatsNew == false, "set: Spoken's invitation, Shortest Path's notice")
   identical(levels(), { Sound_MusicVolume = 0.5, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "and the two levels that were not saved; the player's own stays")
-  identical(account(), { ["sp.whatsNew"] = { was = true }, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {}, ["om.newsSeen"] = { was = "v0.8.15" } }, "only what was written is saved")
-  identical(mine(), { ["sp.whatsNew"] = false, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2, ["om.newsSeen"] = "v0.8.16" }); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
-  assert(chat[1]:find("Other addons|r - set up for you: Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
+  identical(account(), { ["sp.whatsNew"] = { was = true }, ["ff.Sound_AmbienceVolume"] = {}, ["ff.Sound_DialogVolume"] = {}, ["om.newsSeen"] = { was = "v0.8.15" },
+    ["qtk.trackerFontSizeQuest"] = { was = 10 }, ["qtk.trackerFontSizeObjective"] = { was = 10 }, ["qtk.trackerFontSizeHeader"] = { was = 12 }, ["qtk.trackerQuestPadding"] = { was = 4 },
+    ["qtk.trackerShowPlayButtons"] = { was = true } }, "only what was written is saved")
+  identical(mine(), { ["sp.whatsNew"] = false, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2, ["om.newsSeen"] = "v0.8.16",
+    ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false })
+  identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
+  assert(chat[1]:find("Other addons|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
   -- its page lists what LittleTurtle did, and says nothing of a sharing that is off
   reads(helpPage("Other addons"), {
     "Set for you in the other addons, so they don't ask:",
     "- OneForAll: news popup off",
+    "- Questie: tracker text sized like the game's, no play buttons",
     "- OpenMap: what's new quiet",
     "- Spoken: feedback invitation hidden",
     "- Shortest Path: what's new off",
@@ -5385,6 +5437,7 @@ do
   -- and switching it off gives the level back
   lt("disable addons"); identical(levels(), { Sound_MusicVolume = 0.5 }, "the player's level again, the other two gone"); assert(world.spf.whatsNew == true and me.spoken.Contribute.HideFeedback == false)
   answered.openmap.worldmap.newsSeen = "v0.8.15"   -- (OpenMap's news are unseen again, as they were)
+  answered.questie = ownQuestie                     -- (and Questie's tracker has Questie's sizes and its play buttons again)
   now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], answered[part], "after switching off, the player's own "..part) end
 
   -- Changed by the player afterwards ------------------------------------------------------------
@@ -5496,10 +5549,15 @@ do
   assert(Questie.started == false); lt("enable addons")
   assert(world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and questieThemes == 0, "Questie is left alone while it starts")
   assert(world.ofa.welcomeSeen == "6.0.0" and map().friendsShare == true and world.spoken.global.Welcomed == true, "the others are answered")
-  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Questie's objective question", 1, true) and not helpPage("Other addons"):find("- Questie:", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Questie's objective question", 1, true) and not helpPage("Other addons"):find("Blizzard objectives", 1, true), helpPage("Other addons"))
+  -- Its tracker is another matter: the values are only read when the tracker is drawn, so they
+  -- are written at once, and Questie is not called while it starts. It draws with them when it gets there.
+  identical(tracker(), trackerSet, "the tracker's values are written while Questie starts"); assert(trackerUpdates == 0 and trackerShows == nil and ns.reloadNeeded == false, "and Questie is not called")
+  assert(helpPage("Other addons"):find("\n- Questie: tracker text sized like the game's, no play buttons\n", 1, true), helpPage("Other addons"))
   intro().close:Click(); runTimers(); assert(shown.questieChooser == 1, "its chooser comes up, this once")
+  identical(trackerShows, trackerSet, "the tracker's first draw has them"); assert(trackerUpdates == 0 and not trackerEarly)
   login("Aly"); assert(shown.questieChooser == nil and world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and account()["q.iconTheme"].was == "questie", "the next login answers it")
-  assert(helpPage("Other addons"):find("\n- Questie: Blizzard objectives\n", 1, true) and not helpPage("Other addons"):find("Follows", 1, true))
+  assert(helpPage("Other addons"):find("\n- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons\n", 1, true) and not helpPage("Other addons"):find("Follows", 1, true))
   -- A login in combat with the game's own objectives switched off: that setting is not changed
   -- in combat, and an answer is not given by half. Questie asks; the other answers are tables
   -- only, and are given.
@@ -5574,6 +5632,127 @@ do
   assert(ForeverFishingDB == nil and account()["ff.Sound_MusicVolume"] == nil and #errors == 0)
   assert(helpPage("Other addons"):find("\n\nNot set:\n- Forever Fishing's sound levels: not in this version of it.", 1, true), helpPage("Other addons"))
 
+  -- Questie's tracker ---------------------------------------------------------------------------
+  -- The owner (2026-12-01): "can we make the sizing more like the default tracker?", and of the
+  -- play button before each quest: "i want that spoken button on the quests gone". Five values
+  -- of Questie's profile, as settings. (A new install, an account v2 set up, a player with
+  -- answers of their own and Questie still starting are above.)
+  identical(ns.otherAddons.questieTracker, { trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerShowPlayButtons = false }, "the five values, and no other")
+  local function qtk(short) return "qtk."..trackerKeys[short] end
+  local function trackerLine() return helpPage("Other addons"):match("\n(%- Questie:[^\n]*)\n") end
+  -- An install of the beta (v3-beta1 had the feature, without this): its record exists. The
+  -- next login writes the values at PLAYER_LOGIN, Questie draws its tracker with them, and the
+  -- pass says its one line. No command, no help window, once.
+  local function beta(ns) ns.otherAddons.questieTracker = nil end
+  fresh(); LittleTurtleDB = copy(only); newVersion = beta; login("Aly"); intro().close:Click(); logout()
+  identical(tracker(), trackerOwn, "(the beta set nothing of the tracker's)"); assert(account()[qtk("quest")] == nil and st("addons").status == "applied" and trackerLine() == "- Questie: Blizzard objectives")
+  local betaRecord = plain(LittleTurtleDB)
+  newVersion = nil; login("Aly", { wait = false })
+  identical(tracker(), trackerSet, "a beta record: written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
+  runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with them"); assert(trackerUpdates == 0 and #errors == 0)
+  assert(line():find("brought up to date: Other addons. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
+  for short in pairs(trackerKeys) do assert(account()[qtk(short)].was == trackerOwn[short] and mine()[qtk(short)] == trackerSet[short], short.." saved first, and in the ledger") end
+  assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
+  logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0, "once")
+  -- the beta's second character, logging in first with this version: the same, once for the account
+  LittleTurtleDB = copy(betaRecord); for short, name in pairs(trackerKeys) do world.questie[name] = trackerOwn[short] end
+  login("Bo"); identical(trackerShows, trackerSet); assert(chat[1]:find("set up for you: Questie and Spoken.", 1, true), chat[1])
+  login("Aly"); assert(#chat == 0 and mine()[qtk("header")] == 14, "the first character has nothing left to do, and says nothing")
+  -- a beta player who had sized the tracker themselves and switched the buttons off: nothing is
+  -- written, nothing recorded, nothing said
+  LittleTurtleDB = copy(betaRecord); local own = { quest = 16, objective = 14, header = 18, padding = 2, play = false }
+  for short, name in pairs(trackerKeys) do world.questie[name] = own[short] end
+  login("Aly"); identical(tracker(), own, "the player's own sizes stay"); assert(#chat == 0 and account()[qtk("quest")] == nil and mine()[qtk("play")] == nil and (theirs() or {})[qtk("quest")] == nil)
+  assert(trackerLine() == "- Questie: Blizzard objectives", "and the page does not claim them: "..tostring(trackerLine()))
+  -- one size chosen before LittleTurtle: that one is left, the others are set
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questie.trackerFontSizeQuest = 14 end end
+  login("Aly"); identical(tracker(), { quest = 14, objective = 12, header = 14, padding = 8, play = false }); assert(account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and account()[qtk("objective")].was == 10)
+  lt("disable addons"); identical(tracker(), { quest = 14, objective = 10, header = 12, padding = 4, play = true }, "and the switch gives back what it wrote, no more")
+
+  -- Changed by the player afterwards: a size, and the play buttons back on. Left at the next
+  -- login, remembered as theirs, the page names Questie. Also when the change is back to
+  -- Questie's own default: it was LittleTurtle's value, so that is a choice.
+  fresh(); LittleTurtleDB = copy(only); login("Aly")
+  world.questie.trackerFontSizeQuest = 10; world.questie.trackerFontSizeHeader = 20; world.questie.trackerShowPlayButtons = true
+  logout(); login("Aly")
+  identical(tracker(), { quest = 10, objective = 12, header = 20, padding = 8, play = true }, "left as the player has it"); assert(#chat == 0 and trackerUpdates == 0)
+  assert(theirs()[qtk("quest")] == true and theirs()[qtk("header")] == true and theirs()[qtk("play")] == true and mine()[qtk("quest")] == nil and mine()[qtk("objective")] == 12 and account()[qtk("quest")].was == 10)
+  assert(trackerLine() == "- Questie: Blizzard objectives" and helpPage("Other addons"):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true), helpPage("Other addons"))
+  logout(); login("Aly"); assert(world.questie.trackerFontSizeQuest == 10 and #chat == 0, "and at every later login")
+  -- /lt addons sets them again, over the player's; the first backup stays; Questie has started,
+  -- so it is told through its own function and draws
+  chat = {}; lt("addons")
+  identical(tracker(), trackerSet, "/lt addons sets the tracker again"); identical(trackerShows, trackerSet, "and Questie has drawn it")
+  assert(trackerUpdates == 2 and theirs() == nil and account()[qtk("quest")].was == 10 and account()[qtk("header")].was == 12 and account()[qtk("play")].was == true and ns.reloadNeeded == false, "the first backup stays")
+  assert(line():find("set up for you: Questie.", 1, true), line())
+  -- the play buttons alone switched back on: the sizes are still LittleTurtle's, and said so
+  world.questie.trackerShowPlayButtons = true; logout(); login("Aly")
+  assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's", tostring(trackerLine()))
+  -- The switch: each value goes back by itself, where it still holds what LittleTurtle wrote.
+  -- The buttons are the player's and stay; so does a size they change now.
+  world.questie.trackerQuestPadding = 6
+  lt("disable addons")
+  identical(tracker(), { quest = 10, objective = 10, header = 12, padding = 6, play = true }, "the sizes back, the player's padding left"); identical(trackerShows, tracker(), "and Questie drew it")
+  assert(trackerUpdates == 1 and ns.reloadNeeded == false and account() == nil and mine() == nil and #errors == 0, "one call, for the sizes; nothing left behind")
+  -- untouched, everything goes back and the tracker is Questie's own again (the switch on a new install is above)
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); lt("disable addons")
+  identical(tracker(), trackerOwn); identical(trackerShows, trackerOwn, "Questie's own tracker again"); assert(trackerUpdates == 2 and not trackerInCombat and not trackerEarly)
+  -- switched on in the middle of a session: written, and Questie told
+  lt("enable addons"); identical(tracker(), trackerSet); identical(trackerShows, trackerSet, "switched on in mid-session: drawn at once"); assert(trackerUpdates == 4 and ns.reloadNeeded == false)
+
+  -- Questie's function missing, raising an error, or its loader failing: the values are written
+  -- and put back all the same, no error reaches the game, and no reload is wanted. Questie reads
+  -- them the next time it draws its tracker, so the page says what it says otherwise.
+  for _, broken in ipairs({ "missing", "error", "loader" }) do
+    fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly")
+    questieChoose("questie")   -- (its chooser answered by the player: only the tracker is LittleTurtle's here)
+    local kept = questieTracker.Update
+    if broken == "missing" then questieTracker.Update = nil elseif broken == "error" then trackerError = "questie changed"
+    else QuestieLoader.ImportModule = function() error("questie changed") end end
+    lt("enable addons")
+    identical(tracker(), trackerSet, "Questie's tracker function "..broken..": written"); identical(trackerShows, trackerOwn, "(not drawn yet)")
+    assert(#errors == 0 and ns.reloadNeeded == false and trackerUpdates == (broken == "error" and 2 or 0), "no error, no reload: "..broken)
+    assert(trackerLine():find("tracker text sized like the game's, no play buttons", 1, true) and not helpPage("Other addons"):find("Not set", 1, true), helpPage("Other addons"))
+    lt("disable addons"); identical(tracker(), trackerOwn, "and put back: "..broken); assert(#errors == 0 and ns.reloadNeeded == false and account() == nil)
+    questieTracker.Update = kept
+  end
+  -- Not in combat, and not before Questie has started: Questie's function would do nothing
+  -- then. (A switch waits for combat to end, like every feature's; this is a login in combat
+  -- on a Questie that says it has started.)
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then Questie.started = true end end
+  login("Aly", { combat = true, ltFirst = true, wait = false })
+  identical(tracker(), trackerSet, "written in combat: a table of Questie's, not a game setting"); assert(trackerUpdates == 0 and not trackerInCombat, "Questie is not called in combat")
+  fresh(); LittleTurtleDB = copy(only); login("Aly", { combat = true }); identical(trackerShows, trackerSet, "a login in combat: drawn with them all the same"); assert(trackerUpdates == 0)
+  combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers(); assert(trackerUpdates == 0 and st("addons").status == "applied" and #errors == 0)
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); combat = true; lt("addons"); assert(trackerUpdates == 0 and not trackerInCombat); combat = false
+
+  -- Questie not there: nothing of it, no error. Arriving later, its tracker is set at that login.
+  local noQuestie = copy(everyAddon); noQuestie.Questie = nil
+  fresh(noQuestie); LittleTurtleDB = copy(only); login("Aly"); intro().close:Click()
+  assert(world.questie == nil and account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and #errors == 0 and trackerLine() == nil and not helpPage("Other addons"):find("Questie's", 1, true))
+  logout(); world.addons.Questie = true; login("Aly")
+  identical(trackerShows, trackerSet, "Questie installed later: its tracker at the next login"); assert(line():find("brought up to date: Other addons.", 1, true), line())
+  -- gone when the feature is switched off: its values wait for it
+  world.addons.Questie = nil; login("Aly"); chat = {}; lt("disable addons")
+  assert(said("Questie's tracker text (it is not loaded)") and said("Questie's play buttons (it is not loaded)") and account()[qtk("quest")].was == 10 and world.questie.trackerFontSizeQuest == 12, table.concat(chat, " | "))
+  world.addons.Questie = true; login("Aly"); lt("restore addons"); identical(tracker(), trackerOwn, "and go back once it is there"); identical(LittleTurtleDB.account, {})
+  -- a Questie without one of the values: that one is not written, the rest is
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questie.trackerQuestPadding, world.questie.trackerShowPlayButtons = nil, nil end end
+  login("Aly"); assert(world.questie.trackerQuestPadding == nil and world.questie.trackerShowPlayButtons == nil and account()[qtk("padding")] == nil and mine()[qtk("play")] == nil and #errors == 0, "a setting Questie does not have is not made")
+  assert(world.questie.trackerFontSizeQuest == 12 and trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's", tostring(trackerLine()))
+  lt("addons"); assert(world.questie.trackerQuestPadding == nil and world.questie.trackerShowPlayButtons == nil and account()[qtk("padding")] == nil and mine()[qtk("play")] == nil, "nor by /lt addons")
+  -- a value of another kind (a later Questie): not Questie's default, so not LittleTurtle's to set
+  fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questie.trackerFontSizeHeader = "large" end end
+  login("Aly"); assert(world.questie.trackerFontSizeHeader == "large" and account()[qtk("header")] == nil and world.questie.trackerFontSizeQuest == 12 and #errors == 0)
+
+  -- A later version of LittleTurtle: another header size, and the play buttons left to the
+  -- player. The size follows, the buttons get back what they were; a size the player chose stays.
+  local function resized(ns) ns.otherAddons.questieTracker.trackerFontSizeHeader = 13; ns.otherAddons.questieTracker.trackerShowPlayButtons = nil end
+  fresh(); LittleTurtleDB = copy(only); login("Aly"); world.questie.trackerFontSizeObjective = 11; logout(); newVersion = resized; login("Aly")
+  identical(trackerShows, { quest = 12, objective = 11, header = 13, padding = 8, play = true }, "a later version: followed, given back, and the player's left")
+  assert(account()[qtk("play")] == nil and mine()[qtk("play")] == nil and mine()[qtk("header")] == 13 and account()[qtk("header")].was == 12 and theirs()[qtk("objective")] == true and trackerUpdates == 0)
+  assert(line():find("brought up to date: Other addons.", 1, true), line()); newVersion = nil
+
   -- Kept up to date -------------------------------------------------------------------------------
   -- An addon that arrives after the setup (OpenMap, for a character set up before it was
   -- installed): its questions are answered at the load of the next login, and the pass says in
@@ -5624,17 +5803,19 @@ do
 
   -- An account that an earlier release set up (v2: no such feature, no record of it), whose
   -- player has met and answered every window. The first login with this version: the feature
-  -- is applied for the first time, changes nothing they chose, sets the three settings, and
-  -- says so in one line; the help window stays shut.
+  -- is applied for the first time, changes nothing they chose, sets the settings (Questie's
+  -- tracker among them, before Questie draws it), and says so in one line; the help window
+  -- stays shut.
   fresh(); LittleTurtleDB = copy(off); login("Aly"); intro().close:Click()
   questieChoose("questie"); QuestieTrace.settings.dataCollectionConsent = false; openTheMap(); openMapChoose(false); openTheMap(); openMapAnswer(false)
   logout(); login("Aly"); local chose = saved()
-  logout(); LittleTurtleDB.enabled.OtherAddons = nil; legacy()
+  logout(); LittleTurtleDB.enabled.OtherAddons = nil; legacy(); withTracker(chose.questie)
   login("Aly")
   identical(shown, { traceLine = 1 }); assert(not intro() and st("addons").status == "applied")
+  identical(trackerShows, trackerSet, "a v2 account: Questie's tracker drawn in the game's sizes at the first login with this version"); assert(trackerUpdates == 0 and account()["qtk.trackerFontSizeHeader"].was == 12)
   now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], chose[part], "a v2 player's own "..part) end
   assert(not openMapSends() and me.spoken.Contribute.HideFeedback == true and world.spf.whatsNew == false and levels().Sound_MusicVolume == 0.2)
-  assert(line():find("Other addons|r - set up for you: Spoken, Shortest Path and Forever Fishing.", 1, true), line())
+  assert(line():find("Other addons|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true), line())
   logout(); login("Aly"); assert(#chat == 0 and not intro())
 
   -- Never breaks another addon, and never raises an error because one changed --------------------
@@ -5664,7 +5845,7 @@ do
   without("OneForAll without ShowNews", function(when) if when == "early" then OneForAll.ShowNews = nil end end,
     function() assert(OneForAll.ShowNews == nil and world.ofa.welcomeSeen == "6.0.0") end, "OneForAll's news popup")
   without("Questie with a placeholder for its settings", function(when) if when == "early" then Questie.db = { profile = { minimap = {} } } end end,
-    function() assert(account()["q.chosen"] == nil and world.questie.iconTheme == "questie") end, "Questie's objective question")
+    function() assert(account()["q.chosen"] == nil and world.questie.iconTheme == "questie" and account()["qtk.trackerFontSizeQuest"] == nil and world.questie.trackerFontSizeQuest == 10, "nor its tracker") end, "Questie's tracker text")
   without("a Questie whose settings raise an error", function(when) if when == "early" then Questie.db.global = setmetatable({}, { __index = function() error("questie changed") end, __newindex = function() error("questie changed") end }) end end,
     function() assert(account()["q.chosen"] == nil and world.questie.iconTheme == "questie") end, "Questie's objective question")
   without("an OpenMap whose settings raise an error", function(when) if when == "early" then OpenMapDB.worldmap = setmetatable({}, { __index = function() error("openmap changed") end, __newindex = function() error("openmap changed") end }) end end,
@@ -5711,7 +5892,7 @@ do
     "",
     "Sets these in the other addons, so they don't ask:",
     "- OneForAll: setup window skipped, news popup off",
-    "- Questie: Blizzard objectives",
+    "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons",
     "- QuestieTrace: no data collection",
     "- OpenMap: its own map style, sharing on, what's new quiet",
     "- Spoken: welcome skipped, feedback invitation hidden",
@@ -5803,10 +5984,13 @@ do
     "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
     "Baganator's welcome is left alone", "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
     "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
+    "Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4)", "| No play buttons |",
+    "Questie's options > Tracker > \"Show Play Buttons\"", "the sizes and play buttons of Questie's tracker", "only set while it is on Questie's own default",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
     "Baganator still asks once", "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
+    "sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
 

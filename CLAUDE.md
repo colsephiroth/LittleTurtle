@@ -39,7 +39,7 @@ Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the
 Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars
 Modules/OneForAll*.lua    the OneForAll feature and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
-Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels; the answers are in OtherAddonsData.lua
+Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes and play buttons; the answers are in OtherAddonsData.lua
 Modules/PartyQuests.lua   quest share prompt, minimap button (left-click offers the quests, right-click switches sharing on or off), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
@@ -163,6 +163,9 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   - Baganator's welcome is left alone ("for baganator just leave it's popup for now").
   - Forever Fishing: "preconfigure it to have the other sounds at like 20%ish rather than
     muted".
+  - Questie's tracker stays, with the text sizes of the game's tracker and no play buttons
+    ("can we make the sizing more like the default tracker?", "i want questies tracker", "i
+    want that spoken button on the quests gone"). Five settings; see `questie.md`.
   - Every answer, and how it is built: `other-addons.md`, `first-run-windows.md`.
 - **No duplication.** Do not reimplement what a dependency already does. The first example module
   (auto-sell and repair) was removed for this reason.
@@ -194,6 +197,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
 - **Questie and Baganator stay on their own defaults for now** (the owner's decision,
   2026-11-30). The owner will configure them by hand in game and have the settings copied out
   of `WTF\...\SavedVariables` later. See `questie.md`.
+  - The exceptions the owner asked for since are listed there: Map marks' four settings, the
+    answer to Questie's chooser, and its tracker's text sizes and play buttons.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag
   unprompted.
 - **Versioning** (owner's choice, 2026-11-30): stable releases are plain counters, `v1`, `v2`,
@@ -309,8 +314,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   - The rewritten help window, the minimap button's right-click, the power bars on party
     frames, Questie's nameplate icons, the baseline for v1 and v2 records.
   - The Other addons feature.
-- After the beta, and not in it: Game settings no longer switch the tutorials off
-  (2026-12-01).
+- After the beta, and not in it: Game settings no longer switch the tutorials off, and Other
+  addons sets Questie's tracker (both 2026-12-01).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
