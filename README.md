@@ -562,6 +562,13 @@ you switch them on in Questie's own menu:
 
 ## Other addons' setup
 
+Questie uses an account profile named **LittleTurtle**. Setup keeps a profile you already
+created under that name and remembers each character's previous selection. Turn off
+Other addons' setup or use Questie's Profiles tab to go back. The bundled profile shows both
+Blizzard and Questie objectives, hides map coordinates, and keeps the tracker on the right
+with quests from your current zone on versions that support that filter.
+
+
 The addons LittleTurtle installs each greet a new player with a window, a question or a line in
 chat. The Other addons' setup step answers them before they are asked. It also sets two things nobody
 asks about: Forever Fishing's sound levels and the look of Questie's quest tracker:
@@ -570,7 +577,7 @@ asks about: Forever Fishing's sound levels and the look of Questie's quest track
 | --- | --- | --- |
 | OneForAll | Its setup window, a few seconds after login | The window is marked as seen, and nothing in it is switched on. Its "Recommended settings" button would undo parts of LittleTurtle's setup. `/ofa setup` opens it |
 | OneForAll | "Noteworthy changes", after an update | It does not open by itself. `/ofa news` opens it |
-| Questie | "Welcome to Questie": how to show quest objectives | "Blizzard Objectives": the game draws the objective areas, Questie the quest givers and turn-ins |
+| Questie | "Welcome to Questie": how to show quest objectives | Blizzard objective areas and Questie objective icons. Without the profile API, the "Blizzard Objectives" preset |
 | QuestieTrace, which comes with Questie | A question: may it collect gameplay data? | data collection: no. `/qlt consent` asks again |
 | OpenMap | "Choose your map", the first time the map opens | "OpenMap", which changes nothing |
 | OpenMap | "Share where you are", the next time | Yes. See below |
@@ -580,7 +587,7 @@ asks about: Forever Fishing's sound levels and the look of Questie's quest track
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
 | Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |
-| Questie | Its tracker may get as wide as 20% of the screen before a line wraps | 16%, so that a line wraps about where it does in the game's tracker |
+| Questie | Its tracker may get as wide as 20% of the screen before a line wraps | 15% in the named profile, with the focus buttons hidden to give objective text more room |
 | Questie | Its tracker may get as tall as 50% of the screen before it scrolls | 60%: it ends with a gap above the bars at the bottom of the screen |
 | Questie | A play button before each quest in its tracker, while Spoken is loaded | No play buttons |
 
@@ -597,8 +604,7 @@ Left alone:
 
 - Baganator's welcome is left alone. It asks once which bag view you want.
 - The "a newer version is available" notices of OneForAll and OpenMap.
-- The rest of Questie's tracker: its fonts, colours, zone lines, background, place, and a size you
-  dragged it to yourself.
+- Questie's font family, tracker background, and position stay on its own defaults in the named profile.
 - The round buttons before each quest in Questie's tracker. They are smaller than the game's (15
   against 20) and follow the title's text size. Questie has no setting for them alone.
 - QuestieTrace says in chat at every login that data collection is disabled. It has no setting
@@ -611,8 +617,8 @@ Good to know:
 - The other addons decide while the game logs you in, so these answers are given earlier than
   LittleTurtle's other steps: when the game loads LittleTurtle, and at login. Forever Fishing's
   levels are set with the other steps, a few seconds after the world has loaded.
-- Questie's tracker is set at login too, before Questie draws it. A tracker value is only set
-  while it is on Questie's own default. A size you chose yourself is left.
+- Questie switches profiles after it finishes starting. Without the profile API, a tracker value is
+  only set while it is on Questie's own default.
 - To get the play buttons back: Questie's options > Tracker > "Show Play Buttons". The sizes are
   on the same page, and so are the width ("Tracker Width Ratio") and the height ("Tracker Height
   Ratio").

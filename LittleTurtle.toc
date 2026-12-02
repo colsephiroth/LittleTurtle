@@ -36,6 +36,7 @@ Modules\OneForAllSetup.lua
 Modules\MapMarksData.lua
 Modules\MapMarks.lua
 Modules\OtherAddonsData.lua
+Modules\OtherAddonsQuestie.lua
 Modules\OtherAddons.lua
 Modules\MinimapButtonsData.lua
 Modules\MinimapButtons.lua

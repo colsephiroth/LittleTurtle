@@ -1046,6 +1046,26 @@ function promptsEarly(c, o)
     for name, value in pairs(trackerDefaults) do if world.questie[name] == nil then world.questie[name] = value end end
     world.questieGlobal = plain(world.questieGlobal or { tutorialObjectiveTypeChosen = false })
     Questie.db.global, Questie.started = world.questieGlobal, nil
+    if world.questieProfiles then
+      local db, profiles = Questie.db, world.questieProfiles
+      db.sv = { profiles = profiles }
+      local current = c.questieProfile or "Default"
+      local function use(name)
+        local profile = profiles[name] or {}
+        profiles[name] = profile
+        for key, value in pairs(world.questieProfileDefaults) do
+          if profile[key] == nil then profile[key] = copy(value) end
+        end
+        current, c.questieProfile, db.profile = name, name, profile
+      end
+      function db:GetCurrentProfile() return current end
+      function db:SetProfile(name)
+        assert(Questie.started == true and not combat, "a profile switch must wait for Questie and combat")
+        if world.questieSwitchFails then error("Questie could not switch") end
+        use(name)
+      end
+      use(current)
+    end
   end
   -- QuestieTrace: its code's table, and its saved variables, which are nil on a new install
   if world.addons.QuestieTrace then QuestieTraceCore, QuestieTrace = {}, world.trace end
@@ -7322,7 +7342,7 @@ do
   -- Shortest Path were there for Map marks, OneForAll is a dependency.
   local deps = toc:match("## OptionalDeps:([^\n]*)") or ""
   for _, addon in ipairs({ "QuestieTrace", "OpenMap", "Questie", "ShortestPathForever" }) do assert((deps..","):find(" "..addon..",", 1, true), addon.." is not in the .toc's OptionalDeps: "..deps) end
-  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddons.lua\n", 1, true), "the two new files, the data first")
+  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddonsQuestie.lua\nModules\\OtherAddons.lua\n", 1, true), "the two new files, the data first")
 
   -- The docs ------------------------------------------------------------------------------------
   -- The README has the feature, each answer, the sharing with its way out, the fishing levels
@@ -7409,6 +7429,82 @@ do
   end
   assert(readme:find("\n## Quest and vendor helpers\n", 1, true) and readme:find("| Modifier keys [Change] | Opens the Keybindings page |", 1, true) and readme:find("`/lt debug` switches them", 1, true))
   assert(curseforge:find("\n## About this addon\n[^#]*$"), "About this addon stays the last section")
+
+  -- Questie's AceDB integration, using the real profile method signatures.
+  local function profileWorld(zoneSetting)
+    fresh({ Questie = true, QuestieDB = true, ShortestPathForever = true })
+    LittleTurtleDB = copy(only)
+    LittleTurtleDB.enabled.MapMarks = true
+    questieSlow = 1
+    local defaults = { townsfolkConfig = copy(questieDefaults) }
+    defaults.iconTheme, defaults.enableObjectives, defaults.migrationVersion = "questie", true, 17
+    for name, value in pairs({ trackerFontSizeQuest = 10, trackerFontSizeObjective = 10,
+      trackerFontSizeHeader = 12, trackerQuestPadding = 4, trackerShowPlayButtons = true,
+      trackerWidthRatio = 0.20, trackerHeightRatio = 0.50 }) do defaults[name] = value end
+    defaults.mapCoordinatesEnabled, defaults.questObjectiveColors = true, false
+    defaults.questMinimapObjectiveColors, defaults.hideIconsOnContinents = false, false
+    defaults.trackerShowOnlyCurrentZoneQuests = zoneSetting
+    defaults.nameplateEnabled, defaults.lowLevelStyle = true, 1
+    world.questieProfileDefaults, world.questieProfiles = defaults, {}
+  end
+
+  profileWorld(false)
+  login("Aly", { wait = false })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  assert(Questie.db.global.tutorialObjectiveTypeChosen == true)
+  runTimers()
+  local questieProfile = world.questieProfiles.LittleTurtle
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and questieProfile.migrationVersion == 17)
+  assert(questieThemes == 0 and world.cvars.questPOI == "1" and questieProfile.enableObjectives == true)
+  assert(questieProfile.iconTheme == "custom" and questieProfile.questObjectiveColors == true)
+  assert(questieProfile.trackerWidthRatio == 0.15 and questieProfile.trackerShowOnlyCurrentZoneQuests == true)
+  assert(questieProfile.mapCoordinatesEnabled == false and questieProfile.townsfolkConfig.Mailbox == false)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(helpPage("Other addons' setup"):find("LittleTurtle profile", 1, true))
+  pagesFit("Questie's named profile")
+  login("Bo")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and world.questieProfiles.LittleTurtle == questieProfile)
+  login("Aly"); Questie.db:SetProfile("Mine"); logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.18 end
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Mine" and world.questieProfiles.Mine.trackerWidthRatio == 0.20)
+  login("Bo")
+  assert(questieProfile.trackerWidthRatio == 0.18)
+  questieProfile.trackerWidthRatio = 0.19; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Bo"); assert(questieProfile.trackerWidthRatio == 0.19)
+  lt("disable mapmarks")
+  assert(questieProfile.townsfolkConfig.Mailbox == true and Questie.db:GetCurrentProfile() == "LittleTurtle")
+  lt("disable addons")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == questieProfile)
+
+  profileWorld(false)
+  local defaults = world.questieProfileDefaults
+  world.questieProfiles = nil
+  login("Aly")
+  assert(world.questie.townsfolkConfig.Mailbox == false and world.questie.trackerFontSizeHeader == 14)
+  world.questie.trackerFontSizeQuest = 15
+  logout()
+  world.questieProfiles = { Default = world.questie }
+  world.questieProfileDefaults = defaults
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
+  assert(world.questieProfiles.Default.trackerFontSizeHeader == 12 and world.questieProfiles.Default.trackerFontSizeQuest == 15)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(Questie.db.profile.trackerFontSizeHeader == 14 and Questie.db.profile.townsfolkConfig.Mailbox == false)
+
+  profileWorld(nil)
+  world.questieProfiles.LittleTurtle = { trackerWidthRatio = 0.28 }
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and Questie.db.profile.trackerWidthRatio == 0.28)
+  assert(Questie.db.profile.trackerShowOnlyCurrentZoneQuests == nil)
+  profileWorld(nil); world.questieSwitchFails = true
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == nil and #errors == 0)
+  profileWorld(nil); login("Aly", { combat = true })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
 
   say("ADDONS OK")
 end
