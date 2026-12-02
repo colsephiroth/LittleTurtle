@@ -133,7 +133,8 @@
     those who run OneForAll, and those who share through OpenMap, as dots; OpenMap would add the
     same people again as a badge on their zone, or as a second dot).
   - Kept, because nothing else draws them: friends on the map, the party across the whole stitched
-    map, your own arrow, the coordinates, its map pins and drawings.
+    map, your own arrow, the coordinates, its map pins and drawings. (Since 2026-12-02 the
+    coordinates are off and the arrow is drawn over everything: "The owner's own settings" below.)
   - Left alone although something overlaps: the zone level in the hover text (`zoneLevels`:
     OneForAll adds its own range behind the zone name only when the label is exactly a zone's name,
     and OpenMap's label already carries the range, so exactly one shows either way; OneForAll's
@@ -197,3 +198,77 @@
       and switching off returns all of it.
     - A second character on such an account leaves the part as it is, like any part that is set
       already.
+
+## The owner's own settings (2026-12-02)
+
+- The owner's list of 2026-12-02, under "openmap settings": thirteen choices the owner made in
+  OpenMap's menu by hand and asked for as the setup. The research, with file and line:
+  `research/settings-openmap-spf-spoken.md`. Read at 0.8.15; nothing seen in game.
+- All are keys of `OpenMapDB.worldmap`, lines of `openMap` in `Modules/MapMarksData.lua`, and
+  things of the ledger like the six before them (`om.<key>`).
+
+| The owner's item | Key | OpenMap's own | Set to |
+| --- | --- | --- | --- |
+| your arrow over everything | `playerArrowOnTop` | false | true |
+| quests from every zone | `allQuests` | true | false |
+| say when openmap has an update | `updateNotice` | true | false |
+| send pins to group | `pinsShareGroup` | false | true |
+| auto-add group's pins | `pinsGroupAdd` | false | true |
+| coordinates | `coords` | true | false |
+| other addon's icons rest while zooming | `zoomHidePins` | false | true |
+| fade while moving, 80% | `moveFade` | 0 | 0.8 |
+| soften and add paper grain | `soften` | false | true |
+| when reopening the map: center on player, keep zoom | `reopenView` | nothing saved, read as "player" | "zoom" |
+| show places to explore | `explore` | false | true |
+| minimap button | `minimapButton` | false | true |
+| responsive ocean & border | `chart` | false | true |
+
+- Four of these change what this file said before: `playerArrowOnTop`, `allQuests` and `coords`
+  were "left as the player has them", and `updateNotice` was deliberately left alone.
+- **The markers.** OpenMap's `mod.Migrate` (`Map/WorldMap.lua:62-65`) forces `zoomHidePins` and
+  `soften` to false once for every save that is not new, and notes that it did in
+  `zoomHidePinsOff` and `softenOff`. A new install skips `Migrate`, so it has neither marker,
+  and its second login would undo both values. Map marks writes the marker as true with the
+  value (`marker` on the line in the data file). The markers are OpenMap's own bookkeeping:
+  nothing is saved for them and they are not taken back.
+- **`reopenView`** has no default in OpenMap. A line with `unset` in the data file is judged as
+  that value while nothing is stored; a line without `unset` whose setting is missing is one
+  this version of OpenMap does not have, and is skipped.
+- **When it shows.** The values are written at the pass. `mod:Refresh()`, which Map marks
+  calls once OpenMap's map is built, covers the arrow, the quests, the coordinates, the fade,
+  the places to explore and the chart; the others are read live. The minimap button needs
+  `mod.RefreshLauncher()` (a plain function), which is called whether or not the map is built.
+- OpenMap's minimap button is collected by the turtle like any other.
+- "Show places to explore" and unexplored areas hidden do not clash: one is an overlay of
+  outlines and pins for what is still to find, the other is how unfound areas are drawn.
+
+### Pins shared with the group: disclosed
+
+- `pinsShareGroup`: a pin the player drops is sent, when its card is closed (Enter, Done, the X,
+  or the map closing), to every member of the party or raid: map, x, y, colour and the note
+  the player typed. OpenMap tells the sender in chat each time.
+- `pinsGroupAdd`: pins that arrive from party or raid are added to the player's pins without
+  the question, up to 100 per sender per share.
+- This sends something the player typed to other players. Like "Share where you are" it has to
+  stay disclosed, with the way out: the help window's Map marks page, the Map marks switch's
+  tooltip, the README ("Pins shared with your group") and the CurseForge description. The
+  harness asserts all four.
+- The way out: OpenMap's menu > More > Sharing, where both settings are, beside "Share where
+  you are" (`Map/Panel.lua:374-378`). The first build of this named a "Pins and quill" menu,
+  which OpenMap does not have.
+- With `updateNotice` off OpenMap shares less: it no longer adds its version to what it sends
+  to group, guild and friends.
+
+### The game's coordinates
+
+- While `coords` is on, OpenMap holds the game's `worldMapShowPlayerCoords` and
+  `worldMapShowCursorCoords` at "0" and keeps the player's values in
+  `OpenMapCharDB.worldmap.cvars`. It gives them back when `coords` goes off and at every logout
+  (`Map/Extras.lua:32-80, 238-243, 1286-1289`). A value that was "0" already is not kept.
+- So Map marks writes the game's three coordinate settings after OpenMap's part
+  (`ApplyCoordinates` in `Modules/MapMarks.lua`), and leaves a setting OpenMap still holds for
+  the next login. The feature's surroundings name each held setting.
+- What is saved is then the player's own value. Written the other way round, OpenMap's "0"
+  would be saved, and OpenMap's giving back would read as the player's change.
+- Switching off: a setting OpenMap holds at that moment gets its saved value put into OpenMap's
+  kept table; the others are written back while they still hold "0".

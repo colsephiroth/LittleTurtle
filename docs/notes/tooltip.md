@@ -77,3 +77,21 @@
 - The fade's timing, and so how different on and off feel.
 - Check in game: point at a creature and away, in the open world (gone at once) and in a
   dungeon (fades). The same over the player frame. Then the switch off.
+
+## The health bar under the tooltip (2026-12-02)
+
+- The owner's list of 2026-12-02, under "new ideas": "no health bar on tooltip".
+- No game setting and no OneForAll option hides it. The bar is `GameTooltipStatusBar`
+  (`GameTooltip.StatusBar`), 8 high, anchored below the tooltip's bottom edge: hiding it
+  leaves no gap. The game shows it again for every unit, so `Hide()` does not last; its alpha
+  does.
+- Built in the same module: an option `hideHealthBar`, on by default, a row of its own under
+  "Tooltip" on the options page ("Hide the tooltip's health bar").
+  - `SetAlpha(0)` when the saved settings are there (the module's `OnInitialize`), and again,
+    0 or 1, when the box changes. A box that is unticked at login leaves the bar untouched.
+  - It does not depend on "Hide the mouse tooltip at once". The first build tied it to that
+    switch although the row is not indented under it; the review of 2026-12-02 separated them.
+  - Nothing is saved but the box. A client without the bar, or with one that can't be set:
+    nothing, no error.
+- Not verified: that the alpha lasts (nothing else sets it), and that no other addon's skin
+  of the tooltip relies on the bar.

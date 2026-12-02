@@ -29,6 +29,8 @@ With world.prompts set, the other addons LittleTurtle installs behave at login a
 do by their source: each decides at its own moment, from its own saved setting, whether to show
 its first-time window, and `shown` counts what the player was shown. That is what the Other
 addons feature is tested against. runTimers(upTo) runs only the timers that are due by then.
+With world.questieProfiles set as well, Questie has AceDB's profiles, a start-up that ends after
+the pass and its migrations at every load: what Questie's "LittleTurtle" profile is tested against.
 
 A mock frame keeps its parent and children, anchors, scale, alpha, strata, level and scripts, and
 the game's refusal to move a protected frame in combat (`blocked`). minimapSetup(o), when a test

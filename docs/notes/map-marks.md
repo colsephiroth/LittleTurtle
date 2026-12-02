@@ -37,7 +37,7 @@
 | --- | --- |
 | Town marks (innkeepers, repair, banks, mailboxes, auction house, class and profession trainers, weapon masters) | Shortest Path's town-services layer, on the map and the minimap |
 | Flight masters | Shortest Path on the world map (`mapFlightMasters`, its default); the game's own tracking on the minimap, because Shortest Path draws them on the world map only |
-| Quest marks (givers, turn-ins, objectives), on the map and the minimap | Questie |
+| Quest marks (givers, turn-ins, objectives), on the map and the minimap | Questie. The objectives also by the game's own areas, since 2026-12-02 on purpose (the owner: "i like the blizzard ones + the questie ones") |
 | Quest marks on nameplates | OneForAll (`qol.questMarks`: a sword or a bag with the progress), with Questie's nameplate icons off. Questie where OneForAll's are off (the owner, 2026-12-01: "yeah i like oneforall's nameplate marks better") |
 | Routes and the arrow, boats and zeppelins | Shortest Path |
 | Dungeon and raid entrances | OpenMap when it is loaded (its `icons` on, OneForAll's `lmDungeons` off); OneForAll otherwise |
@@ -379,3 +379,25 @@
     OneForAll draws none gives Questie's icons back for everyone, and another character then shows
     both until `/lt mapmarks`.
   - Not handled, like the entrances on a shared profile.
+
+## The settings of 2026-12-02
+
+- The owner's list of 2026-12-02 added three things to this feature. None changes the rule.
+  - **OpenMap's own settings**: thirteen more lines of `openMap`, two of which send pins to the
+    player's group and are disclosed like location sharing. `openmap.md`, "The owner's own
+    settings".
+  - **The game's coordinates**: `coordinates` in the data file, written after OpenMap's part.
+    `openmap.md`, "The game's coordinates".
+  - **Shortest Path's guidance**: the arrow's label and the journey tracker's place and lock.
+    `shortest-path.md`, "Guidance".
+- The coordinates and the guidance are not parts with a name: they have no line in
+  `state.parts`, and nothing is said of them unless the coordinates wait for OpenMap ("the
+  game's map coordinates follow after OpenMap releases them", in chat).
+- The record gained `coordinates`, `guidance` and `questieProfile`
+  (`LittleTurtleDB.account.mapmarks`), and the ledger `coords.*` and `guide.*`.
+- **Questie's parts and its profile.** While Other addons' setup is on, the two Questie parts
+  are written into Questie's LittleTurtle profile only. `questie.md`, "Map marks and the
+  profile". Two new kinds of part: "profile" (the character is not on it yet) and
+  "ownprofile" (the player moved the character to another profile).
+- Switching off: the account's ledger is forgotten only when everything is back, because the
+  guidance is given back through the ledger and a second try needs it.
