@@ -30,8 +30,13 @@ do by their source: each decides at its own moment, from its own saved setting, 
 its first-time window, and `shown` counts what the player was shown. That is what the Other
 addons feature is tested against. runTimers(upTo) runs only the timers that are due by then.
 
+A mock frame keeps its parent and children, anchors, scale, alpha, strata, level and scripts, and
+the game's refusal to move a protected frame in combat (`blocked`). minimapSetup(o), when a test
+sets it, fills the minimap with other addons' buttons, the game's own parts and LibDBIcon before
+LittleTurtle loads: what the Minimap buttons module is tested against.
+
 It prints OPTIONS OK, KEYS OK, SNAPSHOT OK, AUTO OK, RESTORE OK, INTRO OK, MARKS OK, UPDATE OK,
-ADDONS OK and PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client
+ADDONS OK, BUTTONS OK and PARTY OK (last). It is a mock: it proves logic and syntax, not that the real client
 behaves the same.
 """
 import sys, lupa.lua51 as l
@@ -91,25 +96,96 @@ local function textHeight(text)
   for line in ((text or "").."\n"):gmatch("(.-)\n") do lines = lines + math.max(1, math.ceil(#line / 72)) end
   return lines * 15
 end
+-- A frame keeps what the Minimap buttons module reads and changes: its parent and children, its
+-- anchors, scale, alpha, strata and level with the two "fixed" flags, and whether it is
+-- protected. In combat the game refuses to move, show or hide a protected frame, or one with a
+-- protected child: `blocked` lists what was refused.
+blocked = {}
+local function protected(s)
+  if s._protected then return true end
+  for _, child in ipairs(s._children or {}) do if protected(child) then return true end end
+  return false
+end
+secure = false   -- true while the game's own code, or a frame's own secure code, is at work: nothing is refused then
+local function denied(s, what)
+  if not secure and combat and protected(s) then blocked[#blocked+1] = what.." "..tostring(s._name) return true end
+  return false
+end
+-- SetPoint(point [, relativeTo] [, relativePoint] [, x, y]) as the game reads it
+local function anchor(s, point, a, b, c, d)
+  local to, toPoint, x, y = s._parent, point, 0, 0
+  if type(a) == "number" then x, y = a, b
+  else
+    if a ~= nil then to = a end
+    if type(b) == "number" then x, y = b, c else toPoint, x, y = b or point, c or 0, d or 0 end
+  end
+  return { point, to, toPoint, x, y }
+end
 local function mock(name)
   local o = { _name=name, _scripts={}, _shown=true }
   return setmetatable(o, { __index = function(t,k)
     if k=="SetScript" then return function(s,ev,fn) s._scripts[ev]=fn end end
+    if k=="GetScript" then return function(s,ev) return s._scripts[ev] end end
+    if k=="HookScript" then return function(s,ev,fn) local old = s._scripts[ev] s._scripts[ev] = function(...) if old then old(...) end fn(...) end end end
+    if k=="GetName" then return function(s) return s._named end end
+    if k=="GetObjectType" then return function(s) return s._kind end end
+    if k=="IsObjectType" then return function(s,kind) return s._kind == kind or kind == "Frame" and s._kind == "Button" end end
+    if k=="GetParent" then return function(s) return s._parent end end
+    if k=="SetParent" then return function(s,p)
+      if denied(s, "SetParent") then return end
+      if s._parent and s._parent._children then for i, c in ipairs(s._parent._children) do if c == s then table.remove(s._parent._children, i) break end end end
+      s._parent = p
+      if p then
+        p._children = rawget(p, "_children") or {}; p._children[#p._children+1] = s
+        if not s._fixedStrata then s._strata = p:GetFrameStrata() end
+        if not s._fixedLevel then s._level = p:GetFrameLevel() + 1 end
+      end
+    end end
+    if k=="GetChildren" then return function(s) return unpack(s._children or {}) end end
+    if k=="SetPoint" then return function(s,point,...)
+      if denied(s, "SetPoint") then return end
+      s._points = rawget(s, "_points") or {}
+      local entry, at = anchor(s, point, ...), #s._points + 1
+      for i, old in ipairs(s._points) do if old[1] == point then at = i end end
+      s._points[at] = entry
+    end end
+    if k=="ClearAllPoints" then return function(s) if denied(s, "ClearAllPoints") then return end s._points = {} end end
+    if k=="GetNumPoints" then return function(s) return #(s._points or {}) end end
+    if k=="GetPoint" then return function(s,i) local e = (s._points or {})[i or 1] if e then return e[1], e[2], e[3], e[4], e[5] end end end
+    if k=="SetScale" then return function(s,v) if denied(s, "SetScale") then return end s._scale=v end end
+    if k=="GetScale" then return function(s) return s._scale or 1 end end
+    if k=="SetAlpha" then return function(s,v) s._alpha=v end end
+    if k=="GetAlpha" then return function(s) return s._alpha or 1 end end
+    if k=="SetFrameStrata" then return function(s,v) if denied(s, "SetFrameStrata") then return end s._strata=v end end
+    if k=="GetFrameStrata" then return function(s) return s._strata or "MEDIUM" end end
+    if k=="SetFrameLevel" then return function(s,v) if denied(s, "SetFrameLevel") then return end s._level=v end end
+    if k=="GetFrameLevel" then return function(s) return s._level or 1 end end
+    if k=="SetFixedFrameStrata" then return function(s,v) s._fixedStrata=not not v end end
+    if k=="HasFixedFrameStrata" then return function(s) return s._fixedStrata == true end end
+    if k=="SetFixedFrameLevel" then return function(s,v) s._fixedLevel=not not v end end
+    if k=="HasFixedFrameLevel" then return function(s) return s._fixedLevel == true end end
+    if k=="IsProtected" then return function(s) return protected(s), s._protected == true end end
+    if k=="IsMouseOver" then return function(s) return s._mouseOver == true end end
+    if k=="SetClampedToScreen" then return function(s,v) s._clamped=not not v end end
+    if k=="GetWidth" then return function(s) return s._width end end
+    if k=="GetCenter" then return function(s) if s._center then return s._center[1], s._center[2] end end end
+    if k=="GetEffectiveScale" then return function(s) return s._effective or 1 end end
     if k=="RegisterEvent" then return function(s,e) if unknownEvents[e] then error("Attempt to register unknown event "..e) end registered[e]=s end end
     if k=="UnregisterEvent" then return function(s,e) registered[e]=nil end end
     if k=="SetText" then return function(s,v) s._text=v end end
-    if k=="Show" then return function(s) s._shown=true end end
-    if k=="Hide" then return function(s) s._shown=false end end
-    if k=="SetShown" then return function(s,v) s._shown=not not v end end
+    if k=="Show" then return function(s) if denied(s, "Show") then return end local was = s._shown s._shown=true if not was and s._scripts.OnShow then s._scripts.OnShow(s) end end end
+    if k=="Hide" then return function(s) if denied(s, "Hide") then return end local was = s._shown s._shown=false if was and s._scripts.OnHide then s._scripts.OnHide(s) end end end
+    if k=="SetShown" then return function(s,v) if v then s:Show() else s:Hide() end end end
     if k=="CreateFontString" or k=="CreateTexture" then return function() return mock(k) end end
     if k=="IsShown" then return function(s) return s._shown end end
     if k=="SetAttribute" then return function(s,a,v) s["_attr_"..a]=v end end
     if k=="Click" then return function(s) s._scripts.OnClick(s) end end
     if k=="SetChecked" then return function(s,v) s._checked=not not v end end
+    if k=="SetTexture" then return function(s,v) s._texture=v end end
     if k=="SetDesaturated" then return function(s,v) s._desaturated=not not v end end
     if k=="SetVertexColor" then return function(s,r,g,b) s._colour={ r, g, b } end end
     if k=="GetChecked" then return function(s) return s._checked end end
-    if k=="SetSize" then return function(s,w,h) s._width=w s._height=h end end
+    if k=="SetSize" then return function(s,w,h) if denied(s, "SetSize") then return end s._width=w s._height=h end end
     if k=="SetWidth" then return function(s,v) s._width=v end end
     if k=="SetHeight" then return function(s,v) s._height=v end end
     if k=="GetHeight" then return function(s) return s._height end end
@@ -122,13 +198,20 @@ local function mock(name)
 end
 function CreateFrame(kind, name, parent, template)
   if template and failTemplates[template] then error("Couldn't find inherited node: "..template) end
-  local f = mock(name or kind) f._template=template f._parent=parent
+  local f = mock(name or kind) f._template=template f._kind=kind f._named=name
+  if parent then f:SetParent(parent) end
   if template == "BasicFrameTemplateWithInset" then f.CloseButton = mock("CloseButton") end
   if name then frames[name]=f end
   return f
 end
 function fire(e, ...) local f=registered[e] if f then f._scripts.OnEvent(f, e, ...) end end
-UIParent = mock("UIParent"); UIParent._height = 768
+UIParent = mock("UIParent"); UIParent._height = 768; UIParent._width = 1024
+-- what hooksecurefunc does to a method of a table: the hook runs after it, with the same arguments
+function hooksecurefunc(object, method, hook)
+  local original = object[method]
+  assert(type(original) == "function", "hooksecurefunc: no function "..tostring(method))
+  rawset(object, method, function(...) local a, b, c, d, e = original(...) hook(...) return a, b, c, d, e end)
+end
 C_Timer = { After = function(delay, fn) timers[#timers+1] = { delay = delay, fn = fn } end }
 -- runs the timers that are waiting now, the shortest wait first (those that wait equally long in
 -- the order they were started); the ones they start wait for the next call. With `upTo`, only
@@ -154,6 +237,54 @@ function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:Show() end
 function GameTooltip:Hide() self.owner, self.lines = nil, {} end
 function GameTooltip:IsOwned(frame) return self.owner == frame end
+
+-- the minimap --------------------------------------------------------------------------------------
+-- minimapSetup(o), when a test sets it, runs at every login once the game has made the Minimap
+-- and before LittleTurtle loads: it makes the other addons' minimap buttons, the game's own
+-- minimap parts, and LibDBIcon. Without it the minimap has no children but LittleTurtle's own.
+-- A named frame of minimap-button size on the rim, as an addon makes one by hand.
+function minimapButton(name, parent, o)
+  o = o or {}
+  local b = CreateFrame(o.kind or "Button", name, parent or Minimap)
+  b:SetSize(o.width or 31, o.height or 31)
+  b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8)
+  b:SetPoint("CENTER", Minimap, "CENTER", o.x or 52, o.y or -52)
+  return b
+end
+-- LibDBIcon, as far as LittleTurtle uses it (GetButtonList, GetMinimapButton, the callback
+-- "LibDBIcon_IconCreated"), behaving as the real one does by its public behaviour: a button is a
+-- child of the Minimap with fixed strata and level, it has drag scripts that write its place on
+-- the rim into its addon's settings (`db.minimapPos`), a "show on mouseover" button has a fade
+-- and no alpha, and Refresh anchors it on the rim again, as it does at start-up and on a drag.
+function iconLibrary()
+  local lib = { objects = {}, order = {}, listeners = {} }
+  function lib:Register(name, o)
+    o = o or {}
+    local b = minimapButton(o.frame or "LibDBIcon10_"..name, Minimap, o)   -- (o.frame: a LibDBIcon that names its buttons otherwise)
+    b:SetFixedFrameStrata(true); b:SetFixedFrameLevel(true)
+    b.db = { minimapPos = o.pos or 200 }
+    b:SetScript("OnDragStart", function(self) self.db.minimapPos = self.db.minimapPos + 1; lib:Refresh(name) end)
+    b:SetScript("OnDragStop", function() end)
+    if o.mouseover then b.fadeOut = { stopped = 0, Stop = function(fade) fade.stopped = fade.stopped + 1 end }; b:SetAlpha(0) end
+    if o.hide then b:Hide() end
+    self.objects[name] = b; self.order[#self.order+1] = name
+    for _, listener in ipairs(copy(self.listeners)) do listener.fn("LibDBIcon_IconCreated", b, name) end
+    return b
+  end
+  function lib:GetButtonList() return copy(self.order) end
+  function lib:GetMinimapButton(name) return self.objects[name] end
+  function lib.RegisterCallback(target, event, fn)
+    assert(type(target) == "table" and event == "LibDBIcon_IconCreated" and type(fn) == "function", "RegisterCallback(target, event, function)")
+    lib.listeners[#lib.listeners+1] = { target = target, fn = fn }
+  end
+  function lib:Refresh(name) local b = self.objects[name] b:ClearAllPoints() b:SetPoint("CENTER", Minimap, "CENTER", b.db.minimapPos, -b.db.minimapPos) end
+  LibStub = setmetatable({}, { __call = function(_, major, silent)
+    if major == "LibDBIcon-1.0" then return lib end
+    assert(silent, "Cannot find a library instance of "..tostring(major))
+  end })
+  return lib
+end
+cursor = { 0, 0 }; GetCursorPosition = function() return cursor[1], cursor[2] end
 
 -- the options panel ------------------------------------------------------------------------------
 -- What its layout holds, in the order it was added: a header { kind="header", name }, a checkbox or
@@ -341,6 +472,7 @@ function newWorld()
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
   nameplateError = nil
   openMapBuilt, openMapError = true, nil
+  minimapSetup, LeaPlusDB, OneForAllMinimapCollector = nil, nil, nil   -- no other addon has a minimap button, and none collects them
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
   -- the other addons' first-time windows: nothing of an earlier world is left
   QuestieTrace, QuestieTraceCore, ForeverFishing, ForeverFishingDB, SpokenEnv, BAGANATOR_CONFIG = nil, nil, nil, nil, nil, nil
@@ -443,7 +575,13 @@ function login(name, o)
   ops, resets = {}, 0
   combat = o.combat or false
   UISpecialFrames = {}
+  blocked, secure = {}, false
+  UIParent._children = nil
   Minimap = CreateFrame("Frame", "Minimap")
+  MinimapBackdrop, MinimapCluster, LibStub = nil, nil, nil
+  -- the other addons' minimap buttons, the game's own minimap parts and LibDBIcon, when a test
+  -- wants them (see "the minimap" below): they are there before LittleTurtle loads
+  if minimapSetup then minimapSetup(o) end
   ns = {}
   for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
   -- a later version of LittleTurtle: its data files say something else from this login on
@@ -1028,16 +1166,17 @@ do
   local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
   local mods = list("# Keybinding modifiers", dropdowns)
+  local buttons = { "# Minimap buttons", "LittleTurtle_MinimapButtons_enabled=Enable", "LittleTurtle_MinimapButtons_button=Turtle button on the minimap" }
   local party = { "# Party quest sharing", "LittleTurtle_PartyQuests_enabled=Enable",
     "LittleTurtle_PartyQuests_active=Share button when you accept a quest", "LittleTurtle_PartyQuests_minimap=Minimap button" }
   local advanced = { "# Advanced", "LittleTurtle_debug=Debug messages" }
-  local sectioned = list(help, setup, mods, party, advanced)
+  local sectioned = list(help, setup, mods, buttons, party, advanced)
 
   -- as built at load
   same(sectioned, "the panel built at load")
   local headers = {}
   for _, e in ipairs(panel) do if e.kind == "header" then headers[#headers+1] = e.name end end
-  assert(table.concat(headers, " > ") == "Setup > Keybinding modifiers > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
+  assert(table.concat(headers, " > ") == "Setup > Keybinding modifiers > Minimap buttons > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
 
   -- every module's checkbox, and each of its options, is on the panel once, under the right header
   local under, header, boxes = {}, nil, {}
@@ -1047,7 +1186,7 @@ do
       boxes[e.variable] = e; under[e.variable] = header or "(no header)"
     end
   end
-  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", OtherAddons = "Setup", PartyQuests = "Party quest sharing" }
+  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", OtherAddons = "Setup", MinimapButtons = "Minimap buttons", PartyQuests = "Party quest sharing" }
   for _, module in ipairs(ns.moduleOrder) do
     assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
     local variable = "LittleTurtle_"..module.name.."_enabled"
@@ -1089,7 +1228,13 @@ do
   end
   -- party quest sharing: its tooltips name the right-click, and what stays while it is off
   local sharing = ns.modules.PartyQuests
-  assert(sharing.desc:find("Right-clicking the minimap button switches it on or off too", 1, true) and sharing.options[2].tooltip:find("It stays there, dimmed, while sharing is off", 1, true))
+  assert(sharing.desc:find("Right-clicking its question mark button switches it on or off too", 1, true) and sharing.options[2].tooltip == "Show the yellow question mark button. It stays, dimmed, while sharing is off.")
+  -- minimap buttons: the switch says what it does and what switching it off brings back; its one
+  -- option says what the turtle's right-click does and what hiding it means
+  local collector = ns.modules.MinimapButtons
+  assert(collector.desc == "Keeps the other addons' minimap buttons behind the turtle button. Left-click it to see them. Off: every button goes back to where it was.", collector.desc)
+  assert(collector.options[1].tooltip == "Show the turtle button. Right-click it for these options. Hidden: the other buttons stay on the minimap.", collector.options[1].tooltip)
+  assert(collector.defaultEnabled and collector.options[1].default == true and collector.db.button == true and ns.db.enabled.MinimapButtons == true, "on by default, with its button")
   -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
   assert(ns.modules.Keybinds.optionsSection == "Keybinding modifiers")
   for i, section in ipairs({ "bar1", "bar2", "bar3", "extra" }) do
@@ -1121,7 +1266,7 @@ do
   -- (their header neither), everything else is, and /lt keybinds still sets them
   for _, name in ipairs({ "CreateDropdown", "RegisterProxySetting", "CreateControlTextContainer" }) do
     local real = Settings[name]; Settings[name] = nil
-    rebuild(); same(list(help, setup, party, advanced), "without Settings."..name); assert(ns.settingsCategory, "the panel is still registered")
+    rebuild(); same(list(help, setup, buttons, party, advanced), "without Settings."..name); assert(ns.settingsCategory, "the panel is still registered")
     lt("keybinds bar2=alt"); assert(K:Modifiers().bar2 == "ALT" and K:Modifiers().extra == "CTRL" and bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5", "/lt keybinds works without the dropdowns")
     lt("keybinds bar2=ctrl"); assert(K:Modifiers().bar2 == "CTRL" and K:Modifiers().extra == "ALT")
     Settings[name] = real
@@ -1129,11 +1274,11 @@ do
   -- a client without the button initializer: no help button, the rest as it was; /lt help still opens the window
   local realButton = CreateSettingsButtonInitializer
   CreateSettingsButtonInitializer = nil
-  rebuild(); same(list(setup, mods, party, advanced), "without the button initializer"); assert(ns.settingsCategory)
+  rebuild(); same(list(setup, mods, buttons, party, advanced), "without the button initializer"); assert(ns.settingsCategory)
   lt("help"); assert(intro()._shown); intro().close:Click()
   local realDropdown = Settings.CreateDropdown
   Settings.CreateDropdown = nil
-  rebuild(); same(list(setup, party, advanced), "without the button and the dropdown"); assert(ns.settingsCategory)
+  rebuild(); same(list(setup, buttons, party, advanced), "without the button and the dropdown"); assert(ns.settingsCategory)
   CreateSettingsButtonInitializer, Settings.CreateDropdown = realButton, realDropdown
   rebuild(); same(sectioned, "with both again")
 
@@ -1141,6 +1286,7 @@ do
   local flat = list(layout, keybinds, game, oneforall, marks, addons,
     "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
     "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
+    "LittleTurtle_MinimapButtons_enabled=Minimap buttons", "LittleTurtle_MinimapButtons_button=Minimap buttons: Turtle button on the minimap",
     "LittleTurtle_PartyQuests_enabled=Party quest sharing",
     "LittleTurtle_PartyQuests_active=Party quest sharing: Share button when you accept a quest",
     "LittleTurtle_PartyQuests_minimap=Party quest sharing: Minimap button", "LittleTurtle_debug=Debug messages")
@@ -1156,7 +1302,7 @@ do
 
   -- the order is each module's `order`, not the .toc: a section sits where its first row does
   P.order, K.order = 5, 48
-  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, addons, keybinds, mods, advanced), "party sharing first, keybinds last in Setup")
+  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, addons, keybinds, buttons, mods, advanced), "party sharing first, keybinds last in Setup, its dropdowns after the minimap buttons")
   local orders = {}
   for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
   rebuild(); same(sectioned, "equal numbers keep the .toc order")
@@ -1171,10 +1317,10 @@ do
   assert(own.section == "Scratch feature" and own.order == math.huge)
   rebuild()
   same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall, marks, addons,
-    mods, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
+    mods, buttons, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
-  assert(#ns.moduleOrder == 7)
+  assert(#ns.moduleOrder == 8)
 
   rebuild(); same(sectioned, "the same panel every time it is built")
   say("OPTIONS OK")
@@ -2405,9 +2551,9 @@ lua.execute(r'''
 do
   newWorld(); login("Aly", { layout = 2 })
   local w = intro()
-  assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[1] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
+  assert(w and w._shown and w._template == "BasicFrameTemplateWithInset" and UISpecialFrames[#UISpecialFrames] == "LittleTurtleIntroFrame", "opens by itself, in the game's standard frame")
   assert(frames.LittleTurtleSetupFrame == nil, "the setup window is gone")
-  assert(w.heading._text == "LittleTurtle" and w.progress._text == "Page 1 of 8" and not w.back._shown and w.next._shown)
+  assert(w.heading._text == "LittleTurtle" and w.progress._text == "Page 1 of 9" and not w.back._shown and w.next._shown)
   -- The pages are short and plain, with real "-" lists (the owner, 2026-12-01). The first one
   -- lists every part with a word for where it stands, and says once how to get back what was there.
   local applied = "|cff40ff40Applied|r"
@@ -2419,6 +2565,7 @@ do
     "- OneForAll settings: "..applied,
     "- Map marks: |cffffd100Needs Shortest Path and QuestieDB|r",   -- what it can't do without, when that is missing
     "- Other addons: "..applied,
+    "- Minimap buttons: |cff40ff40On|r",
     "- Party quest sharing: |cff40ff40On|r",
   }, "the first page")
   -- a reload is wanted: the secure button that runs /reload (addons can't reload the interface themselves)
@@ -2431,7 +2578,7 @@ do
 
   -- a page per feature: what it does. Nothing above it while it is simply applied.
   w.next:Click()
-  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 8" and w.back._shown)
+  assert(w.heading._text == "Interface layout" and w.progress._text == "Page 2 of 9" and w.back._shown)
   reads(w.body._text, {
     'Switched to the "LittleTurtle" layout in Edit Mode.',
     "- Your own layouts are still there.",
@@ -2485,7 +2632,7 @@ do
   }, "OneForAll settings")
   -- Map marks, in a world without Shortest Path Forever: its page says what it needs, then what it would do
   w.next:Click()
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 8")
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 9")
   reads(w.body._text, {
     "|cffffd100Needs Shortest Path and QuestieDB.|r",
     "- Nothing is changed until then.",
@@ -2501,7 +2648,7 @@ do
   -- OneForAll without the two functions it works through): what was set, and what was not found.
   -- The page with every addon there is in the block for that feature.
   w.next:Click()
-  assert(w.heading._text == "Other addons" and w.progress._text == "Page 7 of 8")
+  assert(w.heading._text == "Other addons" and w.progress._text == "Page 7 of 9")
   reads(w.body._text, {
     "Set for you in the other addons, so they don't ask:",
     "- Nothing was waiting for an answer.",
@@ -2511,13 +2658,22 @@ do
     "- OneForAll's news popup: not in this version of it.",
   }, "Other addons")
   w.next:Click()
-  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 8 of 8" and not w.next._shown)
+  assert(w.heading._text == "Minimap buttons" and w.progress._text == "Page 8 of 9")
+  reads(w.body._text, {
+    "- The turtle button on the minimap holds the other addons' minimap buttons.",
+    "- Left-click it to show or hide them.",
+    "- Right-click it to open the options.",
+    "- Drag it to move it around the minimap.",
+  }, "Minimap buttons")
+  w.next:Click()
+  assert(w.heading._text == "Party quest sharing" and w.progress._text == "Page 9 of 9" and not w.next._shown)
   reads(w.body._text, {
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
-    "- Left-click the minimap button to offer all your quests.",
+    "- Left-click the yellow question mark button to offer all your quests.",
     "- Right-click it to switch sharing on or off.",
+    "- It is with the other addon buttons, behind the turtle button.",
   }, "Party quest sharing")
-  w.back:Click(); assert(w.heading._text == "Other addons" and w.next._shown)
+  w.back:Click(); assert(w.heading._text == "Minimap buttons" and w.next._shown)
   -- how to undo is said once, on the first page; no page is a paragraph, and none uses a dash as an aside
   eachPage(function(heading, text)
     assert(heading == "LittleTurtle" or not (text:find("switch", 1, true) and text:find("what you had", 1, true)), heading.." explains the undo again")
@@ -2570,12 +2726,20 @@ do
   assert(ns.Cut("one two three", 100) == "one two three" and ns.Cut("one two three four", 12) == "one two..." and ns.Cut("onetwothreefour", 8) == "onetw...")
   -- party quest sharing: on or off, and how to switch it on again
   tick("LittleTurtle_PartyQuests_enabled", false); lt("help"); assert(w.body._text:find("\n- Party quest sharing: |cff999999Off|r", 1, true))
-  reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the minimap button to switch it on.", "",
+  reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the question mark button to switch it on.", "",
     "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
-    "- Left-click the minimap button to offer all your quests.", "- Right-click it to switch sharing on or off." }, "sharing off")
+    "- Left-click the yellow question mark button to offer all your quests.", "- Right-click it to switch sharing on or off.",
+    "- It is with the other addon buttons, behind the turtle button." }, "sharing off")
+  -- where the button is follows the collector: on the minimap while that is off
+  tick("LittleTurtle_MinimapButtons_enabled", false)
+  reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Right-click the question mark button to switch it on.", "",
+    "- In a party, accepting a quest shows a Share button. One click offers it to your group.",
+    "- Left-click the yellow question mark button to offer all your quests.", "- Right-click it to switch sharing on or off.",
+    "- It is on the minimap." }, "sharing off, the collector off")
+  tick("LittleTurtle_MinimapButtons_enabled", true)
   tick("LittleTurtle_PartyQuests_minimap", false); tick("LittleTurtle_PartyQuests_active", false)
   reads(helpPage("Party quest sharing"), { "|cff999999Off.|r Switch it on in the options.", "", "- The Share button for accepted quests is switched off in the options.",
-    "- /lt share offers all your quests.", "- The minimap button is hidden. Show it in the options." }, "sharing off, the button hidden, no Share button on accept")
+    "- /lt share offers all your quests.", "- The question mark button is hidden. Show it in the options." }, "sharing off, the button hidden, no Share button on accept")
   tick("LittleTurtle_PartyQuests_enabled", true); tick("LittleTurtle_PartyQuests_minimap", true); tick("LittleTurtle_PartyQuests_active", true)
   assert(begins(helpPage("Party quest sharing"), "- In a party, accepting a quest shows a Share button."))
 
@@ -2633,7 +2797,7 @@ do
     "Nothing at all is changed unless Shortest Path Forever and QuestieDB are both loaded",
     "A second character does not set the account's addons again",
     "the game only lets an addon share a quest from a mouse click",                                                                        -- why sharing takes a click
-    "Right-click switches sharing on or off", "The button stays on the minimap, dimmed",                                                   -- the minimap button
+    "Right-click switches sharing on or off", "The button stays, dimmed",                                                                   -- its button
     "The LittleTurtle layout stays in Edit Mode's list", "`/lt layout` puts the layout back to the bundled version",                         -- the layout
     "power bars (mana, rage, energy) on party and raid frames",
   }) do assert(readme:find(words, 1, true), "the README no longer says: "..words) end
@@ -3150,7 +3314,7 @@ do
   marksWorld(); login("Aly")
   local w = intro(); assert(w.body._text:find("\n- Map marks: |cff40ff40Applied|r\n", 1, true), "on the first page")
   for _ = 1, 5 do w.next:Click() end
-  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 8")
+  assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 9")
   reads(w.body._text, marksPage(), "Map marks, applied")
   lt("restore mapmarks"); assert(begins(w.body._text, "|cff999999Off. Switch it on in the options.|r\n\nOne addon draws each kind of mark"), "the open page follows the switch")
   -- who draws the quest marks on nameplates is said as it is: OneForAll, Questie, or both
@@ -6073,12 +6237,645 @@ end
 ''')
 
 # ---------------------------------------------------------------------------------------------
+# Minimap buttons: the turtle button on the rim, and the other addons' minimap buttons in its bar
+lua.execute(r'''
+do
+  local lib, C, turtle, bar, quest, made, home
+  local questie, spoken, fishing, openMap, ofa
+  local TURTLE, QUESTION = "Interface\\AddOns\\LittleTurtle\\Media\\LogoRound", "Interface\\GossipFrame\\ActiveQuestIcon"
+  -- a frame's anchors as a text, and everything the collector may change about it
+  local function at(b)
+    local out = {}
+    for i = 1, b:GetNumPoints() do
+      local point, to, toPoint, x, y = b:GetPoint(i)
+      out[i] = ("%s %s %s %g %g"):format(point, to and to._name or "nothing", toPoint, x, y)
+    end
+    return table.concat(out, "; ")
+  end
+  local function state(b)
+    return { parent = b._parent and b._parent._name or "none", at = at(b), scale = b:GetScale(), strata = b:GetFrameStrata(), level = b:GetFrameLevel(),
+      alpha = b:GetAlpha(), fixedStrata = b:HasFixedFrameStrata(), fixedLevel = b:HasFixedFrameLevel(), shown = b:IsShown(),
+      dragStart = b:GetScript("OnDragStart") or false, dragStop = b:GetScript("OnDragStop") or false }
+  end
+  -- where a rim button of LittleTurtle's sits at an angle
+  local function rim(angle) return ("CENTER Minimap CENTER %g %g"):format(math.cos(math.rad(angle)) * 75, math.sin(math.rad(angle)) * 75) end
+  local function add(name, parent, o)
+    if type(o) == "number" then o = { width = o, height = o } end
+    local b = minimapButton(name, parent, o); made[#made+1] = b; return b
+  end
+  local function keep(b) made[#made+1] = b; return b end
+  -- LittleTurtle's own setup: Questie, Spoken and Forever Fishing through LibDBIcon, OpenMap's and
+  -- OneForAll's own buttons; the game's minimap parts; pins and arrows; frames that are no buttons
+  local function standard()
+    made = {}
+    MinimapCluster = CreateFrame("Frame", "MinimapCluster")
+    MinimapBackdrop = CreateFrame("Frame", "MinimapBackdrop", MinimapCluster)
+    lib = iconLibrary()
+    questie, spoken, fishing = keep(lib:Register("Questie", { pos = 10 })), keep(lib:Register("Spoken", { pos = 20 })), keep(lib:Register("ForeverFishing", { pos = 30 }))
+    openMap, ofa = add("OpenMapMinimapButton"), add("OneForAllMinimapButton")
+    add("MiniMapTrackingButton", MinimapBackdrop); add("MiniMapMailFrame"); add("GameTimeFrame", MinimapCluster, 40); add("MinimapZoomIn"); add("MinimapZoomOut")
+    add("MinimapZoneTextButton", MinimapCluster, { width = 140, height = 12 }); add("AddonCompartmentFrame", MinimapCluster); add("ExpansionLandingPageMinimapButton", MinimapBackdrop, 36)
+    add("QuestieFrame12", nil, 24); add("HandyNotesPin4", nil, 24); add("TomTomMinimapWaypoint3", nil, 24); add("ShortestPathForeverMinimapArrow", nil, 32); add("GatherMatePin9", nil, 20)
+    add(nil); add("AddonPanelOnMinimap", nil, { kind = "Frame" }); add("AddonBigButton", nil, 80); add("AddonDot", nil, 12); add("AddonWideBar", nil, { width = 44, height = 20 })
+    add("AddonButtonElsewhere", UIParent)
+    home = {}
+    for _, b in ipairs(made) do home[b] = state(b) end
+  end
+  local function start(name, o)
+    login(name or "Aly", o)
+    C, turtle, bar, quest = ns.modules.MinimapButtons, frames.LittleTurtleMinimapButton, frames.LittleTurtleMinimapBar, frames.LittleTurtlePartyQuestButton
+  end
+  -- nothing went wrong: no error trapped in the module, none at the game's handler, nothing the game refused
+  local function calm() assert(C.lastError == nil, tostring(C.lastError)); assert(#errors == 0, tostring(errors[1])); assert(#blocked == 0, tostring(blocked[1])) end
+  -- every button of the other addons is exactly as it was before LittleTurtle loaded
+  local function asBefore(except)
+    for b, was in pairs(home) do if not (except and except[b]) then identical(state(b), was, tostring(b._name).." is not as it was") end end
+  end
+  -- a button in the bar's slot i: the bar's child, in the middle of its square, in front of the bar, solid, not draggable
+  local function inSlot(b, i)
+    local column, row = (i - 1) % 6, math.floor((i - 1) / 6)
+    local expected = ("CENTER LittleTurtleMinimapBar TOPLEFT %g %g"):format(6 + (column + 0.5) * 34, -(6 + (row + 0.5) * 34))
+    assert(b._parent == bar and at(b) == expected, b._name.." is at "..at(b).." under "..tostring(b._parent and b._parent._name)..", expected "..expected)
+    assert(b:GetFrameStrata() == "HIGH" and b:GetFrameLevel() == bar:GetFrameLevel() + 3 and not b:HasFixedFrameStrata() and not b:HasFixedFrameLevel(), b._name.." is not in front of the bar")
+    assert(b:GetScale() == 1 and b:GetAlpha() == 1 and b:GetScript("OnDragStart") == nil and b:GetScript("OnDragStop") == nil, b._name.." is not as the bar needs it")
+  end
+  -- the bar holds exactly these buttons, in this order, with no gaps
+  local function holds(names, what)
+    identical(C:Held(), names, what or "what the bar holds")
+    for i, name in ipairs(names) do inSlot(frames[name], i) end
+    local columns, rows = math.max(1, math.min(#names, 6)), math.max(1, math.ceil(#names / 6))
+    assert(bar._width == 12 + columns * 34 and bar._height == 12 + rows * 34, "the bar is "..tostring(bar._width).." by "..tostring(bar._height))
+  end
+  local function click(which) turtle._scripts.OnClick(turtle, which or "LeftButton") end
+  local function tip() turtle._scripts.OnEnter(turtle) local lines = copy(GameTooltip.lines) turtle._scripts.OnLeave(turtle) return lines end
+  local function pass(seconds) bar._scripts.OnUpdate(bar, seconds) end
+  local six = { "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" }
+  local function without(names, name) local out = {} for _, n in ipairs(names) do if n ~= name then out[#out+1] = n end end return out end
+
+  -- What is collected, and what is not ----------------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  assert(C.enabled and C.db.button == true and LittleTurtleDB.enabled.MinimapButtons == true, "on by default")
+  -- the turtle: on the rim where the old button was by default, with the turtle art; the bar: closed
+  assert(turtle and turtle._shown and turtle._parent == Minimap and at(turtle) == rim(215) and turtle.icon._texture == TURTLE and turtle._width == 31, "the turtle button is on the rim")
+  assert(bar and not bar._shown and bar._parent == UIParent and bar._clamped == true and bar:GetFrameStrata() == "HIGH", "the bar is closed, and the game keeps it on the screen")
+  -- the six of LittleTurtle's own setup, sorted by name (LibDBIcon's prefix left out), one row
+  holds(six, "LittleTurtle's own setup")
+  assert(bar._width == 216 and bar._height == 46, "one row of six")
+  assert(quest.icon._texture == QUESTION and quest.icon._width == 16, "the party quest button wears the game's yellow question mark")
+  -- the game's parts, the pins and arrows, the unnamed frame, the frames that are no buttons, a
+  -- button that is not on the minimap: all as they were. The turtle and the bar are not held either.
+  asBefore({ [questie] = true, [spoken] = true, [fishing] = true, [openMap] = true, [ofa] = true })
+  for _, b in ipairs(made) do
+    local heldOne = b == questie or b == spoken or b == fishing or b == openMap or b == ofa
+    assert((b._parent == bar) == heldOne, tostring(b._name).." is "..(heldOne and "not " or "").."in the bar")
+  end
+  calm()
+  -- each skip rule by itself: the same frame is collected under a name that is no part of the game and no pin
+  for _, case in ipairs({
+    { "PlainAddonButton", nil, nil, true }, { "AnotherOne", "MinimapBackdrop", nil, true }, { "ThirdOne", "MinimapCluster", nil, true },
+    { "AddonButtonAt20", nil, 20, true }, { "AddonButtonAt44", nil, 44, true }, { "AddonNearlySquare", nil, { width = 36, height = 30 }, true },
+    { "MiniMapWorldMapButton" }, { "MinimapZoomIn" }, { "MinimapToggleButton" }, { "GameTimeFrame" }, { "TimeManagerClockButton" }, { "QueueStatusButton" },
+    { "AddonCompartmentFrame" }, { "ExpansionLandingPageMinimapButton" }, { "HybridMinimapThing" },
+    { "SomePin" }, { "SomeArrowButton" }, { "AddonWaypoint2" }, { "QuestieFrame3" }, { "HandyNotesThing" }, { "GatherMateThing" }, { "TomTomThing" }, { "ShortestPathThing" }, { "MapNode7" }, { "MinimapPing2" }, { "PlayerBlip" }, { "AreaPOI3" },
+    { "AddonButtonAt19", nil, 19 }, { "AddonButtonAt45", nil, 45 },
+    { "AddonTooNarrow", nil, { width = 18, height = 22 } }, { "AddonTooLow", nil, { width = 22, height = 18 } }, { "AddonTooWide", nil, { width = 46, height = 42 } }, { "AddonTooHigh", nil, { width = 42, height = 46 } }, { "AddonOblong", nil, { width = 38, height = 30 } }, { "AddonFrame", nil, { kind = "Frame" } },
+    { "AddonButtonOnUIParent", "UIParent" },
+    { "LibDBIcon10_Questie2", nil, 12, true },   -- LibDBIcon's own name: an addon button whatever its size and whatever the pin words say
+  }) do
+    local b = minimapButton(case[1], _G[case[2] or "Minimap"], type(case[3]) == "number" and { width = case[3], height = case[3] } or case[3])
+    local was = state(b)
+    C:Scan()
+    assert((b._parent == bar) == (case[4] == true), case[1].." is "..(case[4] and "not collected" or "collected"))
+    if not case[4] then identical(state(b), was, case[1]) end
+  end
+  calm()
+
+  -- Layout and order ----------------------------------------------------------------------------
+  -- more than six: a second row; the order is by name whatever the order they were made in
+  newWorld(); minimapSetup = function() standard() add("ZebraButton") add("aardvarkButton") add("MiddleButton", MinimapBackdrop) end; start()
+  holds({ "aardvarkButton", "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "MiddleButton", "OneForAllMinimapButton", "OpenMapMinimapButton",
+    "LibDBIcon10_Questie", "LibDBIcon10_Spoken", "ZebraButton" }, "nine buttons")
+  assert(bar._width == 216 and bar._height == 80 and at(frames.LibDBIcon10_Questie) == "CENTER LittleTurtleMinimapBar TOPLEFT 23 -57", "two rows; the seventh starts the second")
+  -- a button with a scale of its own is 1 in the bar and gets its scale back
+  local scaled = minimapButton("ScaledButton"); scaled:SetScale(0.8); C:Scan()
+  assert(scaled._parent == bar and scaled:GetScale() == 1)
+  -- a button held by another corner than its middle
+  local corner = minimapButton("CornerButton"); corner:ClearAllPoints(); corner:SetPoint("TOPRIGHT", Minimap, "TOPRIGHT", -3, -3); C:Scan(); assert(corner._parent == bar)
+  -- the hooks on a button are made once, however often it is taken
+  local hook = rawget(scaled, "SetPoint"); assert(hook)
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(scaled:GetScale() == 0.8 and scaled._parent == Minimap and at(corner) == "TOPRIGHT Minimap TOPRIGHT -3 -3", at(corner)); calm()
+  tick("LittleTurtle_MinimapButtons_enabled", true); tick("LittleTurtle_MinimapButtons_enabled", false); tick("LittleTurtle_MinimapButtons_enabled", true)
+  assert(rawget(scaled, "SetPoint") == hook and scaled._parent == bar, "hooked once"); calm()
+
+  -- Open, close, auto-close ----------------------------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  identical(tip(), { "LittleTurtle", "Holds 6 addon buttons", "Left-click: show them", "Right-click: options", "Drag: move the button" }, "the tooltip, closed")
+  opened = 0; click()
+  assert(bar._shown and C:BarShown() and opened == 0, "a left-click opens the bar")
+  -- the minimap is in the top right unless it was moved: the bar opens to the left of the turtle, downwards
+  assert(at(bar) == "TOPRIGHT LittleTurtleMinimapButton TOPLEFT -2 0", at(bar))
+  identical(tip(), { "LittleTurtle", "Holds 6 addon buttons", "Left-click: hide them", "Right-click: options", "Drag: move the button" }, "the tooltip, open")
+  holds(six)
+  -- the tooltip that is up while it is clicked follows
+  turtle._scripts.OnEnter(turtle); click(); assert(not bar._shown and GameTooltip.lines[3] == "Left-click: show them", "a second click closes it")
+  click(); assert(bar._shown and GameTooltip.lines[3] == "Left-click: hide them"); turtle._scripts.OnLeave(turtle)
+  -- Escape: the game hides the frames named in UISpecialFrames
+  local special = false
+  for _, name in ipairs(UISpecialFrames) do if name == "LittleTurtleMinimapBar" then special = true end end
+  assert(special, "Escape closes the bar the game's way")
+  frames.LittleTurtleMinimapBar:Hide(); assert(not C:BarShown()); click(); assert(bar._shown, "and it opens again afterwards")
+  -- towards the middle of the screen from wherever the turtle sits (the screen is 1024 by 768)
+  for _, case in ipairs({ { 900, 700, "TOPRIGHT", "TOPLEFT", -2 }, { 100, 700, "TOPLEFT", "TOPRIGHT", 2 }, { 900, 60, "BOTTOMRIGHT", "BOTTOMLEFT", -2 }, { 100, 60, "BOTTOMLEFT", "BOTTOMRIGHT", 2 } }) do
+    click(); turtle._center = { case[1], case[2] }; click()
+    assert(bar._shown and at(bar) == ("%s LittleTurtleMinimapButton %s %g 0"):format(case[3], case[4], case[5]), "with the turtle at "..case[1]..","..case[2].." the bar is at "..at(bar))
+    assert(bar._scale == 1 and bar._clamped == true)
+  end
+  -- a minimap that is scaled: the turtle's place is measured on the screen, and the bar takes the scale
+  click(); turtle._center, turtle._effective = { 500, 200 }, 1.5; click()
+  assert(at(bar) == "BOTTOMRIGHT LittleTurtleMinimapButton BOTTOMLEFT -2 0" and bar._scale == 1.5, "750,300 on the screen: right of the middle, below it. "..at(bar))
+  turtle._center, turtle._effective = nil, nil
+  -- auto-close: five seconds without the mouse over the bar or the turtle
+  assert(ns.minimapButtons.autoClose == 5)
+  pass(3); assert(bar._shown); pass(1.9); assert(bar._shown, "4.9 seconds: still open")
+  bar._mouseOver = true; pass(3); assert(bar._shown, "the mouse is over the bar"); bar._mouseOver = nil
+  pass(4.9); assert(bar._shown, "and the count starts again when it leaves")
+  turtle._mouseOver = true; pass(3); assert(bar._shown, "the mouse is over the turtle"); turtle._mouseOver = nil
+  pass(4); assert(bar._shown); pass(1); assert(not bar._shown, "closed after five seconds")
+  click(); pass(4); click(); click(); pass(4); assert(bar._shown, "opened again: the count starts at nothing"); pass(1); assert(not bar._shown)
+  ns.minimapButtons.autoClose = 0; click(); pass(600); assert(bar._shown, "0: it stays open"); click(); assert(not bar._shown)
+  holds(six); calm()
+
+  -- Right-click: LittleTurtle's options, what /lt opens ------------------------------------------
+  opened = 0; click("RightButton"); assert(opened == 1 and not bar._shown, "a right-click opens the options, and not the bar")
+  click(); click("RightButton"); assert(opened == 2 and bar._shown, "the bar stays as it is"); click()
+  opened = 0; lt(""); assert(opened == 1, "the same panel /lt opens")
+
+  -- Switched off: every button exactly where it was ----------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  click(); assert(bar._shown)
+  chat = {}; tick("LittleTurtle_MinimapButtons_enabled", false)
+  assert(not C.enabled and LittleTurtleDB.enabled.MinimapButtons == false and not bar._shown, "off, and the bar is closed")
+  asBefore(); identical(C:Held(), {}, "nothing held")
+  -- LittleTurtle's own party quest button is on the rim, beside the turtle, and can be dragged again
+  assert(quest._parent == Minimap and at(quest) == rim(190) and quest:GetFrameStrata() == "MEDIUM" and quest:GetFrameLevel() == 8 and quest:GetScript("OnDragStart") ~= nil, at(quest))
+  -- the turtle stays, and both clicks open the options
+  assert(turtle._shown and at(turtle) == rim(215))
+  identical(tip(), { "LittleTurtle", "Click: options", "Drag: move the button" }, "the tooltip while it is off")
+  opened = 0; click(); assert(opened == 1 and not bar._shown); click("RightButton"); assert(opened == 2)
+  -- nothing is collected while it is off: not at an addon's load, not by a timer, not by a new LibDBIcon button
+  local late = lib:Register("LateOne"); fire("ADDON_LOADED", "SomeAddon"); runTimers(); C:Scan()
+  assert(late._parent == Minimap and #timers == 0); asBefore(); calm()
+  assert(ns.commands.buttons == nil, "its command goes with it")
+  -- on again: collected again, the late one too
+  tick("LittleTurtle_MinimapButtons_enabled", true)
+  holds({ "LibDBIcon10_ForeverFishing", "LibDBIcon10_LateOne", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" })
+  -- /lt disable does the same, and the next login finds it off: nothing is touched at all
+  lt("disable minimapbuttons"); asBefore(); assert(late._parent == Minimap)
+  start(); assert(not C.enabled and turtle._shown and not bar._shown); asBefore(); assert(quest._parent == Minimap and at(quest) == rim(190)); calm()
+  lt("enable minimapbuttons"); holds(six)
+  -- "Turtle button on the minimap" unticked: no turtle, so nothing is collected; ticked: both back
+  tick("LittleTurtle_MinimapButtons_button", false)
+  assert(not turtle._shown and C.enabled and not bar._shown, "the turtle is hidden, the switch stays on"); asBefore(); assert(quest._parent == Minimap)
+  assert(select(1, C:Standing()) == "hidden")
+  tick("LittleTurtle_MinimapButtons_button", true); assert(turtle._shown); holds(six)
+  -- unticked before a login: no turtle and no bar are made, and nothing is collected
+  LittleTurtleDB.modules.MinimapButtons.button = false; start()
+  assert(turtle == nil and bar == nil and C.enabled); asBefore(); assert(quest._parent == Minimap); calm()
+  tick("LittleTurtle_MinimapButtons_button", true); turtle, bar = frames.LittleTurtleMinimapButton, frames.LittleTurtleMinimapBar
+  assert(turtle and turtle._shown); holds(six)
+
+  -- Pull-backs ----------------------------------------------------------------------------------
+  -- LibDBIcon anchors a button on the rim again (at start-up, when its addon's options change):
+  -- it stays in its slot, and the new place is where it goes when it is let go
+  newWorld(); minimapSetup = standard; start()
+  questie.db.minimapPos = 77; lib:Refresh("Questie"); holds(six, "after LibDBIcon's refresh")
+  -- an addon that parents its button to the minimap again and anchors it without clearing first
+  openMap:SetParent(Minimap); openMap:SetPoint("TOPLEFT", Minimap, "TOPLEFT", 3, -4); holds(six, "after OpenMap put its button back")
+  ofa:SetParent(MinimapBackdrop); ofa:ClearAllPoints(); holds(six, "cleared by its addon: still in its slot")
+  ofa:SetPoint("LEFT", 9, 9); holds(six, "after a move to another part of the minimap")
+  -- strata, level and scale set by the addon: kept for later, the button stays in front of the bar
+  spoken:SetFrameStrata("LOW"); spoken:SetFrameLevel(2); spoken:SetScale(1.3); holds(six, "after Spoken set strata, level and scale")
+  -- fixed again by its addon: found at the next look, which the open bar takes twice a second
+  click(); fishing:SetFixedFrameStrata(true); fishing:SetFixedFrameLevel(true); fishing._strata, fishing._level = "MEDIUM", 8
+  pass(0.4); assert(fishing:HasFixedFrameStrata(), "not yet"); pass(0.1); holds(six, "after a look at the held buttons")
+  -- one that was not fixed before and is fixed by its addon while held: fixed when it is let go
+  openMap:SetFixedFrameStrata(true); openMap:SetFixedFrameLevel(true); pass(0.5); holds(six)
+  tick("LittleTurtle_MinimapButtons_enabled", false)
+  assert(questie._parent == Minimap and at(questie) == "CENTER Minimap CENTER 77 -77", "Questie's button is where LibDBIcon last put it: "..at(questie))
+  assert(openMap._parent == Minimap and at(openMap) == "CENTER Minimap CENTER 52 -52; TOPLEFT Minimap TOPLEFT 3 -4", at(openMap))
+  assert(openMap:HasFixedFrameStrata() and openMap:HasFixedFrameLevel() and openMap:GetFrameStrata() == "MEDIUM", "fixed, as its addon made it meanwhile")
+  assert(ofa._parent == MinimapBackdrop and at(ofa) == "LEFT MinimapBackdrop LEFT 9 9", at(ofa))
+  assert(spoken:GetFrameStrata() == "LOW" and spoken:GetFrameLevel() == 2 and spoken:GetScale() == 1.3 and spoken:HasFixedFrameStrata() and spoken:HasFixedFrameLevel())
+  assert(fishing:HasFixedFrameStrata() and fishing:HasFixedFrameLevel() and fishing:GetFrameStrata() == "MEDIUM" and fishing:GetFrameLevel() == 8)
+  identical(state(fishing), home[fishing], "Forever Fishing's button"); calm()
+  -- at start-up: a button that pulls itself back two seconds after login
+  newWorld(); minimapSetup = function() standard() C_Timer.After(2, function() spoken:SetParent(Minimap); spoken.db.minimapPos = 21; lib:Refresh("Spoken") end) end
+  start(); holds(six, "after a pull-back at start-up")
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(spoken) == "CENTER Minimap CENTER 21 -21"); calm()
+  -- dragging in the bar: the drag scripts are off, so LibDBIcon writes no rim position; they are back afterwards
+  newWorld(); minimapSetup = standard; start()
+  assert(questie:GetScript("OnDragStart") == nil and questie.db.minimapPos == 10 and home[questie].dragStart ~= false)
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(questie:GetScript("OnDragStart") == home[questie].dragStart and questie:GetScript("OnDragStop") == home[questie].dragStop)
+  questie:GetScript("OnDragStart")(questie); assert(questie.db.minimapPos == 11 and at(questie) == "CENTER Minimap CENTER 11 -11", "on the rim it drags as before")
+  -- a drag script its addon sets while it is held is the addon's: it stays when the button is let go,
+  -- and a drag through it moves nothing in the bar
+  tick("LittleTurtle_MinimapButtons_enabled", true)
+  local theirs = function(self) self.db.minimapPos = 99; lib:Refresh("Questie") end
+  questie:SetScript("OnDragStart", theirs); theirs(questie)
+  assert(questie._parent == bar and at(questie) == "CENTER LittleTurtleMinimapBar TOPLEFT 159 -23" and questie.db.minimapPos == 99, "after a drag in the bar: "..at(questie))
+  click(); assert(questie:GetScript("OnDragStart") == nil, "and it is taken off at the next look"); holds(six); click()
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(questie:GetScript("OnDragStart") == theirs and at(questie) == "CENTER Minimap CENTER 99 -99", "the script its addon set last comes back"); calm()
+  -- one set and not yet taken off when the button is let go stays as its addon set it
+  tick("LittleTurtle_MinimapButtons_enabled", true); local newer = function() end; questie:SetScript("OnDragStart", newer)
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(questie:GetScript("OnDragStart") == newer); calm()
+  -- moved to another frame by its addon, or to none: it is let go, with everything else it had, and the others close up
+  newWorld(); minimapSetup = standard; start()
+  local elsewhere = CreateFrame("Frame", "SomeAddonsOwnBar", UIParent)
+  openMap:SetParent(elsewhere)
+  assert(openMap._parent == elsewhere and openMap:GetFrameStrata() == "MEDIUM" and openMap:GetFrameLevel() == 8 and openMap:GetScale() == 1 and at(openMap) == home[openMap].at, "let go: "..at(openMap))
+  holds(without(six, "OpenMapMinimapButton"), "without OpenMap's")
+  openMap:ClearAllPoints(); openMap:SetPoint("LEFT", elsewhere, "LEFT", 1, 1); C:Scan(); click(); pass(1); click()
+  assert(openMap._parent == elsewhere and at(openMap) == "LEFT SomeAddonsOwnBar LEFT 1 1", "and left alone from then on")
+  local backdrop = MinimapBackdrop; MinimapBackdrop = nil   -- (also on a client without one of the minimap's parts)
+  ofa:SetParent(nil); MinimapBackdrop = backdrop; assert(ofa._parent == nil and ofa:GetFrameLevel() == 8); holds(without(without(six, "OpenMapMinimapButton"), "OneForAllMinimapButton"))
+  -- back on the minimap later: an addon button again
+  openMap:SetParent(Minimap); C:Scan(); holds(without(six, "OneForAllMinimapButton")); calm()
+
+  -- Fixed strata and level ------------------------------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  assert(home[questie].fixedStrata and home[questie].fixedLevel and home[questie].strata == "MEDIUM" and home[questie].level == 8, "LibDBIcon fixes both")
+  inSlot(questie, 5); assert(questie:GetFrameStrata() == bar:GetFrameStrata() and questie:GetFrameLevel() > bar:GetFrameLevel(), "in front of the bar all the same")
+
+  -- Faded to nothing: a "show on mouseover" button ---------------------------------------------
+  local fader
+  newWorld(); minimapSetup = function() standard() fader = keep(lib:Register("Fader", { mouseover = true })) home[fader] = state(fader) end; start()
+  assert(home[fader].alpha == 0 and fader:GetAlpha() == 1 and fader.fadeOut.stopped > 0, "solid in the bar, its fade stopped")
+  holds({ "LibDBIcon10_Fader", "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" })
+  fader:SetAlpha(0); assert(fader:GetAlpha() == 1, "its addon fading it again changes nothing")
+  local stops = fader.fadeOut.stopped
+  fader._alpha = 0.2; click(); pass(0.5); assert(fader:GetAlpha() == 1 and fader.fadeOut.stopped > stops, "an animation that fades it is undone at the next look"); click()
+  fader._alpha = 0; fader:Hide(); fader:Show(); assert(fader:GetAlpha() == 1, "and when its addon shows it")
+  tick("LittleTurtle_MinimapButtons_enabled", false); identical(state(fader), home[fader], "faded again beside the minimap"); calm()
+  fader:Hide(); fader:Show(); assert(fader:GetAlpha() == 0 and fader._parent == Minimap, "let go: its fading is its addon's business again")
+  tick("LittleTurtle_MinimapButtons_enabled", true); fader:SetAlpha(0.5)
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(fader:GetAlpha() == 0.5, "what its addon last set is what it gets back")
+  -- one that is made later is solid from the moment it is taken
+  tick("LittleTurtle_MinimapButtons_enabled", true); runTimers()
+  local fader2 = lib:Register("Fader2", { mouseover = true }); runTimers(); assert(fader2._parent == bar and fader2:GetAlpha() == 1); calm()
+  -- a LibDBIcon button is an addon button whatever it is called
+  local odd = lib:Register("Odd", { frame = "OddMinimapPin" }); runTimers(); assert(odd._parent == bar, "LibDBIcon says it is a button")
+
+  -- Buttons that come later ----------------------------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  -- LibDBIcon makes one (an addon that loads on demand, a button switched on in an addon's options): its callback
+  assert(#lib.listeners == 1 and lib.listeners[1].target == C, "one callback, registered once")
+  local newIcon = lib:Register("Atlas"); assert(newIcon._parent == Minimap and #timers == 1 and timers[1].delay == 0, "picked up right after it is made")
+  runTimers(); holds({ "LibDBIcon10_Atlas", "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" })
+  C:Scan(); C:Scan(); assert(#lib.listeners == 1)
+  -- another addon loads and makes its own: two seconds later, and one timer however many load
+  local own = minimapButton("BagAddonMinimapButton")
+  fire("ADDON_LOADED", "BagAddon"); fire("ADDON_LOADED", "BagAddon_Config"); fire("ADDON_LOADED", "Other")
+  assert(own._parent == Minimap and #timers == 1 and timers[1].delay == 2); runTimers()
+  assert(own._parent == bar and C:Held()[2] == "BagAddonMinimapButton" and #timers == 0)
+  fire("ADDON_LOADED", "More"); assert(#timers == 1, "and again for the next"); runTimers()
+  -- one that nothing announced: found when the bar is opened, and when the mouse comes over the turtle
+  local quiet = minimapButton("CalendarAddonButton"); click(); assert(quiet._parent == bar and bar._shown and bar._height == 80, "found as the bar opens"); click()
+  local quiet2 = minimapButton("DiceAddonButton"); assert(tip()[2] == "Holds 10 addon buttons" and quiet2._parent == bar, "the tooltip counts what is there now")
+  calm()
+  -- after login: at once, and after 1, 5 and 15 seconds
+  newWorld(); minimapSetup = standard; start("Aly", { wait = false })
+  holds(six, "at login, before any timer")
+  local delays = {}
+  for _, t in ipairs(timers) do delays[t.delay] = (delays[t.delay] or 0) + 1 end
+  assert(delays[1] and delays[5] and delays[15] == 1, "three looks after login")
+  local slow = minimapButton("SlowAddonButton"); runTimers(0.5); assert(slow._parent == Minimap); runTimers(1); assert(slow._parent == bar, "at one second")
+  local slower = minimapButton("SlowerAddonButton"); runTimers(5); assert(slower._parent == bar, "at five")
+  local slowest = minimapButton("SlowestAddonButton"); runTimers(15); assert(slowest._parent == bar, "at fifteen"); calm()
+  -- switched on in mid-session: the same three looks
+  lt("disable minimapbuttons"); runTimers(); lt("enable minimapbuttons")
+  delays = {}; for _, t in ipairs(timers) do delays[t.delay] = (delays[t.delay] or 0) + 1 end
+  assert(delays[1] == 1 and delays[5] == 1 and delays[15] == 1, "and three after it is switched on")
+  -- a timer that is still waiting when the module is switched off does nothing
+  lt("disable minimapbuttons"); runTimers(); asBefore(); assert(slow._parent == Minimap); calm()
+
+  -- Hidden by its owner: no gap --------------------------------------------------------------------
+  local hidden
+  newWorld(); minimapSetup = function() standard() hidden = keep(lib:Register("Hidden", { hide = true })) home[hidden] = state(hidden) end; start()
+  assert(hidden._parent == bar and not hidden._shown, "a hidden button is held, so that it shows up in the bar and not on the rim")
+  holds(six, "but it has no slot")
+  identical(tip(), { "LittleTurtle", "Holds 6 addon buttons", "Left-click: show them", "Right-click: options", "Drag: move the button" })
+  hidden:Show(); holds({ "LibDBIcon10_ForeverFishing", "LibDBIcon10_Hidden", "LittleTurtlePartyQuestButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" }, "shown by its addon: in its place by name")
+  assert(hidden._shown, "showing and hiding stays its addon's business")
+  questie:Hide(); hidden:Hide(); holds(without(six, "LibDBIcon10_Questie"), "two hidden: the others close up")
+  assert(not questie._shown and questie._parent == bar)
+  -- hidden while the bar is open, down to nothing: the bar closes rather than stand empty
+  click(); assert(bar._shown)
+  for _, name in ipairs(six) do frames[name]:Hide() end
+  assert(not bar._shown and #C:Held() == 0, "an empty bar closes")
+  chat = {}; click(); assert(not bar._shown and #chat == 1 and chat[1]:find("no addon buttons to show.", 1, true), "and a click says that there is nothing to show: "..tostring(chat[1]))
+  identical(tip(), { "LittleTurtle", "Holds no addon buttons", "Right-click: options", "Drag: move the button" })
+  spoken:Show(); assert(tip()[2] == "Holds 1 addon button"); click(); assert(bar._shown and bar._width == 46); click()
+  -- let go while hidden: still hidden, where it was
+  tick("LittleTurtle_MinimapButtons_enabled", false); identical(state(hidden), home[hidden], "the hidden button"); assert(not questie._shown and questie._parent == Minimap); calm()
+
+  -- Protected frames, and combat ------------------------------------------------------------------
+  -- a protected button is never collected: it would make the whole bar protected, and the game
+  -- would then refuse to open or close the bar in combat
+  local guarded
+  newWorld(); minimapSetup = function() standard() guarded = add("SecureAddonButton"); guarded._protected = true; home[guarded] = state(guarded) end; start()
+  holds(six); identical(state(guarded), home[guarded], "the protected button"); calm()
+  click(); combat = true; click(); click(); pass(6); assert(not bar._shown, "so the bar opens and closes in combat"); calm()
+  -- collecting and letting go in combat is fine for ordinary buttons
+  local inFight = minimapButton("FightAddonButton"); C:Scan(); assert(inFight._parent == bar)
+  tick("LittleTurtle_MinimapButtons_enabled", false); asBefore(); assert(inFight._parent == Minimap); calm()
+  tick("LittleTurtle_MinimapButtons_enabled", true); combat = false
+  -- a login in combat
+  start("Aly", { combat = true }); holds(six); identical(state(guarded), home[guarded]); calm(); combat = false
+  -- a held button that becomes protected in combat: nothing is moved until combat ends, then it is let go
+  start(); click(); assert(bar._shown)
+  combat = true; openMap._protected = true
+  pass(0.5); secure = true; openMap:SetPoint("CENTER", Minimap, "CENTER", 1, 2); secure = false; C:Scan()   -- (its own secure code may move it)
+  assert(at(openMap) == "CENTER Minimap CENTER 1 2", "not put back in its slot while that can't be done: "..at(openMap))
+  assert(openMap._parent == bar and #blocked == 0, "nothing tried on it in combat: "..tostring(blocked[1]))
+  click(); assert(bar._shown and #blocked == 0, "the bar, now protected through its child, is not closed in combat")
+  pass(10); assert(bar._shown and #blocked == 0, "not by the timer either")
+  -- switching off in combat: the others go back at once, the protected one waits
+  tick("LittleTurtle_MinimapButtons_enabled", false)
+  assert(questie._parent == Minimap and ofa._parent == Minimap and openMap._parent == bar and #blocked == 0)
+  asBefore({ [openMap] = true })
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(openMap._parent == Minimap and at(openMap) == "CENTER Minimap CENTER 1 2" and not bar._shown and #C:Held() == 0, "after combat it is back, where its addon last put it")
+  asBefore({ [openMap] = true }); calm()
+  -- out of combat it is let go at the next look, and the others close up
+  openMap._protected = nil; lt("enable minimapbuttons"); holds(six); click()
+  openMap._protected = true; pass(0.5); assert(openMap._parent == Minimap and bar._shown); holds(without(six, "OpenMapMinimapButton"), "let go at a look"); click(); calm()
+  lt("disable minimapbuttons")
+  -- with the module on: let go after combat and never taken again, the rest stays
+  openMap._protected = nil; lt("enable minimapbuttons"); holds(six)
+  combat = true; openMap._protected = true; C:Scan()
+  chat = {}; click(); assert(not bar._shown and #chat == 1 and chat[1]:find("can't be opened in combat right now", 1, true) and #blocked == 0, "the bar is not opened in combat while it holds a protected button: "..tostring(chat[1]))
+  combat = false; fire("PLAYER_REGEN_ENABLED")
+  assert(openMap._parent == Minimap); holds(without(six, "OpenMapMinimapButton"), "after combat"); click(); assert(bar._shown); click(); calm()
+
+  -- Another collector ------------------------------------------------------------------------------
+  -- OneForAll's own collector, switched on by the player (the bundled profile has it off): LittleTurtle stands back
+  local function ofaCollects()
+    newWorld(); minimapSetup = standard
+    world.ofa.profiles.Default.qol.mmCollect = true
+    LittleTurtleDB = { enabled = { OneForAllSetup = false } }   -- (LittleTurtle's own profile is not applied: it would switch the collector off)
+  end
+  ofaCollects(); start()
+  assert(OneForAllDB.qol.mmCollect == true and C.enabled and C:OtherCollector() == "OneForAll")
+  asBefore(); assert(quest._parent == Minimap and #C:Held() == 0 and turtle._shown and not bar._shown, "nothing is collected")
+  identical({ C:Standing() }, { "other", "OneForAll" })
+  identical(tip(), { "LittleTurtle", "Minimap buttons: left to OneForAll", "Click: options", "Drag: move the button" })
+  opened = 0; click(); assert(opened == 1 and not bar._shown, "a left-click opens the options")
+  reads(helpPage("Minimap buttons"), { "|cffffd100Left to OneForAll.|r", "- OneForAll collects the minimap buttons, so LittleTurtle leaves them alone.",
+    "- Switch its collector off to use LittleTurtle's.", "- Right-click the turtle button to open the options." }, "the page says why")
+  assert(helpPage("LittleTurtle"):find("\n- Minimap buttons: |cffffd100Left to OneForAll|r\n", 1, true), "and the first page")
+  assert(helpPage("Party quest sharing"):find("\n- It is on the minimap.", 1, true))
+  chat = {}; lt("buttons"); assert(#chat == 1 and chat[1]:find("left to OneForAll.", 1, true))
+  fire("ADDON_LOADED", "X"); runTimers(); lib:Register("Later"); runTimers(); asBefore(); calm()
+  -- the player switches OneForAll's collector off: LittleTurtle's takes over at the next click
+  OneForAllDB.qol.mmCollect = false; click(); assert(bar._shown and frames.LibDBIcon10_Later._parent == bar and #C:Held() == 7)
+  -- and on again, while the bar is open: every button goes back at the next look
+  OneForAllDB.qol.mmCollect = true; pass(0.5); assert(not bar._shown and #C:Held() == 0); asBefore()
+  -- with the bar closed: when the mouse next comes over the turtle
+  OneForAllDB.qol.mmCollect = false; C:Scan(); assert(#C:Held() == 7)
+  OneForAllDB.qol.mmCollect = true; assert(tip()[2] == "Minimap buttons: left to OneForAll"); asBefore(); calm()
+  -- its collector button on screen says the same, whatever the setting reads
+  newWorld(); minimapSetup = function() standard() OneForAllMinimapCollector = CreateFrame("Button", "OneForAllMinimapCollector", UIParent) end; start()
+  assert(C:OtherCollector() == "OneForAll" and #C:Held() == 0); asBefore()
+  OneForAllMinimapCollector:Hide(); C:Scan(); assert(C:OtherCollector() == nil); holds(six); calm()
+  -- LittleTurtle's own profile switches OneForAll's collector off: on a first login the buttons are LittleTurtle's once that is applied
+  newWorld(); minimapSetup = standard; world.ofa.profiles.Default.qol.mmCollect = true; start()
+  assert(OneForAllDB.qol.mmCollect == false and C:OtherCollector() == nil); holds(six); calm()
+  -- a collector addon that is loaded
+  for _, addon in ipairs({ "MinimapButtonBag", "MBB", "MinimapButtonButton", "MinimapButtonFrame", "HidingBar" }) do
+    newWorld(); minimapSetup = standard; world.addons[addon] = true; start()
+    assert(C:OtherCollector() == addon and #C:Held() == 0, addon); asBefore(); assert(quest._parent == Minimap)
+    reads(helpPage("Minimap buttons"), { "|cffffd100Left to "..addon..".|r", "- "..addon.." collects the minimap buttons, so LittleTurtle leaves them alone.",
+      "- Disable it to use LittleTurtle's.", "- Right-click the turtle button to open the options." }, addon)
+    calm()
+  end
+  -- an addon in which collecting is a setting: only while the setting is on
+  newWorld(); minimapSetup = standard; world.addons.Leatrix_Plus = true; LeaPlusDB = { CombineAddonButtons = "On" }; start()
+  assert(C:OtherCollector() == "Leatrix Plus" and #C:Held() == 0); asBefore()
+  LeaPlusDB.CombineAddonButtons = "Off"; C:Scan(); holds(six)
+  world.addons.Leatrix_Plus = nil; LeaPlusDB.CombineAddonButtons = "On"; C:Scan(); holds(six, "its saved table without the addon means nothing"); calm()
+
+  -- Buttons that misbehave: no error leaves LittleTurtle ---------------------------------------------
+  local broken = {}
+  newWorld(); minimapSetup = function()
+    standard()
+    for _, method in ipairs({ "GetPoint", "GetNumPoints", "GetParent", "GetName", "IsProtected", "IsObjectType", "GetWidth", "SetParent" }) do
+      local b = minimapButton("Broken"..method.."Button")
+      rawset(b, method, function() error(method.." exploded") end)
+      broken[method] = b
+    end
+    -- one that cannot be re-parented without saying so, and one that raises errors once it is held
+    broken.stubborn = minimapButton("StubbornButton"); rawset(broken.stubborn, "SetParent", function() end)
+    broken.later = minimapButton("TouchyButton")
+    broken.noAlpha = minimapButton("NoAlphaButton"); rawset(broken.noAlpha, "SetAlpha", false)   -- a frame without a method the others have
+    -- a part of the minimap that can't be asked for its children
+    rawset(MinimapBackdrop, "GetChildren", function() error("GetChildren exploded") end)
+  end
+  start()
+  holds({ "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "NoAlphaButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken", "TouchyButton" },
+    "a button that cannot be read or moved is left alone")
+  for _, key in ipairs({ "GetPoint", "GetNumPoints", "GetParent", "GetName", "IsProtected", "IsObjectType", "GetWidth", "SetParent", "stubborn" }) do
+    local b = broken[key]
+    assert(b._parent == Minimap and b:GetFrameStrata() == "MEDIUM" and b:GetFrameLevel() == 8 and b:GetScale() == 1 and b._points[1][2] == Minimap and #b._points == 1, key..": left as it was")
+  end
+  assert(#errors == 0 and C.lastError == nil)
+  for _, method in ipairs({ "SetPoint", "ClearAllPoints", "SetAlpha", "SetFrameStrata", "SetScale", "IsShown", "GetAlpha", "HasFixedFrameStrata", "GetScript", "SetScript" }) do
+    rawset(broken.later, method, function() error(method.." exploded") end)
+  end
+  click(); pass(1); click(); C:Scan(); tick("LittleTurtle_MinimapButtons_enabled", false); tick("LittleTurtle_MinimapButtons_enabled", true)
+  assert(#errors == 0 and C.lastError == nil, "a held button that raises errors: "..tostring(C.lastError or errors[1]))
+  holds({ "LibDBIcon10_ForeverFishing", "LittleTurtlePartyQuestButton", "NoAlphaButton", "OneForAllMinimapButton", "OpenMapMinimapButton", "LibDBIcon10_Questie", "LibDBIcon10_Spoken" }, "the others are unharmed")
+  -- the game's own list of loaded addons missing or raising an error: no other collector is assumed
+  local realAddOns = C_AddOns
+  C_AddOns = { IsAddOnLoaded = function() error("IsAddOnLoaded exploded") end }; C:Scan(); assert(C:OtherCollector() == nil and #C:Held() == 7 and C.lastError == nil, tostring(C.lastError))
+  C_AddOns = nil; C:Scan(); assert(C:OtherCollector() == nil and #C:Held() == 7 and C.lastError == nil); C_AddOns = realAddOns
+  -- LibDBIcon missing, raising an error, or without the functions asked for: the buttons are found by their look and name
+  for what, breakIt in pairs({
+    ["no LibStub"] = function() LibStub = nil end,
+    ["a LibStub that raises an error"] = function() LibStub = function() error("LibStub exploded") end end,
+    ["a LibStub that is not one"] = function() LibStub = 5 end,
+    ["no LibDBIcon"] = function() LibStub = function() return nil end end,
+    ["a LibDBIcon without its list"] = function() lib.GetButtonList = nil end,
+    ["a list that raises an error"] = function() lib.GetButtonList = function() error("GetButtonList exploded") end end,
+    ["a list that is no list"] = function() lib.GetButtonList = function() return "broken" end end,
+    ["no button for a name"] = function() lib.GetMinimapButton = function() error("GetMinimapButton exploded") end end,
+    ["no callbacks"] = function() lib.RegisterCallback = nil end,
+    ["callbacks that raise an error"] = function() lib.RegisterCallback = function() error("RegisterCallback exploded") end end,
+  }) do
+    newWorld(); minimapSetup = function() standard() breakIt() end; start()
+    holds(six, what); click(); assert(bar._shown, what); click(); tick("LittleTurtle_MinimapButtons_enabled", false); asBefore(); calm()
+  end
+  -- a client without hooksecurefunc: what an addon does to a held button is found at the next look
+  local realHook = hooksecurefunc
+  newWorld(); minimapSetup = standard; hooksecurefunc = nil; start()
+  holds(six); spoken:SetParent(Minimap); lib:Refresh("Spoken"); questie:SetAlpha(0); lib:Refresh("ForeverFishing")
+  assert(spoken._parent == Minimap); click(); holds(six, "found as the bar opens")
+  lib:Refresh("Questie"); spoken:SetParent(Minimap); assert(at(questie) == "CENTER Minimap CENTER 10 -10"); pass(0.5); holds(six, "and at a look while it is open"); click(); calm()
+  hooksecurefunc = realHook
+  -- without timers: looked for at once instead
+  local realTimer = C_Timer
+  newWorld(); minimapSetup = function() standard() C_Timer = nil end; start("Aly", { wait = false }); C_Timer = realTimer; runTimers()
+  holds(six); C_Timer = nil
+  local untimed = minimapButton("UntimedAddonButton"); fire("ADDON_LOADED", "Untimed"); assert(untimed._parent == bar); C_Timer = realTimer; calm()
+  -- without a tooltip, a Minimap, UISpecialFrames or the backdrop template
+  newWorld(); minimapSetup = function() standard() UISpecialFrames = nil failTemplates.BackdropTemplate = true end; start()
+  holds(six); local realTip = GameTooltip; GameTooltip = nil; turtle._scripts.OnEnter(turtle); turtle._scripts.OnLeave(turtle); click(); click(); GameTooltip = realTip; calm()
+  newWorld(); minimapSetup = function() Minimap = nil end; start()
+  assert(turtle == nil and bar == nil and quest == nil and C.enabled and select(1, C:Standing()) == "hidden"); lt("buttons"); lt("disable minimapbuttons"); lt("enable minimapbuttons"); calm()
+
+  -- The turtle on the rim: dragging, and what is remembered -------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  Minimap._center, cursor = { 500, 500 }, { 500, 600 }
+  turtle._scripts.OnDragStart(turtle); turtle._scripts.OnUpdate(turtle)
+  assert(C.db.angle == 90 and LittleTurtleDB.modules.MinimapButtons.angle == 90 and at(turtle) == rim(90), "dragged to the top: "..at(turtle))
+  cursor = { 400, 500 }; turtle._scripts.OnUpdate(turtle); assert(C.db.angle == 180 and at(turtle) == rim(180))
+  turtle._scripts.OnDragStop(turtle); assert(turtle._scripts.OnUpdate == nil)
+  holds(six, "the held buttons stay in the bar while the turtle moves")
+  -- the party quest button's first place follows the turtle until it has been dragged itself
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(190), "placed when it was made, beside the turtle as it was then")
+  cursor = { 500, 400 }; quest._scripts.OnDragStart(quest); quest._scripts.OnUpdate(quest); quest._scripts.OnDragStop(quest)
+  assert(LittleTurtleDB.modules.PartyQuests.buttonAngle == -90 and at(quest) == rim(-90) and C.db.angle == 180, "its own place, kept by its own module")
+  -- the next login: both where they were left, the question mark in the bar again and back on its place when let go
+  tick("LittleTurtle_MinimapButtons_enabled", true); start()
+  assert(at(turtle) == rim(180) and quest._parent == bar); holds(six)
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(-90))
+  LittleTurtleDB.modules.PartyQuests.buttonAngle = nil; start(); assert(at(quest) == rim(155), "never dragged: 25 degrees from the turtle, wherever that is")
+  -- nothing but plain settings is saved
+  identical(LittleTurtleDB.modules.MinimapButtons, { button = true, angle = 180 }, "what the module saves"); calm()
+
+  -- Existing players ---------------------------------------------------------------------------------
+  -- Until now LittleTurtle had one minimap button, the turtle, which belonged to Party quest sharing
+  -- and kept its place there (minimapAngle). The turtle keeps that place; it is the collector's now.
+  local function existing(sharing, enabled)
+    newWorld(); minimapSetup = standard
+    LittleTurtleDB = { version = 2, enabled = { PartyQuests = enabled ~= false }, modules = { PartyQuests = sharing } }
+  end
+  existing({ active = true, minimap = true, minimapAngle = 40 }); start()
+  assert(LittleTurtleDB.modules.MinimapButtons.angle == 40 and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil and LittleTurtleDB.version == 2, "the saved angle went to the turtle")
+  assert(at(turtle) == rim(40) and turtle._shown and C.enabled and C.db.button == true, "the turtle is where the player had it, and the collector is on")
+  holds(six); assert(ns.modules.PartyQuests.enabled and ns.modules.PartyQuests.db.active == true and ns.modules.PartyQuests.db.minimap == true, "sharing is as it was")
+  tick("LittleTurtle_MinimapButtons_enabled", false); assert(at(quest) == rim(15), "the question mark's first place is beside it")
+  start(); assert(LittleTurtleDB.modules.MinimapButtons.angle == 40 and at(turtle) == rim(40), "and it stays there")
+  -- a player who had hidden the button and switched sharing off: both stay so; the turtle is new and shown
+  existing({ active = false, minimap = false, minimapAngle = -120 }, false); start()
+  assert(quest == nil and not ns.modules.PartyQuests.enabled and ns.modules.PartyQuests.db.active == false and ns.modules.PartyQuests.db.minimap == false, "no question mark button, sharing off")
+  assert(turtle._shown and at(turtle) == rim(-120) and C.enabled, "the turtle button is a new part, on by default")
+  holds(without(six, "LittleTurtlePartyQuestButton"))
+  -- no saved angle (the button was never dragged): the default place; a saved table without the module's part
+  existing({ active = true, minimap = true }); start(); assert(at(turtle) == rim(215) and LittleTurtleDB.modules.MinimapButtons.angle == nil)
+  existing(nil); start(); assert(at(turtle) == rim(215))
+  -- an angle of the turtle's own is not overwritten by a leftover old one, and a broken one is dropped
+  existing({ active = true, minimap = true, minimapAngle = 40 }); LittleTurtleDB.modules.MinimapButtons = { angle = 300 }; start()
+  assert(at(turtle) == rim(300) and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil)
+  existing({ active = true, minimap = true, minimapAngle = "north" }); start(); assert(at(turtle) == rim(215) and LittleTurtleDB.modules.PartyQuests.minimapAngle == nil and LittleTurtleDB.modules.MinimapButtons.angle == nil); calm()
+
+  -- The party quest button, in the bar and on the rim --------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  local P = ns.modules.PartyQuests
+  local function questClick(which) quest._scripts.OnClick(quest, which) end
+  local function dimmed() return quest.icon._desaturated == true and quest.icon._colour[1] < 1 end
+  local function bright() return quest.icon._desaturated == false and quest.icon._colour[1] == 1 end
+  for _, where in ipairs({ "bar", "rim" }) do
+    if where == "rim" then tick("LittleTurtle_MinimapButtons_enabled", false) end
+    assert((quest._parent == bar) == (where == "bar") and quest._shown and bright() and P.enabled, where)
+    -- its tooltip, its right-click and its left-click are the same in both places
+    quest._scripts.OnEnter(quest)
+    identical(GameTooltip.lines, { "LittleTurtle", "Party quest sharing: |cff40ff40On|r", "Left-click: offer all your quests", "Right-click: switch sharing off", "Drag: move the button" }, where)
+    opened = 0; chat = {}; questClick("RightButton")
+    assert(not P.enabled and dimmed() and quest._shown and opened == 0 and chat[1]:find("switched off.", 1, true) and GameTooltip.lines[2] == "Party quest sharing: |cff999999Off|r", where..": off, dimmed, still there")
+    quest._scripts.OnLeave(quest)
+    local sharedBefore = #pushed
+    chat = {}; questClick("LeftButton"); assert(#pushed == sharedBefore and chat[1]:find("sharing is off. Right-click the question mark button to switch it on.", 1, true), where..": "..tostring(chat[1]))
+    assert(helpPage("Party quest sharing"):find("|cff999999Off.|r Right-click the question mark button to switch it on.", 1, true))
+    assert(helpPage("Party quest sharing"):find(where == "bar" and "\n- It is with the other addon buttons, behind the turtle button." or "\n- It is on the minimap.", 1, true), where)
+    intro().close:Click()
+    questClick("RightButton"); assert(P.enabled and bright(), where..": on again")
+    questClick("LeftButton"); local p = frames.LittleTurtleSharePrompt; assert(p._shown and p.button._text == "Share: Quest1 (+1 more)", where..": the left-click offers the quests"); p.close:Click()
+    if where == "bar" then holds(six, "its clicks do not move it") else assert(at(quest) == rim(190)) end
+    -- "Minimap button" hides it: no slot in the bar, gone from the rim; ticked, it is back where it was
+    tick("LittleTurtle_PartyQuests_minimap", false); assert(not quest._shown)
+    if where == "bar" then holds(without(six, "LittleTurtlePartyQuestButton"), "hidden: no gap") end
+    tick("LittleTurtle_PartyQuests_minimap", true); assert(quest._shown and bright())
+    if where == "bar" then holds(six, "shown again") else assert(quest._parent == Minimap and at(quest) == rim(190)) end
+  end
+  calm()
+  -- made in mid-session (its checkbox ticked for the first time): the collector takes it at once
+  newWorld(); minimapSetup = standard; LittleTurtleDB = { modules = { PartyQuests = { minimap = false } } }; start()
+  assert(quest == nil); holds(without(six, "LittleTurtlePartyQuestButton"))
+  tick("LittleTurtle_PartyQuests_minimap", true); quest = frames.LittleTurtlePartyQuestButton
+  assert(quest and quest._parent == bar and #timers == 0); holds(six); calm()
+
+  -- Options, commands, help pages, docs ----------------------------------------------------------------
+  newWorld(); minimapSetup = standard; start()
+  chat = {}; lt("buttons")
+  identical(chat, { "|cff4fc37aLittleTurtle|r: |cffaaaaaaMinimap buttons|r - 6 addon buttons held:", "   LibDBIcon10_ForeverFishing", "   LittleTurtlePartyQuestButton", "   OneForAllMinimapButton",
+    "   OpenMapMinimapButton", "   LibDBIcon10_Questie", "   LibDBIcon10_Spoken" }, "/lt buttons")
+  minimapButton("YetAnotherButton"); chat = {}; lt("buttons"); assert(chat[1]:find("7 addon buttons held:", 1, true) and chat[8] == "   YetAnotherButton", "it looks first")
+  chat = {}; lt("commands"); assert(said("/lt buttons - list the minimap buttons the turtle button holds") and said("/lt - open options"))
+  -- the help page in each state, and the word on the first page
+  local onPage = { "- The turtle button on the minimap holds the other addons' minimap buttons.", "- Left-click it to show or hide them.",
+    "- Right-click it to open the options.", "- Drag it to move it around the minimap." }
+  reads(helpPage("Minimap buttons"), onPage, "on"); assert(helpPage("LittleTurtle"):find("\n- Minimap buttons: |cff40ff40On|r\n- Party quest sharing: ", 1, true))
+  -- an open window follows the switch
+  local _, w = helpPage("Minimap buttons")
+  tick("LittleTurtle_MinimapButtons_enabled", false)
+  reads(w.body._text, { "|cff999999Off.|r Switch it on in the options.", "- Every addon's button is on the minimap, where it was.", "- Right-click the turtle button to open the options." }, "off")
+  assert(helpPage("LittleTurtle"):find("\n- Minimap buttons: |cff999999Off|r\n", 1, true))
+  chat = {}; lt("buttons"); assert(said("/lt help - ") and not said("held"), "no command while it is off")
+  helpPage("Minimap buttons"); tick("LittleTurtle_MinimapButtons_enabled", true); reads(w.body._text, onPage, "an open window follows the switch back on")
+  tick("LittleTurtle_MinimapButtons_button", false)
+  reads(w.body._text, { "|cff999999Off.|r The turtle button is hidden. Show it in the options.", "- Every addon's button is on the minimap, where it was." }, "the turtle hidden")
+  tick("LittleTurtle_MinimapButtons_button", true); reads(w.body._text, onPage, "an open window follows the checkbox")
+  tick("LittleTurtle_MinimapButtons_enabled", false); tick("LittleTurtle_MinimapButtons_button", false)
+  reads(helpPage("Minimap buttons"), { "|cff999999Off.|r Switch it on in the options.", "- Every addon's button is on the minimap, where it was." }, "off, and no turtle to right-click")
+  tick("LittleTurtle_MinimapButtons_enabled", true); tick("LittleTurtle_MinimapButtons_button", true)
+  lt("help"); pagesFit("with the minimap buttons page")
+  eachPage(function(heading, text) if heading == "Minimap buttons" or heading == "Party quest sharing" then
+    for line in (text.."\n"):gmatch("(.-)\n") do assert(line:sub(1, 2) == "- " and #line <= 90 and not line:find("\226\128\148", 1, true), heading..": a short line of a list: "..line) end
+  end end)
+  intro().close:Click()
+  -- the data file: the measures and rules the module goes by
+  local D = ns.minimapButtons
+  assert(D.perRow == 6 and D.slot == 34 and D.autoClose == 5 and D.strata == "HIGH" and D.checkEvery == 0.5 and D.addonDelay == 2, "the bar's measures are data")
+  identical(D.scanDelays, { 1, 5, 15 }); identical(D.parents, { "Minimap", "MinimapBackdrop", "MinimapCluster" })
+  assert(D.skipNames.AddonCompartmentFrame and D.skipNames.GameTimeFrame and #D.skipPrefixes > 5 and #D.skipWords > 8 and #D.collectors > 4 and D.collectorSettings[1].saved == "LeaPlusDB")
+  -- the docs: what players read outside the game
+  for _, words in ipairs({
+    "The turtle button on the minimap keeps the other addons' minimap buttons",                                 -- what it is
+    "Left-click it to show or hide them", "Right-click it to open LittleTurtle's options",
+    "Switching it off puts every button back exactly where it was",                                              -- how it is undone
+    "It never touches the game's own minimap buttons",                                                           -- what is left alone
+    "another addon collects the minimap buttons",                                                                -- when it stands back
+    "`/lt buttons`",
+    "the yellow question mark",                                                                                  -- the party quest button
+  }) do assert(readme:find(words, 1, true), "the README does not say: "..words) end
+  for _, words in ipairs({ "Minimap buttons", "turtle button", "Left-click it to show them", "Right-click it for LittleTurtle's options", "yellow question mark" }) do
+    assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words)
+  end
+  local aboutAt, last = curseforge:find("\n## About this addon", 1, true), 0
+  for at in curseforge:gmatch("()\n## ") do last = at end
+  assert(aboutAt and aboutAt == last, "the CurseForge description's About section stays last")
+  assert(toc:find("Core\\RimButton.lua", 1, true) and toc:find("Modules\\MinimapButtonsData.lua\nModules\\MinimapButtons.lua", 1, true), "the new files are in the manifest, the data first")
+  say("BUTTONS OK")
+end
+''')
+
+# ---------------------------------------------------------------------------------------------
 # Party quest sharing: a Share button for each accepted quest, and the minimap button, whose
 # right-click switches sharing on or off
 lua.execute(r'''
 newWorld(); login("Aly")
 local P = ns.modules.PartyQuests
-local mm = frames.LittleTurtleMinimapButton; assert(mm and mm._shown)
+local mm = frames.LittleTurtlePartyQuestButton; assert(mm and mm._shown)
 local function click(button) mm._scripts.OnClick(mm, button) end
 local function dimmed() return mm.icon._desaturated == true and mm.icon._colour[1] < 1 end
 local function bright() return mm.icon._desaturated == false and mm.icon._colour[1] == 1 end
@@ -6125,7 +6922,7 @@ identical(tip(), { "LittleTurtle", "Party quest sharing: |cff999999Off|r", "Righ
 -- while it is off: no Share button for an accepted quest, and a left-click shares nothing and says why
 fire("QUEST_ACCEPTED", 13); assert(not p._shown, "no Share button while sharing is off")
 local before = #pushed; chat = {}; click("LeftButton")
-assert(#pushed == before and not p._shown and #chat == 1 and chat[1]:find("sharing is off. Right-click the minimap button to switch it on.", 1, true), "a left-click only says that it is off: "..tostring(chat[1]))
+assert(#pushed == before and not p._shown and #chat == 1 and chat[1]:find("sharing is off. Right-click the question mark button to switch it on.", 1, true), "a left-click only says that it is off: "..tostring(chat[1]))
 chat = {}; SlashCmdList.LITTLETURTLE("share"); assert(#pushed == before and not p._shown and #chat == 1 and chat[1]:find("sharing is off.", 1, true), "/lt share too")
 assert(ns.commands.share ~= nil, "the command stays while sharing is off")
 -- right-click again: on, with one line, and everything works as before
@@ -6144,6 +6941,16 @@ tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and mm._sh
 click("RightButton"); assert(P.enabled and enable.tbl[enable.key] == true and enable.shown == true and bright(), "and the right-click ticks it again")
 SlashCmdList.LITTLETURTLE("disable partyquests"); assert(not P.enabled and mm._shown and dimmed() and not registered.QUEST_ACCEPTED)
 SlashCmdList.LITTLETURTLE("toggle partyquests"); assert(P.enabled and bright() and registered.QUEST_ACCEPTED ~= nil)
+
+-- All of that was with the button where it is by default: in the turtle button's bar, with the
+-- other addons' minimap buttons (here it is the only one). The clicks went straight to it.
+local bar = frames.LittleTurtleMinimapBar
+assert(mm._parent == bar and ns.modules.MinimapButtons:Held()[1] == "LittleTurtlePartyQuestButton" and mm.icon._texture == "Interface\\GossipFrame\\ActiveQuestIcon", "in the bar, with the yellow question mark")
+-- and on the minimap's rim, with the collector switched off: the same
+tick("LittleTurtle_MinimapButtons_enabled", false); assert(mm._parent == Minimap and mm._shown and bright())
+click("RightButton"); assert(not P.enabled and dimmed() and mm._shown and mm._parent == Minimap); click("RightButton"); assert(P.enabled and bright())
+fire("QUEST_ACCEPTED", 13); click("LeftButton"); assert(pushed[#pushed] == 13 and not p._shown)
+tick("LittleTurtle_MinimapButtons_enabled", true); assert(mm._parent == bar and bright())
 
 -- "Minimap button" hides the button itself, whether sharing is on or off; remembered like the other choices
 assert(P.db.minimap == true and P.db == LittleTurtleDB.modules.PartyQuests, "on by default")
@@ -6166,16 +6973,16 @@ tick("LittleTurtle_PartyQuests_active", true)
 -- and a right-click switches sharing on again
 click("RightButton"); assert(not P.enabled)
 login("Bo")
-P, mm, p = ns.modules.PartyQuests, frames.LittleTurtleMinimapButton, nil
+P, mm, p = ns.modules.PartyQuests, frames.LittleTurtlePartyQuestButton, nil
 assert(not P.enabled and LittleTurtleDB.enabled.PartyQuests == false and mm and mm._shown and dimmed() and not registered.QUEST_ACCEPTED, "off for the account, with the button there")
 fire("QUEST_ACCEPTED", 1); assert(frames.LittleTurtleSharePrompt == nil)
 chat = {}; click("LeftButton"); assert(#chat == 1 and chat[1]:find("sharing is off", 1, true) and frames.LittleTurtleSharePrompt == nil)
 click("RightButton"); assert(P.enabled and bright() and registered.QUEST_ACCEPTED ~= nil)
 fire("QUEST_ACCEPTED", 1); assert(frames.LittleTurtleSharePrompt._shown)
-login("Aly"); assert(ns.modules.PartyQuests.enabled and frames.LittleTurtleMinimapButton._shown, "and on again for the account")
+login("Aly"); assert(ns.modules.PartyQuests.enabled and frames.LittleTurtlePartyQuestButton._shown, "and on again for the account")
 -- with the button unticked, none is made at login, on or off
-LittleTurtleDB.modules.PartyQuests.minimap = false; login("Aly"); assert(frames.LittleTurtleMinimapButton == nil and ns.modules.PartyQuests.enabled)
-LittleTurtleDB.enabled.PartyQuests = false; login("Aly"); assert(frames.LittleTurtleMinimapButton == nil and not ns.modules.PartyQuests.enabled)
-tick("LittleTurtle_PartyQuests_minimap", true); assert(frames.LittleTurtleMinimapButton._shown, "ticked: there it is")
+LittleTurtleDB.modules.PartyQuests.minimap = false; login("Aly"); assert(frames.LittleTurtlePartyQuestButton == nil and ns.modules.PartyQuests.enabled)
+LittleTurtleDB.enabled.PartyQuests = false; login("Aly"); assert(frames.LittleTurtlePartyQuestButton == nil and not ns.modules.PartyQuests.enabled)
+tick("LittleTurtle_PartyQuests_minimap", true); assert(frames.LittleTurtlePartyQuestButton._shown, "ticked: there it is")
 say("PARTY OK")
 ''')

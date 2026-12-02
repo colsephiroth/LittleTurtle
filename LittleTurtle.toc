@@ -21,6 +21,7 @@ Core\Settings.lua
 Core\Slash.lua
 Core\Setup.lua
 Core\IntroWindow.lua
+Core\RimButton.lua
 
 # Feature modules go here, one file each under Modules\ (order does not matter)
 Modules\BaselineData.lua
@@ -36,6 +37,8 @@ Modules\MapMarksData.lua
 Modules\MapMarks.lua
 Modules\OtherAddonsData.lua
 Modules\OtherAddons.lua
+Modules\MinimapButtonsData.lua
+Modules\MinimapButtons.lua
 Modules\PartyQuests.lua
 
 # Must be last: starts everything once all files above are loaded

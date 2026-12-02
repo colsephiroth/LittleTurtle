@@ -13,6 +13,7 @@ should have shipped with.
   itself at your next login. What you changed by hand stays as you have it.
 - It pulls in a small set of recommended addons, and builds on them rather than repeating what
   they do.
+- The turtle button on the minimap keeps the other addons' minimap buttons in one bar.
 - A help window (`/lt help`) says what was set up.
 
 ## Requirements
@@ -178,6 +179,7 @@ judges each thing against that:
 | `/lt mapmarks` | The same for the map marks |
 | `/lt addons` | Switch Other addons on, answer what is still open, and set its settings again (see Other addons) |
 | `/lt share` | Offer every shareable quest in your log to the party |
+| `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
 | `/lt commands` | List the commands in chat |
@@ -192,7 +194,8 @@ the help window. Below it the panel is split into sections, each under a header:
 | --- | --- |
 | Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings, Map marks and Other addons. On means applied and kept up to date. Off puts back what was there before |
 | Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
-| Party quest sharing | Enable (sharing on or off, the same switch as the minimap button's right-click), Share button when you accept a quest, Minimap button |
+| Minimap buttons | Enable (the other addons' minimap buttons behind the turtle button), Turtle button on the minimap |
+| Party quest sharing | Enable (sharing on or off, the same switch as its button's right-click), Share button when you accept a quest, Minimap button |
 | Advanced | Debug messages |
 
 ## Interface layout
@@ -577,24 +580,54 @@ Good to know:
   skipped. The help window lists it under "Not set", and nothing else is affected.
 - Which answers are given is a list in `Modules\OtherAddonsData.lua`.
 
+## Minimap buttons
+
+- The turtle button on the minimap keeps the other addons' minimap buttons, so the minimap's
+  edge stays clear.
+  - Left-click it to show or hide them. They come up in a bar beside the turtle.
+  - Right-click it to open LittleTurtle's options.
+  - Drag moves it around the minimap. Its place is remembered.
+- The bar:
+  - It opens towards the middle of the screen and stays on the screen.
+  - It closes on a second click, on Escape, and after 5 seconds without the mouse over it.
+  - The buttons are in rows of six, sorted by name. Their clicks and tooltips work as on the
+    minimap. They can't be dragged while they are in the bar.
+  - A button its addon hides takes no place. One that an addon makes later is picked up.
+- What it collects: the buttons addons make with LibDBIcon, and any other named button on the
+  minimap that is about square and the size of a minimap button. With LittleTurtle's own addons
+  that is Questie, Spoken, Forever Fishing, OpenMap, OneForAll and the party quest button.
+- It never touches the game's own minimap buttons (tracking, mail, calendar, zoom, the zone name,
+  the addon list), any addon's map pins or arrows, or a protected button.
+- Switching it off puts every button back exactly where it was, and closes the bar. It is the
+  "Enable" switch under Minimap buttons in the options.
+- While it is off the turtle button stays, and both clicks open the options. "Turtle button on
+  the minimap" in the options hides it. Without the turtle nothing is collected.
+- It stands back when another addon collects the minimap buttons: OneForAll's own collector
+  (off in the LittleTurtle profile), or an addon such as MinimapButtonBag. The help window then
+  says which. Two collectors would fight over the buttons.
+- `/lt buttons` lists what it holds.
+- Nothing of the game's is changed by this, and nothing about the buttons is saved. Only the
+  turtle's place is.
+
 ## Party quest sharing
 
 - In a party, each quest you accept brings up a small Share button. One click offers the quest to
   your group.
 - It takes a click because the game only lets an addon share a quest from a mouse click, and not
   in combat. So it can't be fully automatic.
-- The minimap button:
+- Its button has the yellow question mark:
   - Left-click offers every shareable quest in your log. `/lt share` does the same.
   - Right-click switches sharing on or off. One line in chat says which.
-  - Drag moves it around the minimap.
+  - It is an ordinary minimap button, so it sits with the other addons' buttons behind the turtle
+    button. With Minimap buttons switched off it is on the minimap, and drag moves it.
 - While sharing is off:
-  - The button stays on the minimap, dimmed.
+  - The button stays, dimmed.
   - No Share button appears when you accept a quest.
   - A left-click shares nothing. It says in chat that sharing is off.
 - The right-click and "Enable" in the options are the same switch. It is one for the whole account.
 - "Minimap button" in the options hides the button itself.
-- "Share button when you accept a quest" in the options: untick it to share only with the minimap
-  button and `/lt share`.
+- "Share button when you accept a quest" in the options: untick it to share only with the
+  question mark button and `/lt share`.
 - Nothing of the game's is changed by this, so there is nothing to put back.
 
 ## Adding a feature
