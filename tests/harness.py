@@ -3571,23 +3571,66 @@ do
   for _, entry in ipairs(ns.keybindData.extraTail) do assert(help.commands[entry[2]], "no word for "..entry[2]) end
   for _, section in ipairs(ns.keybindData.sections) do assert(help.sections[section.key], "no name for "..section.key) end
   assert(help.sections.extra == "Pet/Stance/Totem")
+  -- Group loot rolls (Modules\Layout.lua): off the action bars, in a column above the player
+  -- frame, by a hook after the game's own GroupLootContainer_Update. Only while the Interface
+  -- layout feature is on and the LittleTurtle layout is the one in use. The game keeps the
+  -- frames by slot number, with gaps, and stacks them from the bottom centre.
   do
-    newWorld()
-    local roll = { ClearAllPoints = function(self) self.anchor = nil end, SetPoint = function(self, ...) self.anchor = { ... } end }
-    GroupLootContainer = { rollFrames = { roll } }
-    GroupLootContainer_Update = function(container) container.rollFrames[1]:SetPoint("CENTER", container, "BOTTOM", 0, 50) end
-    login("Aly"); runTimers()
-    assert(roll.anchor[1] == "BOTTOM" and roll.anchor[2] == UIParent and roll.anchor[4] == -398 and roll.anchor[5] == -716)
-    combat = true; GroupLootContainer_Update(GroupLootContainer)
-    assert(roll.anchor[1] == "CENTER", "never move roll frames in combat")
-    combat = false; fire("PLAYER_REGEN_ENABLED")
-    assert(roll.anchor[1] == "BOTTOM")
-    me.activeLayout = 1; fire("EDIT_MODE_LAYOUTS_UPDATED")
-    assert(roll.anchor[1] == "CENTER", "another layout uses the game's anchors")
-    me.activeLayout = 3; fire("EDIT_MODE_LAYOUTS_UPDATED")
-    assert(roll.anchor[1] == "BOTTOM")
-    lt("restore layout")
-    assert(roll.anchor[1] == "CENTER")
+    local function roll() return { ClearAllPoints = function(self) self.anchor = nil end, SetPoint = function(self, ...) self.anchor = { ... } end } end
+    local first, third, gameCalls
+    local function lootWorld()
+      newWorld(); first, third, gameCalls = roll(), roll(), 0
+      GroupLootContainer = { rollFrames = { [1] = first, [3] = third } }
+      GroupLootContainer_Update = function(container)
+        gameCalls = gameCalls + 1
+        for index, frame in pairs(container.rollFrames) do
+          if frame.SetPoint then frame:ClearAllPoints(); frame:SetPoint("CENTER", container, "BOTTOM", 0, 100 * ((tonumber(index) or 1) - 0.5)) end
+        end
+      end
+    end
+    local gameUpdate
+    local function atGame(frame) return frame.anchor ~= nil and frame.anchor[1] == "CENTER" and frame.anchor[2] == GroupLootContainer end
+    local function moved(frame, slot)
+      local a = frame.anchor
+      return a ~= nil and a[1] == "BOTTOM" and a[2] == UIParent and a[3] == "TOP" and a[4] == -398 and a[5] == -716 + 100 * (slot - 1)
+    end
+    identical(ns.layoutLootRolls, { x = -398, y = -716, spacing = 100 }, "the column: over the player frame (TOP -398, -726 in the layout), ten units above it, a hundred apart")
+    lootWorld(); gameUpdate = GroupLootContainer_Update; login("Aly")
+    assert(GroupLootContainer_Update ~= gameUpdate and atGame(first), "the hook is in at login; until the layout is there the rolls are the game's")
+    runTimers()   -- (a frame after the layout was installed)
+    assert(moved(first, 1) and moved(third, 3), "after the layout is installed the rolls that are up are moved, each by its slot")
+    -- the game places them again (a new roll): moved again, also in combat, where rolls mostly come up
+    GroupLootContainer_Update(GroupLootContainer); assert(moved(first, 1) and moved(third, 3), "each time the game places them")
+    combat = true; GroupLootContainer_Update(GroupLootContainer); assert(moved(first, 1) and moved(third, 3), "in combat too: they are plain frames")
+    -- but LittleTurtle does not call the game's function itself in combat
+    local calls = gameCalls; ns.modules.Layout:RefreshLootRolls(); assert(gameCalls == calls, "LittleTurtle's own call waits for combat to end")
+    combat = false; fire("PLAYER_REGEN_ENABLED"); assert(gameCalls == calls + 1 and moved(first, 1), "and follows then")
+    -- another layout in use: the bars are where the game expects them, and the rolls are the game's
+    me.activeLayout = 1; fire("EDIT_MODE_LAYOUTS_UPDATED"); assert(atGame(first) and atGame(third), "another layout: the game's own place")
+    me.activeLayout = 3; fire("EDIT_MODE_LAYOUTS_UPDATED"); assert(moved(first, 1) and moved(third, 3), "back on the LittleTurtle layout: moved again")
+    -- a LittleTurtle layout the player has changed in Edit Mode is still the LittleTurtle layout
+    world.layouts[1].tweaked = true; fire("EDIT_MODE_LAYOUTS_UPDATED"); assert(moved(first, 1), "a layout the player has tweaked: still moved")
+    -- a frame that is not what it was, and a slot that is no number: skipped, no error
+    GroupLootContainer.rollFrames[2], GroupLootContainer.rollFrames.odd = { ClearAllPoints = function() end }, roll()
+    GroupLootContainer_Update(GroupLootContainer); assert(moved(first, 1) and atGame(GroupLootContainer.rollFrames.odd) and #errors == 0, "odd entries are left alone")
+    GroupLootContainer.rollFrames[2], GroupLootContainer.rollFrames.odd = nil, nil
+    -- switched off: the hook stays and does nothing; the game places them again
+    lt("restore layout"); assert(atGame(first) and atGame(third) and not ns.modules.Layout.enabled, "off: the game's own place, at once")
+    GroupLootContainer_Update(GroupLootContainer); assert(atGame(first), "and it stays the game's")
+    lt("layout"); runTimers(); assert(moved(first, 1) and moved(third, 3), "on again: moved again")
+    -- off at login: nothing is hooked
+    lootWorld(); gameUpdate = GroupLootContainer_Update; LittleTurtleDB = { enabled = { Layout = false } }; login("Aly")
+    assert(GroupLootContainer_Update == gameUpdate and first.anchor == nil, "the feature off: no hook")
+    -- a client without the pieces: nothing, and no error
+    lootWorld(); GroupLootContainer_Update = nil; login("Aly"); assert(first.anchor == nil and #errors == 0, "no such function on this client")
+    lootWorld(); GroupLootContainer.rollFrames = nil; login("Aly"); GroupLootContainer_Update(GroupLootContainer == nil and {} or { rollFrames = {} }); assert(#errors == 0, "no list of frames")
+    lootWorld(); local realHook = hooksecurefunc; hooksecurefunc = function() error("hooks are forbidden") end; gameUpdate = GroupLootContainer_Update
+    login("Aly"); assert(GroupLootContainer_Update == gameUpdate and first.anchor == nil and #errors == 0, "a hook that is refused")
+    hooksecurefunc = realHook
+    -- Edit Mode gives nothing back when the rolls come up: left where the game puts them
+    lootWorld(); login("Aly"); runTimers(); assert(moved(first, 1)); local realLayouts = C_EditMode.GetLayouts
+    C_EditMode.GetLayouts = function() error("not now") end; GroupLootContainer_Update(GroupLootContainer); assert(atGame(first) and #errors == 0, "Edit Mode can't be read: the game's place, no error")
+    C_EditMode.GetLayouts = realLayouts
     GroupLootContainer, GroupLootContainer_Update = nil, nil
   end
   say("INTRO OK")
