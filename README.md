@@ -213,7 +213,7 @@ The main page has only on/off switches and two buttons:
 | Question mark button | Shows or hides the question mark button |
 | **Tooltip** | |
 | Hide the mouse tooltip at once | At your mouse, the tooltip goes away as soon as you point elsewhere (see Quest and vendor helpers) |
-| Hide the tooltip's health bar | Hides the health bar beneath unit tooltips |
+| Hide the tooltip's health bar | The health bar under a unit's tooltip is not shown. It works by itself, whatever the row above says |
 
 - A row that depends on another sits under it, and is grey while that one is off: Modifier keys
   under Keybindings, Keep other buttons behind it under Turtle button, Share button on new quests
@@ -237,6 +237,17 @@ The main page has only on/off switches and two buttons:
   changed in Edit Mode.
 - The swing timer's bars show only in combat (see Game settings).
 - It wants a reload. The help window offers one.
+
+Group loot rolls:
+
+- The game stacks the roll frames at the bottom centre, which is where the layout has the action
+  bars. They are not part of Edit Mode, so the layout can't move them.
+- While the step is on and the LittleTurtle layout is in use, LittleTurtle puts them in a column
+  above your player frame instead: the first roll just over it, each further one above the last.
+- That also holds for a LittleTurtle layout you changed in Edit Mode. If you moved the player
+  frame, the column stays where the frame was.
+- With any other layout, or with the step off, the game places them as it always does.
+- Nothing is saved for this.
 
 ## Keybindings
 
@@ -335,14 +346,12 @@ the default Alt:
 The step also:
 
 - binds `G` to interact with your target, and `A` and `D` to strafe instead of turn
-- binds mouse button 5 to ping
+- binds mouse button 5 to ping, and takes ping off the key the game gives it
 - unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys
 - turns self-cast on a modifier key off, so every modifier is free for a bar
 - leaves sheathe weapon without a key
 
 ## Game settings
-
-Group loot rolls sit above the player frame while using the bundled interface layout.
 
 Shows action bars 2 and 3 (bottom left and bottom right), and sets these options:
 
@@ -363,18 +372,18 @@ Shows action bars 2 and 3 (bottom left and bottom right), and sets these options
 - power bars (mana, rage, energy) on party and raid frames
 - power bars for every role, not only healers
 - floating combat text
-- interact key enabled for keyboard and gamepad
-- action targeting enabled for keyboard and gamepad
-- horizontal camera following while moving
-- player silhouette when obscured
+- interact key
+- action targeting
+- camera follows only sideways while moving
+- your silhouette when something hides you
 - mature language filter off
-- automatically accept quick-join requests
+- quick-join requests accepted by themselves
 - Relaxed Ping mode
-- sound in the background
-- 128 audio channels
+- sound while the game is in the background
+- 128 sound channels
 - music at 100%
 - ambience at 100%
-- Lua error pop-ups off
+- no Lua error pop-ups
 
 Good to know:
 
@@ -394,8 +403,35 @@ Good to know:
 - Tutorials are left as the game has them. Earlier versions switched them off. Where one did, they
   come back at your next login, unless you have changed them yourself since.
 - `/lt settings` sets all of them again, also the ones you changed by hand.
-- Left out on purpose: graphics, sound, frame rate, the profanity filter, Lua error display, and
-  what OneForAll manages itself (camera zoom, soft-target interact, loot outline).
+- Left out on purpose: graphics, frame rate, and what OneForAll manages itself (camera zoom, loot
+  outline).
+
+The last twelve in the list, in the game's own words:
+
+| In the list | In the game's options | Set to |
+| --- | --- | --- |
+| interact key | Controls > "Enable Interact Key" | on, for keyboard and gamepad. The key is `G` |
+| action targeting | Combat > "Enable action targeting" | on, for keyboard and gamepad |
+| camera | Controls > Camera > "Camera following style" | only horizontal while moving |
+| silhouette | Combat > "Show silhouette when obscured" | on |
+| language filter | Social > "Mature language filter" | off |
+| quick-join | Social > "Auto accept quick-join requests" | on |
+| ping | Ping System > "Ping mode" | Relaxed ping: press the ping key, then click to ping, or click and drag for the wheel |
+| sound in the background | Audio > "Sound in background" | on |
+| sound channels | Audio > "Audio channels" | 128 |
+| music, ambience | Audio > "Music", "Ambience" | 100% |
+| Lua errors | no option in the game | the error window does not pop up. `/console scriptErrors 1` shows it again |
+
+- The sound settings and the ping mode are kept for the computer, not for the account or the
+  character. LittleTurtle saves what they were once, not once per character.
+- Music and ambience are not touched while Forever Fishing's fishing bar is open: it holds them
+  down itself then. They are set at your next login outside it. Switching Game settings off while
+  you fish puts the rest back and says that these two wait; do it again after fishing.
+- Music and ambience at 100% are the levels outside fishing. While you fish they are at 20% (see
+  Other addons' setup).
+- The game's coordinates on the map and the minimap are switched off by Map marks, not here.
+- The interact key is also what OneForAll's node glow needs. LittleTurtle sets it itself, because
+  OneForAll does not switch it on by itself on a profile that came from another computer.
 
 ## Quest and vendor helpers
 
