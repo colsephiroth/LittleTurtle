@@ -59,8 +59,9 @@
 -- the others at their next login.
 --
 -- The record also holds `parts`: per part { kind, remark }, the kind being "applied", "kept"
--- (set from another character), "absent", "waiting" (the tracking list was not there yet) or
--- "failed". There is no `openmap` in it while OpenMap was not loaded, and no `nameplates` while
+-- (set from another character), "absent", "waiting" (the tracking list was not there yet),
+-- "profile" or "ownprofile" (Questie's two parts while the character is not on Questie's
+-- LittleTurtle profile: see QuestieWritable) or "failed". There is no `openmap` in it while OpenMap was not loaded, and no `nameplates` while
 -- Questie was not.
 --
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
@@ -373,10 +374,22 @@ local function QuestieConfig(profile)
     if type(config) == "table" then return config end
 end
 
+-- Whether Questie's settings may be written right now. While Other addons' setup is on, it
+-- puts each character on Questie's "LittleTurtle" profile (Modules\OtherAddonsQuestie.lua), and
+-- Map marks' values for Questie belong in that profile and nowhere else: `store.questieProfile`
+-- is the profile they were written into. Returns true, or the kind of part to record instead:
+--   "profile"     the character is not on the profile yet (Questie is still starting, and the
+--                 switch follows): Other addons' setup calls RefreshManagedQuestie once it is
+--   "ownprofile"  the player has moved this character to another profile: left alone
+-- With that feature off (and nothing written into the profile), the profile in use is written.
 local function QuestieWritable(store)
     local setup, addons = ns.questieSetup, ns.modules.OtherAddons
-    if not setup.Available() then return store.questieProfile == nil end
-    if store.questieProfile or (addons and addons.enabled) then return setup.OnProfile() end
+    -- (a Questie that is not loaded, or has no profiles: the part says so itself, as before)
+    if not setup.Available() then return store.questieProfile == nil or QuestieConfig() == nil or "profile" end
+    if store.questieProfile or (addons and addons.enabled) then
+        if setup.OnProfile() then return true end
+        return setup.Moved() and "ownprofile" or "profile"
+    end
     return true
 end
 
@@ -394,7 +407,8 @@ local function RefreshQuestie()
 end
 
 local function ApplyQuestie(store, force)
-    if not QuestieWritable(store) then return "waiting" end
+    local writable = QuestieWritable(store)
+    if writable ~= true then return writable end
     local config = QuestieConfig()
     if not config then
         return "absent"
@@ -710,7 +724,8 @@ local function HideQuestieNameplates()
 end
 
 local function ApplyNameplates(store, force)
-    if not QuestieWritable(store) then return "waiting" end
+    local writable = QuestieWritable(store)
+    if writable ~= true then return writable end
     local profile = QuestieProfile()
     if not profile then
         return "absent"
@@ -1850,6 +1865,11 @@ function M:Describe(state)
             unset[#unset + 1] = short .. ": follows at your next login, or with /lt mapmarks."
         elseif kind == "waiting" then
             unset[#unset + 1] = short .. ": waiting for the game to load it."
+        elseif kind == "profile" then
+            -- (a few seconds on most logins; Other addons' setup switches the profile)
+            unset[#unset + 1] = short .. ": follows once Questie has started."
+        elseif kind == "ownprofile" then
+            if name == "questie" then left[#left + 1] = "Questie: this character is on another Questie profile." end
         elseif remark then
             for piece in (remark .. "; "):gmatch("(.-); ") do
                 local own = piece:match("^this character's own choice keeps unexplored areas (.+)$")
