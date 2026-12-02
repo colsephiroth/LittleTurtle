@@ -26,20 +26,23 @@
 
 - Next release is `v3`, when in-game fixes or new features are ready.
 - Each tag still needs the owner's say-so.
-- Not yet in a stable release (all of it is in the beta `v3-beta1`): Forever Fishing as a dependency
+- Not yet in a stable release (all of it is in the beta `v3-beta1` and the two after it): Forever Fishing as a dependency
   and the setup features keeping themselves up to date (on `main` after `v2`), the work of
   2026-12-01 that went in from the branch `help-window` (the rewritten help window, the minimap
   button's right-click, the power bars on party frames, Questie's nameplate icons, the baseline for
   v1 and v2 records), and the Other addons feature (item 12; it went in from the branch
   `other-addons` and is on `main` since a85af3c).
 - All of it harness only.
-- After the beta, and not in it: Game settings no longer switch the tutorials off (the owner's
-  decision, 2026-12-01). A beta character gets them back at its first login with the next version.
+- After `v3-beta1`, in `v3-beta2`: Game settings no longer switch the tutorials off (the owner's
+  decision, 2026-12-01). A `v3-beta1` character gets them back at its first login with a later
+  version. Also in `v3-beta2`: Questie's tracker text sizes and no play buttons. In `v3-beta3`: the
+  tracker's width.
+- After `v3-beta3`, and not in a release: the tracker's height.
 - The CurseForge description already says that updates need no action, so it should be pasted with
   that release, not before.
-- New on 2026-12-01: `v3-beta1` was tagged at 6e96a1c at the owner's request and uploaded
-  to CurseForge's beta channel. Stable `v3` waits for the owner's word, after they have
-  tested the beta in game. See `releases.md`.
+- New on 2026-12-01: `v3-beta1` (6e96a1c), `v3-beta2` (f458125) and `v3-beta3` (79773e7)
+  were released to CurseForge's beta channel. Stable `v3` waits for the owner's word, after
+  they have tested the beta in game. See `releases.md`.
 
 ## 5. Candidate dependencies
 
@@ -256,6 +259,11 @@
     with a quest that has an item button, too.
   - Left with the owner: a width worked out per screen instead of one ratio, and the focus
     buttons, which no Questie setting can make larger (`questie.md`, "The tracker's width").
+  - The height (0.66): with a full quest log, Questie's tracker should end about where the
+    game's would, near 96 above the bottom of the screen. Check that the mouse wheel scrolls it
+    when the quests do not fit, and that it does not cover anything at the bottom right.
+  - Left with the owner: the same question as for the width, a height worked out per screen
+    (`questie.md`, "The tracker's height").
 
 ## 13. Raid-style party frames (new 2026-12-01)
 

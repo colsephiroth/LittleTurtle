@@ -25,8 +25,9 @@
     on nameplates), switched off while OneForAll draws its own (see `map-marks.md`).
   - **The Other addons feature writes the answer to its first question** (see `other-addons.md`),
     and QuestieTrace's consent.
-  - **The Other addons feature also writes six values of its tracker** since 2026-12-01: four
-    text sizes, `trackerWidthRatio` and `trackerShowPlayButtons` ("The tracker" below).
+  - **The Other addons feature also writes seven values of its tracker** since 2026-12-01: four
+    text sizes, `trackerWidthRatio`, `trackerHeightRatio` and `trackerShowPlayButtons` ("The
+    tracker" below).
   - Nothing else of Questie's is written.
   - Owner's decision (2026-11-30) for everything else: Questie and Baganator stay on their own
     defaults for now; the owner will configure them by hand in game and have the settings copied out
@@ -104,12 +105,13 @@
 | `trackerQuestPadding` | 4 | 8 | room between quests; a title line's height is the text plus this plus 2 |
 | `trackerShowPlayButtons` | true | false | the play-button slot before each quest title |
 | `trackerWidthRatio` | 0.20 | 0.16 | how wide the tracker may get, as a share of the screen width ("The tracker's width" below) |
+| `trackerHeightRatio` | 0.50 | 0.66 | how tall the tracker may get, as a share of the screen height ("The tracker's height" below) |
 
 - Its own sliders allow 8 to 26 for the sizes and 2 to 15 for the padding
   (`Modules/Options/NativeOptions/NativeOptionsTracker.lua`).
 - Left alone: `trackerFontSizeZone` (12), the four `trackerFont*` names, `trackerFontOutline`,
   the colours, the backdrop, `trackerEnabled`, `TrackerWidth` and `TrackerHeight` (the manual
-  size, never written), `trackerHeightRatio` (0.50), `trackerShowQuestFocusButtons`.
+  size, never written), `TrackerLocation` (its place), `trackerShowQuestFocusButtons`.
 - The play buttons:
   - `Modules/Tracker/QuestieTracker.lua`, in `QuestieTracker.Initialize`: the layout keeps a
     slot for the button while `trackerShowPlayButtons` is on and VoiceOver or Spoken is loaded.
@@ -201,8 +203,8 @@
     than the header or the first line). Lines then wrap at that width minus the same margins.
   - Its options say the ratio "only applies while in Sizer Mode: Auto".
   - Resetting the tracker sets both to 0. LittleTurtle never writes either.
-- The height is `GetScreenHeight() * trackerHeightRatio` (0.50) at most, or `TrackerHeight`.
-  Not touched.
+- The height is `GetScreenHeight() * trackerHeightRatio` at most, or `TrackerHeight`. See "The
+  tracker's height" below.
 
 ### The game's tracker
 
@@ -266,3 +268,143 @@
   would overlap the titles, and it is the kind of reskin the rules leave out.
 - What would do it: a setting in Questie for the button size (or the slot), which its author
   would have to add.
+
+## The tracker's height
+
+- Read at Questie 12.16.0 and 12.17.0 on 2026-12-01 (`QuestieTracker:UpdateHeight`, the slider
+  and the frames are the same in both). The game's side was read in the Forever UI source
+  (`Blizzard_ObjectiveTracker`, `Blizzard_EditMode`, `Blizzard_ManagedFrameSystem`,
+  `Blizzard_UIParentPanelManager`). Nothing was run in game.
+- The owner, after trying the width in game (2026-12-01): "width looks good! lets make the
+  height similar too".
+- Their screenshots (1920 x 1080, the UI 1920 wide and 1080 high):
+  - The game's tracker: 12 quests. It starts at about 290 px from the top, under the minimap,
+    and ends around 915 px.
+  - Questie's, at its default height: 11 quests, ending around 810 px.
+
+### How Questie computes it
+
+- The most the tracker may be tall: `GetScreenHeight() * trackerHeightRatio`
+  (`QuestieTracker:UpdateHeight`).
+  - `GetScreenHeight()` is in UI units, like `GetScreenWidth()`. 1080 on the owner's screen.
+  - Default 0.50 (`QuestieOptionsDefaults.lua`). No migration step writes it.
+  - The slider "Tracker Height Ratio" goes from 20 to 100 percent in steps of 1 and stores
+    percent / 100. Its tooltip: it "only applies while in Sizer Mode: Auto".
+- The tracker sizes itself to its content, up to that most:
+  - Content: the heights of all its lines added up, plus 3.
+  - The frame: the content plus the header's height plus 20. Without the header: plus 20.
+  - When that is more than the most, the frame is set to the most.
+- The parts, top to bottom, with the header on (default):
+  - 10 of margin. The header, `trackerFontSizeHeader + 5` high: 19 at LittleTurtle's 14.
+  - The quests, in a frame that is the tracker's height minus the header minus 20.
+  - So the quests get the tracker's height minus 39. They end 10 above its bottom edge.
+- More quests than fit:
+  - The quests sit in a scroll frame (`ScrollFrameTemplate`) whose scroll bar is hidden
+    (`TrackerQuestFrame.lua`).
+  - What is below the frame's bottom edge is cut off. The cut can be in the middle of a quest.
+  - The mouse wheel over the tracker scrolls it. That comes from the game's scroll template
+    (`ScrollUtil.InitScrollFrameWithScrollBar`, 30 a step). Questie has no wheel code of its own.
+  - No quest is hidden or untracked, and nothing marks that there is more. Not seen in game.
+- The manual size: with `TrackerHeight` above 0 that is the most, whatever the ratio. Dragging
+  the sizer sets it. Resetting the tracker sets it to 0. LittleTurtle never writes it.
+- Where its top sits:
+  - A tracker that was never moved has no `TrackerLocation`. Questie then gives its frame the
+    game's tracker's own anchor (`QuestieCompat.GetWatchFramePoint`, which on Forever returns
+    `ObjectiveTrackerFrame:GetPoint()`). So it starts where the game's tracker would.
+  - It grows down from there (`trackerSetpoint = "TOPLEFT"`). It is clamped to the screen.
+  - A tracker the player moved is at `TrackerLocation`. LittleTurtle does not write that.
+  - The screenshot agrees: 810 - 540 = 270, and the game's tracker starts at 275 (below).
+
+### The game's tracker
+
+- LittleTurtle's bundled layout (`Modules/LayoutData.lua`), the Objective Tracker's entry:
+  `12 -1 1 2 2 UIParent -110.0 -275.0 -1 #K$#%#`.
+  - System 12, no index. The third field, 1: in its default position.
+  - Its anchor: TOPRIGHT to UIParent's TOPRIGHT, -110, -275.
+  - Settings: Height raw 40, Opacity 0, Text Size raw 0.
+  - It is the game's own preset entry, unchanged (`EDIT_MODE_MODERN_SYSTEM_MAP` in
+    `Mainline/EditModePresetLayouts.lua`).
+- The Edit Mode "Height" setting (`EditModeSettingDisplayInfo.lua`):
+  - A slider from 400 to 1000 in steps of 10. The raw value counts steps from the least:
+    units = raw x 10 + 400 (`ConvertValueDefault`). So raw 40 is 800 units.
+  - Text Size is 12 to 20 in steps of 1: raw 0 is 12.
+- **The Height setting is not used in the bundled layout.** Earlier research read "height 40"
+  as the tracker's height. It is not:
+  - The setting only shows, and only counts, while the tracker is out of its default position
+    (`EditModeObjectiveTrackerSystemMixin:ShouldShowSetting`,
+    `ObjectiveTrackerContainerMixin:UpdateHeight`). Then the tracker is 800 high, or more when
+    a module that must fit needs more.
+  - In its default position the tracker is a child of the right-hand container
+    (`RightManagedFrameContainer`) and takes its height from that.
+- The default position, in units, with H the UI's height:
+  - The container hangs from UIParent's TOPRIGHT at y -260 (`RIGHT_CONTAINER_OFFSET_Y`). Its x
+    is 5 left of the right-hand action bars.
+  - Its height: H - `MinimapCluster:GetHeight()` - 100
+    (`FramePositionDelegate:ManageRightFrameContainer`).
+  - The tracker sits 15 below the container's top (`topPadding`): 275 from the top of the
+    screen, which is the preset's -275.
+  - The tracker's height: the container's height minus those 15 (`UpdateHeight`).
+  - `MinimapCluster` is 256 high in its XML (the minimap's part is 226, 30 from the top). The
+    game sizes it from its parts, so 256 is read, not measured.
+  - So the tracker is H - 371 high and ends 96 above the bottom of the screen.
+  - At H = 1080: the container is 724, the tracker 709, from 275 to 984.
+  - Other frames in the same container (boss frames, the durability figure, the vehicle seat,
+    the widgets under the minimap) sit above the tracker while they show, and take from it.
+- Inside it:
+  - The modules start 38 below its top (`BASE_TOP_PADDING`; that is the header). They have the
+    height minus 38: 671 at H = 1080, from 313 to 984.
+  - The quest module's own header takes 25 of that.
+- More quests than fit (`ObjectiveTrackerModuleMixin:AddBlock`, `CanFitBlock`):
+  - A quest's block is added only when all of it fits in what is left.
+  - The first block that does not fit is left out, and so is every quest after it.
+  - A module below a cut-off module gets no room and is not shown.
+  - Nothing scrolls.
+
+### The value: 0.66
+
+- Wanted: the game's 709 on a UI 1080 high. 709 / 1080 = 0.656. The slider's nearest step is
+  0.66.
+- 0.66 x 1080 = 713. With the same top, 275:
+
+| | Game's tracker | Questie at 0.66 | Questie at 0.50 |
+| --- | --- | --- | --- |
+| The frame | 709, from 275 to 984 | 713, from 275 to 988 | 540, from 275 to 815 |
+| The room for quests | 671, from 313 to 984 | 674, from 304 to 978 | 501, from 304 to 805 |
+
+- 0.65 would give 702, and 663 for quests. 0.66 is the closer step.
+- Against the screenshots:
+  - Questie at 0.50 must end at 815. It was seen ending around 810.
+  - The game's tracker showed quests down to 915, so it is at least 640 high. 0.50 gives 540,
+    which is why Questie's looked short. 0.66 reaches 988.
+  - The screenshots do not show the game's bottom edge: 915 is where the twelfth quest ended,
+    under the 984 from the source. They can't confirm 709. They do not speak against it.
+  - Questie showed 11 quests in 501, about 45 each. In 674 that is about 14. The same 12
+    quests would end near 850, with no scrolling.
+  - Questie's lines are closer together than the game's (about 48 a quest there), so the same
+    height holds a quest or two more.
+- Other screens. The shape of the screen does not matter: both heights depend on H only, and
+  H is 768 / UI scale. The game's is H - 371, Questie's is 0.66 x H:
+
+| UI height | UI scale | Game's tracker | Questie at 0.66 | Against the game's | The ratio that would match |
+| --- | --- | --- | --- | --- | --- |
+| 1080 | 0.71 | 709 | 713 | the same | 0.66 |
+| 1200 | 0.64 | 829 | 792 | 4% shorter | 0.69 |
+| 960 | 0.8 | 589 | 634 | 8% taller | 0.61 |
+| 768 | 1 | 397 | 507 | 28% taller | 0.52 |
+| 1080, Questie's 0.50 | 0.71 | 709 | 540 | 24% shorter (what the owner saw) | |
+
+- 16:10 and 21:9 at H = 1080 get the first row. A screen 1920 x 1200 at one unit per pixel
+  gets the second.
+- At UI scale 1 the tracker may be taller than the room under the minimap: 275 + 507 is 782,
+  on a screen 768 high. The frame is clamped to the screen, so it would move up. That only
+  happens with enough quests to fill it; Questie's own 0.50 ends at 659 there.
+- As for the width, a fixed ratio can't be right at every scale. What would be: LittleTurtle
+  working it out at login as 1 - 371 / `GetScreenHeight()`, held between 0.20 and 1. Not
+  built, for the same reason: one profile for the whole account. The owner's call.
+- It is only the most. A tracker with few quests is as short as before.
+- A tracker the player sized by hand keeps `TrackerHeight`. The ratio is not used for it.
+- The redraw: `QuestieTracker:Update()`, as for the sizes. The slider itself calls
+  `QuestieTracker:UpdateFormatting()`, and while it is dragged it shows the backdrop.
+  LittleTurtle does not do that.
+- Not verified in game: all of it. The list is under "The tracker's height" in
+  `unverified.md`.

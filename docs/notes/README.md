@@ -45,7 +45,7 @@
 ## Working here
 
 - `testing.md`: the harness, its mock, the ten `OK` lines, the mutation checks, CI.
-- `releases.md`: the pipeline, versioning, the history of v1, v2 and v3-beta1, the CurseForge page
+- `releases.md`: the pipeline, versioning, the history of v1, v2 and the v3 betas, the CurseForge page
   text.
 - `unverified.md`: everything that only the live client can confirm, by source file.
 - `open-items.md`: what is left to do in game, and every decision left with the owner.

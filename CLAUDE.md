@@ -39,7 +39,7 @@ Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the
 Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars
 Modules/OneForAll*.lua    the OneForAll feature and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
-Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width and play buttons; the answers are in OtherAddonsData.lua
+Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
 Modules/PartyQuests.lua   quest share prompt, minimap button (left-click offers the quests, right-click switches sharing on or off), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
@@ -166,7 +166,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   - Questie's tracker stays, with the text sizes of the game's tracker and no play buttons
     ("can we make the sizing more like the default tracker?", "i want questies tracker", "i
     want that spoken button on the quests gone", "it's too wide or the text doesn't wrap soon
-    enough"). Six settings; see `questie.md`.
+    enough", "width looks good! lets make the height similar too"). Seven settings; see
+    `questie.md`.
   - Every answer, and how it is built: `other-addons.md`, `first-run-windows.md`.
 - **No duplication.** Do not reimplement what a dependency already does. The first example module
   (auto-sell and repair) was removed for this reason.
@@ -199,7 +200,7 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   2026-11-30). The owner will configure them by hand in game and have the settings copied out
   of `WTF\...\SavedVariables` later. See `questie.md`.
   - The exceptions the owner asked for since are listed there: Map marks' four settings, the
-    answer to Questie's chooser, and its tracker's text sizes and play buttons.
+    answer to Questie's chooser, and its tracker's text sizes, width, height and play buttons.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag
   unprompted.
 - **Versioning** (owner's choice, 2026-11-30): stable releases are plain counters, `v1`, `v2`,
@@ -306,17 +307,19 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
 
 - Stable release: `v2` (2026-12-01). Before it: `v1` (2026-11-30), the first stable release,
   and `v0.1.0-beta1` (2026-11-30).
-- Beta: `v3-beta1` was tagged at 6e96a1c on 2026-12-01 at the owner's request and uploaded to
-  CurseForge's beta channel. Stable `v3` waits for the owner's word, after they have tested the
-  beta in game.
-- The beta is `main` as it was at 6e96a1c. In it and not in `v2`:
+- Betas, all released on 2026-12-01 to CurseForge's beta channel: `v3-beta1` (6e96a1c),
+  `v3-beta2` (f458125) and `v3-beta3` (79773e7). Stable `v3` waits for the owner's word, after
+  they have tested the beta in game.
+- `v3-beta1` is `main` as it was at 6e96a1c. In it and not in `v2`:
   - Forever Fishing as a dependency.
   - The setup features keeping themselves up to date.
   - The rewritten help window, the minimap button's right-click, the power bars on party
     frames, Questie's nameplate icons, the baseline for v1 and v2 records.
   - The Other addons feature.
-- After the beta, and not in it: Game settings no longer switch the tutorials off, and Other
-  addons sets Questie's tracker (both 2026-12-01).
+- `v3-beta2` adds: Game settings no longer switch the tutorials off, and Other addons sets
+  Questie's tracker (text sizes, no play buttons).
+- `v3-beta3` adds the tracker's width.
+- After `v3-beta3`, and not in a release: the tracker's height (2026-12-01).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
@@ -418,7 +421,7 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   spec for a light skin. Read before any work on how the party frames look.
 - `testing.md`: the mock, the ten blocks, the mutation checks, CI. Read before extending the
   harness.
-- `releases.md`: the pipeline, versioning, the history of v1, v2 and v3-beta1, the CurseForge
+- `releases.md`: the pipeline, versioning, the history of v1, v2 and the v3 betas, the CurseForge
   page text. Read before a release or a change to `.pkgmeta` or the workflows.
 - `unverified.md`: everything only the game can confirm. Read before an in-game session.
 - `open-items.md`: what is left to do and to decide. Read before picking the next piece of work
