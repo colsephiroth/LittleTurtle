@@ -8612,27 +8612,102 @@ do
   end
 
   do
-    fresh({ Spoken = true })
-    LittleTurtleDB = copy(only)
-    promptsTweak = function(when)
-      if when ~= "late" then return end
-      local spoken = SpokenEnv.Addon.db
-      spoken.profile.Modules = { Places = { showMapPanel = true, autoplayExplored = true }, Readables = { stopOnClose = false } }
-      spoken.profile.Frame = { LockFrame = false }
-      SpokenEnv.Subtitle = { frame = {}, Place = function(self) self.placed = true end }
-      VoiceOver = { Addon = { db = { global = {} }, SetSkipsHeardQuestLines = function(self, value) self.db.global.SkipHeardQuestLines = value end } }
+    -- Spoken's settings (the owner's list, 2026-12-02) ------------------------------------------
+    -- Quest lines read once for the account (Spoken Quests' own settings object, the account's);
+    -- the story panel beside the map off, places found before not read again, books stop when
+    -- closed, the narrator locked (Spoken's profile, which is the character's own); and the
+    -- subtitles above the cast bar, { top = 528, x = 0 }, one place for the account, written
+    -- only while the player has not dragged them. Written at PLAYER_LOGIN, when Spoken and its
+    -- modules have made their tables.
+    local quests, setters
+    -- o.modules = false: Spoken without its Places and Readables modules; o.quests = false: without Spoken Quests
+    local function spokenWorld(o)
+      o = o or {}
+      fresh({ Spoken = true }); LittleTurtleDB = copy(only); quests, setters = {}, { skip = 0, panel = 0 }
+      promptsTweak = function(when)
+        if when ~= "late" then return end
+        local profile = SpokenEnv.Addon.db.profile
+        if o.modules ~= false then
+          profile.Modules = profile.Modules or { Places = { showMapPanel = true, autoplayExplored = false }, Readables = { stopOnClose = false } }
+          -- (Spoken Places switches "places found before" on once per profile when it loads, behind a marker)
+          local places = profile.Modules.Places
+          if not places.autoplayExploredTurnedOn then places.autoplayExplored, places.autoplayExploredTurnedOn = true, true end
+          SpokenPlaces = { SetMapPanelShown = function(self, shown)
+            assert(self == SpokenPlaces and type(shown) == "boolean", "SpokenPlaces:SetMapPanelShown(shown)")
+            setters.panel = setters.panel + 1; places.showMapPanel = shown
+          end }
+        else SpokenPlaces = nil end
+        profile.Frame = profile.Frame or { LockFrame = false }
+        SpokenEnv.Subtitle = { frame = {}, placed = 0, Place = function(self) assert(self == SpokenEnv.Subtitle, "Subtitle:Place()") self.placed = self.placed + 1 end }
+        VoiceOver = o.quests ~= false and setmetatable({ Addon = { db = { global = quests }, SetSkipsHeardQuestLines = function(self, on)
+          assert(self == VoiceOver.Addon, "Addon:SetSkipsHeardQuestLines(on)")
+          setters.skip = setters.skip + 1; self.db.global.SkipHeardQuestLines = on and true or false
+        end } }, { __index = _G }) or nil
+      end
     end
-    login("Aly")
-    local spoken = SpokenEnv.Addon.db
-    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines and spoken.profile.Frame.LockFrame)
-    assert(not spoken.profile.Modules.Places.showMapPanel and not spoken.profile.Modules.Places.autoplayExplored)
-    assert(spoken.profile.Modules.Readables.stopOnClose and SpokenEnv.Subtitle.placed)
-    identical(spoken.global.Layout.Subtitle, { top = 528, x = 0 })
-    lt("restore addons")
-    assert(VoiceOver.Addon.db.global.SkipHeardQuestLines == nil and not spoken.profile.Frame.LockFrame)
-    assert(spoken.profile.Modules.Places.showMapPanel and spoken.profile.Modules.Places.autoplayExplored)
-    assert(not spoken.profile.Modules.Readables.stopOnClose and spoken.global.Layout.Subtitle == nil)
-    VoiceOver = nil
+    local function sp() return SpokenEnv.Addon.db end
+    local function has(text, words) return text:find(words, 1, true) ~= nil end
+    local function asSet(what)
+      local profile = sp().profile
+      assert(quests.SkipHeardQuestLines == true, what..": quest lines once per account")
+      assert(profile.Modules.Places.showMapPanel == false and profile.Modules.Places.autoplayExplored == false, what..": the story panel and the places found before")
+      assert(profile.Modules.Readables.stopOnClose == true and profile.Frame.LockFrame == true, what..": books stop when closed; the narrator is locked")
+    end
+    identical(ns.otherAddons.spokenPlayback, { SkipHeardQuestLines = true, showMapPanel = false, autoplayExplored = false, stopOnClose = true, LockFrame = true, Subtitle = { top = 528, x = 0 } }, "what is set in Spoken")
+
+    spokenWorld(); login("Aly", { wait = false })
+    asSet("at PLAYER_LOGIN, before the pass"); identical(sp().global.Layout.Subtitle, { top = 528, x = 0 }, "the subtitles above the cast bar")
+    assert(setters.skip == 1 and setters.panel == 1 and SpokenEnv.Subtitle.placed == 1, "through Spoken's own setters where it has them, and the subtitle is placed")
+    assert(account()["spoken.SkipHeardQuestLines"] ~= nil and account()["spoken.SkipHeardQuestLines"].was == nil and account()["spoken.Subtitle"] ~= nil and account()["spoken.showMapPanel"] == nil, "the account's two are saved for the account")
+    local backup = st("addons").backup
+    assert(backup["spoken.showMapPanel"].was == true and backup["spoken.autoplayExplored"].was == true and backup["spoken.stopOnClose"].was == false and backup["spoken.LockFrame"].was == false, "the profile's four with the character")
+    runTimers(); assert(#errors == 0 and has(helpPage("Other addons' setup"), "subtitles above the cast bar"), helpPage("Other addons' setup"))
+    login("Aly"); asSet("the next login"); assert(#chat == 0 and setters.skip == 1 and setters.panel == 1 and SpokenEnv.Subtitle.placed == 0, "nothing again: "..table.concat(chat, " | "))
+    -- a second character has a Spoken profile of its own: its four are set; the account's two are there
+    login("Bo"); asSet("a second character"); assert(setters.skip == 1 and setters.panel == 2 and st("addons").backup["spoken.LockFrame"].was == false and st("addons").backup["spoken.Subtitle"] == nil)
+    -- changed by hand since: the lock off, the subtitles dragged. A later LittleTurtle leaves both
+    sp().profile.Frame.LockFrame = false; sp().global.Layout.Subtitle = { top = 300, x = 20 }; logout()
+    newVersion = function(ns) ns.otherAddons.spokenPlayback.Subtitle = { top = 600, x = 0 }; ns.otherAddons.spokenPlayback.stopOnClose = false end
+    login("Bo")
+    assert(sp().profile.Frame.LockFrame == false and sp().profile.Modules.Readables.stopOnClose == false, "the player's own lock stays; what is still LittleTurtle's follows")
+    identical(sp().global.Layout.Subtitle, { top = 300, x = 20 }, "subtitles the player dragged are left where they are")
+    -- /lt addons sets the settings again, but never moves subtitles the player placed
+    lt("addons"); assert(sp().profile.Frame.LockFrame == true, "/lt addons locks it again"); identical(sp().global.Layout.Subtitle, { top = 300, x = 20 }, "and leaves the subtitles")
+    newVersion = nil
+    -- subtitles that are still where LittleTurtle put them follow a later LittleTurtle
+    spokenWorld(); login("Aly"); logout(); newVersion = function(ns) ns.otherAddons.spokenPlayback.Subtitle = { top = 600, x = 0 } end
+    login("Aly"); identical(sp().global.Layout.Subtitle, { top = 600, x = 0 }, "subtitles still as LittleTurtle placed them follow"); newVersion = nil
+    -- subtitles the player had placed before LittleTurtle came: never touched, nothing saved
+    spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; login("Aly")
+    identical(sp().global.Layout.Subtitle, { top = 400, x = -30 }, "the player's own place"); assert((account() or {})["spoken.Subtitle"] == nil and SpokenEnv.Subtitle.placed == 0)
+    -- switched off: everything back as it was
+    spokenWorld(); login("Aly"); lt("restore addons")
+    assert(quests.SkipHeardQuestLines == nil or quests.SkipHeardQuestLines == false, "off: quest lines as before")
+    assert(sp().profile.Modules.Places.showMapPanel == true and sp().profile.Modules.Places.autoplayExplored == true and sp().profile.Modules.Readables.stopOnClose == false and sp().profile.Frame.LockFrame == false, "off: the profile's four as before")
+    assert(sp().global.Layout.Subtitle == nil and SpokenEnv.Subtitle.placed == 2 and st("addons") == nil and #errors == 0, "off: the subtitles back on Spoken's own place")
+    -- and off with subtitles the player dragged since: they stay
+    spokenWorld(); login("Aly"); sp().global.Layout.Subtitle = { top = 300, x = 20 }; lt("restore addons"); identical(sp().global.Layout.Subtitle, { top = 300, x = 20 }, "off: dragged subtitles stay")
+    -- Spoken without its modules: what is there is set, nothing is made up, no error
+    spokenWorld({ modules = false, quests = false }); login("Aly")
+    assert(sp().profile.Modules == nil and sp().profile.Frame.LockFrame == true and sp().global.Layout.Subtitle.top == 528 and VoiceOver == nil and #errors == 0, "without Places, Readables and Quests: the lock and the subtitles")
+    -- a Spoken whose pieces are not what they were: each is skipped by itself
+    for _, broken in ipairs({ "frame", "subtitle", "setter", "panel" }) do
+      spokenWorld(); local late = promptsTweak
+      promptsTweak = function(when)
+        late(when); if when ~= "late" then return end
+        if broken == "frame" then sp().profile.Frame = nil
+        elseif broken == "subtitle" then SpokenEnv.Subtitle = nil
+        elseif broken == "setter" then VoiceOver.Addon.SetSkipsHeardQuestLines = function() error("no") end
+        else SpokenPlaces.SetMapPanelShown = function() error("no") end end
+      end
+      login("Aly"); assert(#errors == 0 and st("addons").status == "applied", broken..": no error")
+      if broken == "frame" then assert(sp().profile.Frame == nil and sp().profile.Modules.Readables.stopOnClose == true, "no Frame table: none is made")
+      elseif broken == "subtitle" then assert(sp().global.Layout == nil, "no subtitle to place: its place is not written")
+      elseif broken == "setter" then assert(quests.SkipHeardQuestLines == nil and (account() or {})["spoken.SkipHeardQuestLines"] == nil, "a setter that fails: nothing written, nothing saved")
+      else assert(sp().profile.Modules.Places.showMapPanel == true and sp().profile.Modules.Places.autoplayExplored == true and st("addons").backup["spoken.autoplayExplored"] == nil
+        and sp().profile.Modules.Readables.stopOnClose == true, "a setter that fails: its two settings are left as they were, the others are set") end
+    end
+    promptsTweak, VoiceOver, SpokenPlaces = nil, nil, nil
 
     -- Game settings: the owner's list of 2026-12-02 --------------------------------------------
     -- Twelve settings, from the game's own defaults (and the owner's own Lua error pop-ups, which
