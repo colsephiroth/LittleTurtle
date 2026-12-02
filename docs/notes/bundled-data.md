@@ -48,6 +48,8 @@
   `ConvertValueDiffFromMin`, or in steps from it (`ConvertValueDefault`):
   `Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua`.
 - The text ends with one NUL byte (open item 11). An edit in place must keep it.
+- `Modules/LayoutData.lua` also holds `ns.layoutLootRolls` since 2026-12-02, after the text.
+  It is not part of the layout or of its signature ("Group loot rolls" below).
 - The harness decodes the text this way and compares it with v2's ("The swing timer" in
   `UPDATE OK`).
 
@@ -93,13 +95,90 @@
   measure, the first point under "Check first" in `CLAUDE.md`).
 
 
-## December 2 game settings
+## Group loot rolls (2026-12-02)
 
-Game settings sets the chosen targeting, camera, social, relaxed ping and audio options.
-Music and ambience are left alone during Forever Fishing's temporary mix and revisited on
-the next login outside it. Shared settings use the first account backup. Keybindings moves
-ping to mouse button 5 and handles another ping key as a displaced binding. Map marks manages
-the game's coordinate displays after OpenMap releases the world-map variables.
+- The owner's list, under "layout": "better loot roll placement (currently on top of action
+  bars)".
+- **The layout text was not changed for it.** Loot rolls are not an Edit Mode system: the text
+  can't move them. `Modules/LayoutData.lua` grew by one Lua table after the text
+  (`ns.layoutLootRolls`), and the text itself is byte for byte what it was, with its one NUL at
+  the end. Its signature is the same, so no installed layout is replaced.
+- What the game does (`Blizzard_UIPanels_Game/Mainline/GroupLootFrame.lua` and `.xml`,
+  `UIParentPanelManager.lua`): `GroupLootContainer` is a bottom-managed frame. It sits above the
+  first bar it finds in its default place, and `GroupLootContainer_Update` stacks
+  `container.rollFrames[slot]` upward, a hundred apart. The bundled layout has moved those
+  bars, so the rolls start at the bottom centre, over the main action bar.
+- What was built (`Modules/Layout.lua`): a hook after `GroupLootContainer_Update` that anchors
+  each roll frame `BOTTOM` to `UIParent`'s `TOP` at x -398, y -716 + 100 for each further slot.
+  The layout has the player frame at TOP -398, -726: a column above it.
+- Only while the Layout feature is on and the layout in use is the LittleTurtle one that
+  LittleTurtle installed. That includes one the player has changed in Edit Mode (decided in the
+  review of 2026-12-02: a player who nudges one frame should not get the rolls back on the
+  bars). The first build asked for the untouched layout.
+- In combat too: rolls mostly come up then, and the frames are plain ones by the research.
+  LittleTurtle's own call of the game's function (to place rolls that are up when the layout
+  or the switch changes) waits for combat to end, because that function also sizes and shows a
+  frame the game manages.
+- Nothing is saved. Switched off, the hook stays and does nothing.
+- Not verified: that the frames are not protected, the pixel positions, and what the encounter
+  bar, the extra ability button and the talking head do at the same bottom spot (Edit Mode
+  systems 4, 5 and 7, in their default place in the layout).
 
-The bundled OneForAll node-glow snapshot still belongs to that profile. Game settings enables
-the interact key directly. Test the interaction after changing OneForAll's node-glow setting.
+## The game settings of 2026-12-02
+
+- The owner's list, under "wow settings" and "investigate". The research with the game's
+  option for each: `research/settings-game-and-loose-items.md`.
+- Twelve lines in `Modules/GameSettingsData.lua`: `SoftTargetInteract = 3`,
+  `SoftTargetEnemy = 3`, `cameraSmoothStyle = 1`, `occludedSilhouettePlayer = 1`,
+  `profanityFilter = 0`, `autoAcceptQuickJoinRequests = 1`, `pingMode = 1`,
+  `Sound_EnableSoundWhenGameIsInBG = 1`, `Sound_NumChannels = 128`, `Sound_MusicVolume = 1`,
+  `Sound_AmbienceVolume = 1`, `scriptErrors = 0`.
+- This takes back "deliberately left out: sound, the profanity filter, Lua error display and
+  soft-target interact" of the first version. The owner asked for each by name.
+- `scriptErrors = 0` is the answer to "some way to hide lua errors from popping up in the
+  middle of my screen". It is the game's default on Forever; the owner's account had it on.
+  `/console scriptErrors 1` shows them again.
+- **Not here:** the three coordinate settings are Map marks' (they have to be written after
+  OpenMap, `openmap.md`), "show low-level quests" was Map marks' already, and the ping key is
+  the keybinding feature's (`keybindings.md`).
+- **Scope.** The dump of the client's settings has the four sound settings and `pingMode` as
+  neither the account's nor the character's: the machine's. The feature's test for "the
+  character's" is false for them, so they are saved once, in `LittleTurtleDB.account.cvars`,
+  and a second character does not save LittleTurtle's value as what was there.
+- **Forever Fishing's mix.** While its fishing bar is open it holds music and ambience down
+  and puts back what it found when the bar closes.
+  - `ns:IsFishingMixActive()` (in `Modules/OtherAddons.lua`, which knows Forever Fishing) says
+    so. While it is true the two volumes are neither judged nor saved nor written.
+  - The feature's surroundings say "fishing mix", so the next login outside it sets them.
+  - Switching the feature off during the mix puts the rest back and reports the two as not set
+    back. The account's ledger is only forgotten when everything is back (it was forgotten
+    first before; `Modules/MapMarks.lua` got the same order, which its new parts need).
+  - The levels while fishing are the Other addons feature's, 20% (`forever-fishing.md`).
+- Not verified: whether 128 sound channels needs a sound restart, whether `profanityFilter`
+  survives a relog (the client suggests an account-side sync), where `pingMode` and the sound
+  settings are really kept.
+
+### The interact key and OneForAll's node glow
+
+- OneForAll's node glow needs `SoftTargetInteract` at 2 or 3 and `SoftTargetIconGameObject = 1`
+  (its `UI/NodeGlow.lua`, 6.7.1). It sets both itself only when "forced": when the player flips
+  its switch, or when no `nodeGlowCVars` is saved in its settings. `nodeGlowCVars` is where it
+  keeps what the settings were before, to put them back when the switch goes off.
+- The bundled profile (`Modules/OneForAllData.lua`) carries the owner's `nodeGlowCVars` and
+  `nodeGlow621 = true`. Two things follow on another machine:
+  1. OneForAll is not forced at login, so it sets neither of the two. The glow's other three
+     settings (range, arc, only in range) are set at every login.
+  2. Switching node glow off writes the owner's saved values onto that machine, not that
+     machine's own.
+- What this batch does: Game settings sets `SoftTargetInteract = 3` itself, as the owner asked
+  ("enable interact key"). That covers half of 1.
+- What it does not do: `SoftTargetIconGameObject` is not set by anybody on another machine, and
+  2 stands. Without the first the game makes no nameplate for objects, which the glow hangs on:
+  the glow on herbs and ore may not show on a friend's machine.
+- **Recommended, and left with the owner** (open item 16): take `nodeGlowCVars` out of the
+  bundled profile. OneForAll then takes its own snapshot on each machine and switches both
+  settings on, and its switch gives back that machine's values. It was not done here because
+  a change of the profile replaces the stored profile on every untouched install and wants a
+  reload, and nobody asked for that in this batch.
+- The alternative, one more line in Game settings (`SoftTargetIconGameObject = 1`), fixes the
+  glow but not 2.

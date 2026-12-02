@@ -35,14 +35,14 @@ Core/IntroWindow.lua      the help window (/lt help): a first page that lists ev
 Core/RimButton.lua        ns:NewRimButton: a standard round button on the minimap's rim that can be dragged around it (the turtle, the party quest button)
 Core/Boot.lua             ADDON_LOADED: db, modules, the early phase ("loaded"), settings. PLAYER_LOGIN: enable modules, the early phase ("login"), start the setup pass
 Modules/BaselineData.lua  the data files of the release v2, frozen (ns.baseline): what records of v1 and v2 are judged against. Never edit it
-Modules/Layout*.lua       the layout feature and /lt layout; bundled Edit Mode layout string (LayoutData.lua)
+Modules/Layout*.lua       the layout feature and /lt layout; bundled Edit Mode layout string (LayoutData.lua); group loot rolls moved above the player frame while the LittleTurtle layout is in use (a hook, nothing saved)
 Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the default keys back on their defaults, the scheme, the list of changed keys; putting those back), the lookup of the game's defaults, the modifier dropdowns, class-following extra bar keys; the scheme and the keys asked about for the snapshot are in KeybindData.lua
-Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars
+Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars; music and ambience wait while Forever Fishing's mix is on
 Modules/OneForAll*.lua    the OneForAll feature (its title for players: "Quest and vendor helpers") and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
-Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
-Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
+Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark, OpenMap's own settings, the game's coordinates off, Shortest Path's arrow label and journey tracker; what is set is in MapMarksData.lua
+Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Spoken's settings; the answers are in OtherAddonsData.lua. Two parts in files of their own: OtherAddonsQuestie.lua (Questie's "LittleTurtle" profile) and OtherAddonsBaganator*.lua (Baganator's)
 Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
-Modules/Tooltip.lua       the tooltip at the mouse is hidden at once when the mouse leaves (a hook after GameTooltip:FadeOut; the game's fade stays in its corner); one switch, nothing saved
+Modules/Tooltip.lua       the tooltip at the mouse is hidden at once when the mouse leaves (a hook after GameTooltip:FadeOut; the game's fade stays in its corner); and, by a box of its own, the health bar under a unit's tooltip hidden (its alpha); nothing saved
 Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests for the area the player is in, or all of them: option `area`; right-click switches sharing on or off; collected like any other addon's), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
@@ -170,6 +170,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - OpenMap's "Share where you are" is on ("openmap should default to sharing location as the
     preselect if possible"). It must stay disclosed: help page, options tooltip, first chat
     line, README, CurseForge description.
+  - OpenMap's group pins are on too since 2026-12-02 (Map marks sets them: "send pins to group ->
+    enabled", "auto-add group's pins -> enabled"). Disclosed the same way, without the chat
+    line: help page, tooltip, README, CurseForge description. The way out is OpenMap's menu >
+    More > Sharing.
   - Baganator's welcome is left alone ("for baganator just leave it's popup for now").
   - Forever Fishing: "preconfigure it to have the other sounds at like 20%ish rather than
     muted".
@@ -235,11 +239,25 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - The Debug row left the page. `/lt debug` stays.
   - No saved setting moved, and a title is in no signature: nobody is set up again for it.
   - Full text, the tree and the fallbacks: `help-window-and-options.md`.
-- **Questie and Baganator stay on their own defaults for now** (the owner's decision,
-  2026-11-30). The owner will configure them by hand in game and have the settings copied out
-  of `WTF\...\SavedVariables` later. See `questie.md`.
-  - The exceptions the owner asked for since are listed there: Map marks' five settings, the
-    answer to Questie's chooser, and its tracker's text sizes, width, height and play buttons.
+- **Questie and Baganator each get a profile called "LittleTurtle"** (the owner's list of
+  2026-12-02: "create LittleTurtle profile and switch to it", for both). It ends the decision
+  of 2026-11-30 that both stay on their own defaults until the owner had set them up by hand.
+  - Made once per account, each character switched to it, the profile it was on saved, and
+    back with the switch. The player's own profile is never written.
+  - Questie: never switched before `Questie.started` or in combat (Questie reloads the UI), and
+    `migrationVersion` is copied into the new profile (its migrations would undo it). Objectives
+    come from the game and from Questie, both ("i like the blizzard ones + the questie ones").
+  - Baganator: pre-set although its download asks AI tools not to use it as a reference ("i do
+    want pre-set baganator, i don't feel like that's not in the spirit of their request").
+    None of its code is shipped. Never imported over a profile that is there.
+  - Full text: `questie.md`, `baganator-auctionator.md`.
+- **The owner's settings of 2026-12-02** (the list: `research/owner-changes-2026-12-02.md`).
+  Each lands in the feature it belongs to and follows that feature's rules.
+  - No coordinates anywhere ("in all applicable addons/settings"): OpenMap, the game, Questie.
+  - "Only my professions" in Shortest Path is not set (taken back the same day).
+  - Spoken's subtitles above the cast bar ("the second position").
+  - Where each is: `openmap.md`, `shortest-path.md`, `spoken.md`, `bundled-data.md`,
+    `keybindings.md`, `tooltip.md`.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag
   unprompted.
 - **Versioning** (owner's choice, 2026-11-30): stable releases are plain counters, `v1`, `v2`,
@@ -329,12 +347,12 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 ## Dependencies
 
 - `.toc`: `## Dependencies: OneForAll, SpokenAll`, and
-  `## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap, QuestieTrace` (the first three
-  added with Map marks on 2026-11-30, OpenMap with its part the same day, so that they load before
-  LittleTurtle when they are installed; LittleTurtle still loads without them. QuestieTrace added
-  2026-12-01 for the Other addons feature, which writes its answer at LittleTurtle's own
-  ADDON_LOADED. Spoken, Forever Fishing and Baganator are not listed: their answers are written
-  later, or not at all).
+  `## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap, QuestieTrace, Baganator` (the
+  first three added with Map marks on 2026-11-30, OpenMap with its part the same day, so that they
+  load before LittleTurtle when they are installed; LittleTurtle still loads without them.
+  QuestieTrace added 2026-12-01 for the Other addons feature, which writes its answer at
+  LittleTurtle's own ADDON_LOADED. Baganator added 2026-12-02: its saved profile is looked at
+  then. Spoken and Forever Fishing are not listed: their settings are written later).
   - Open question: drop `SpokenAll` from the `.toc` (LittleTurtle uses no Spoken code); the owner
     has not decided.
 - `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`, `auctionator`,
@@ -388,13 +406,18 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Whether `SpokenAll` stays in the `.toc` (open item 2).
   - The lettered decisions under open items 6, 8, 9, 10 and 12.
 
-## December 2 setup
+## The settings of 2026-12-02 (branch `beta5-resume`, not merged, not released)
 
-- Questie and Baganator use named LittleTurtle profiles. Settings, migration and restore are
-  documented in the README and the Questie and Baganator notes.
-- Map marks sets the OpenMap choices, including group pin sharing, and coordinates and Shortest
-  Path guidance. Spoken and game settings use the December 2 choices. See `docs/notes/unverified.md`
-  for the in-game checks.
+- The owner's list of 2026-12-02, built in three parts, finished by another tool after an
+  interruption, then reviewed and completed the same day. Harness only.
+- In it: Questie's and Baganator's profiles, OpenMap's thirteen settings with group pins, no
+  coordinates, Shortest Path's arrow label and journey tracker, six Spoken settings, twelve game
+  settings, ping on mouse button 5, the tooltip's health bar hidden, loot rolls above the player
+  frame.
+- `Modules/LayoutData.lua` grew by a table for the loot rolls. The layout text is unchanged.
+- What the review found and fixed, and the mutation run (91 rules, 88 fail the harness):
+  "The settings of 2026-12-02: the review" in `testing.md`.
+- Left with the owner, and what to look at first in game: open item 16.
 
 ## Open items
 
@@ -404,15 +427,14 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 1. The in-game test: the first login, each switch off and on again, a second character, the
    help window and the party quest sharing. Fix what breaks.
 2. Decide whether `SpokenAll` stays in the `.toc`.
-3. Spoken configuration (needs the owner's list of changed settings).
+3. Spoken configuration: done with the owner's list of 2026-12-02 (item 16).
 4. Stable `v3`, on the owner's say-so, after the beta.
 5. Candidate dependencies: boss alerts (DBM/BigWigs), mail helper (could be a small module
    here), rare alerts. Reskins, nameplate addons and a second map addon are out.
 6. Map marks in game, with and without OpenMap. Left with the owner: whether
    `mapFlightMasters` and `minimapPins` should be forced on, whether OpenMap's guild badges
    should stay, and what to do if OneForAll and OpenMap fight over the map window's place.
-7. Questie and Baganator settings: wait for the owner's hand-made configuration, then bundle
-   it as on/off features with save-and-restore.
+7. Questie and Baganator settings: done on 2026-12-02 as a profile each (item 16).
 8. Keybindings in game, on a character or account with keys of its own. Decisions (a) to (g).
 9. Keeping the setup up to date in game, over a character that v2 set up. Points (a) to (k).
 10. The help window, the minimap button, the power bars and the nameplates in game. Points (a)
@@ -426,6 +448,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     question mark. Decisions (a) to (h).
 15. The options pages in game (new 2026-12-01): the sub-page, the child rows, greying from
     outside the page, the Defaults button. Points (a) to (c).
+16. The settings of 2026-12-02 in game (new 2026-12-02): both profiles, the pins, the
+    coordinates, the tracker, the loot rolls. Decisions (a) to (h), the first being OneForAll's
+    node glow on another machine.
 
 ## Not verified in the live client
 

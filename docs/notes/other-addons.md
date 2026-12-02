@@ -21,7 +21,8 @@
 
 ## The owner's decisions
 
-- The owner's decisions, all 2026-12-01, final:
+- The owner's decisions of 2026-12-01. Those of 2026-12-02 follow the table and change four of
+  its rows (the chooser, Baganator, Spoken, the tracker's width):
 
 | Prompt | Answer |
 | --- | --- |
@@ -41,6 +42,19 @@
 | Questie's tracker, height | After trying the width in game: "width looks good! lets make the height similar too": `trackerHeightRatio = 0.66` in v3-beta4. Then, with a full quest log: "better but should still have a gap between the tracker and the stuff at the bottom": `0.60` (Questie's 0.50). The sum is in `questie.md` |
 | Questie's tracker, focus buttons | "if we can make the focus buttons similar in size we should do that too": not done. Questie has no setting for them; they follow the title's text size. LittleTurtle does not resize Questie's frames |
 | Questie's tracker, play buttons | "yeah i want that spoken button on the quests gone": `trackerShowPlayButtons = false` |
+
+- The owner's decisions of 2026-12-02 (the list is `research/owner-changes-2026-12-02.md`; the
+  quotes are from the same day):
+
+| What | Decision |
+| --- | --- |
+| Questie | "create LittleTurtle profile and switch to it", with the owner's settings. The tracker's seven values of the table above are the profile's now. `questie.md`, "The LittleTurtle profile" |
+| Questie objective chooser | Both: "i like the blizzard ones + the questie ones". The flag is still answered and `questPOI` stays "1"; Questie's own objective icons are on in the profile; Questie's `ExecuteTheme` is no longer called |
+| Questie's tracker, width | 0.15, the slider's lowest, with the focus buttons off |
+| Questie's tracker, focus buttons | Off ("show quest focus buttons -> disabled"). That settles the row above that could not be done |
+| Baganator | "create LittleTurtle profile and switch to it", pre-set although its download asks AI tools not to use it as a reference: "i do want pre-set baganator, i don't feel like that's not in the spirit of their request". Its welcome window still opens once. `baganator-auctionator.md` |
+| Spoken | Six settings: quest lines once per account, no story beside the map, no places found before, books stop when closed, the narrator locked, the subtitles at "the second position", above the cast bar. `spoken.md` |
+| OpenMap's `updateNotice` | Off (it was "left alone"). It is one of OpenMap's thirteen settings, which Map marks sets: `openmap.md` |
 
 ## How it is built
 
@@ -138,3 +152,27 @@
 - The sharing disclosure. The harness asserts it on the page, in the chat line and in both docs.
 - `tests/harness.py` models every one of these addons from the notes (`world.prompts`). When an
   addon changes, change the notes, the mock and the prompt together.
+
+## The two profiles and Spoken (2026-12-02)
+
+- Two parts of the feature are files of their own, called from `Modules/OtherAddons.lua`'s
+  apply, restore, surroundings and help page. Neither is a prompt: they answer no question.
+  - `Modules/OtherAddonsQuestie.lua` (`ns.questieSetup`): Questie's profile. `questie.md`.
+  - `Modules/OtherAddonsBaganator.lua` (`ns.bags`) with `OtherAddonsBaganatorData.lua`:
+    Baganator's profile. `baganator-auctionator.md`.
+- Spoken's six settings are five more prompts (`spoken.md`).
+- **Questie's old prompts stay.** "q.tracker" and "q.play" find nothing while Questie has
+  profiles (`LegacyQuestieSaved`), and the chooser's two profile values have no line then, so
+  what a beta wrote of them is released at PLAYER_LOGIN. They are kept for the switch (which
+  puts back what the betas wrote) and for a Questie without profiles, which is also how the
+  harness makes a beta's record.
+- **Waiting for Questie.** The profile can only be switched once Questie has started, after
+  the pass. `WatchQuestie` looks every 2 seconds for 10 minutes, and the feature's surroundings
+  carry "questie-profiles:starting" only while an apply of this session waits. See "What it
+  does, in order" in `questie.md`. Easy to break: making that token depend on
+  `Questie.started` alone makes the feature look stale at every login.
+- **One line per login.** The look that follows Questie's start is brought up to date with a
+  summary of its own and says a line only when the session's apply said none.
+- **Each value has one owner.** The profile's values are `questieProfile`; Map marks' Questie
+  values stay Map marks' and are written into the same profile; the game's coordinates are Map
+  marks'; the sound volumes outside fishing are Game settings'.

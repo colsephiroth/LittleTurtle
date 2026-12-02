@@ -581,14 +581,66 @@
     `keybindings.md`).
 
 
-## December 2 settings
+## The settings of 2026-12-02
 
-- Verify OpenMap's two coordinate holds and the minimap coordinate display through login,
-  opening the map and restore. Check the Pins and quill sharing switches with a group.
-- Check placement and restore of Shortest Path's shared tracker with another Forever addon
-  installed, including whether anything overlaps the top-left corner at the player's UI scale.
-- Check Spoken's map panel, book playback and locked subtitle above the cast bar.
-- Check loot rolls with the bundled layout, a custom layout and combat. Check health-bar visibility
-  for both cursor and corner tooltips.
-- Verify Relaxed Ping, the interact key with OneForAll's node glow, and whether 128 sound channels
-  takes effect without a client restart.
+- All of it is harness only. Read from source at Questie 12.16.0 and 12.17.0, Baganator 871,
+  OpenMap 0.8.15, Shortest Path Forever 1.51.4, Spoken 3.13.2 and OneForAll 6.7.1. The client's
+  UI source and its settings dump were read for the research and were not at hand for the
+  review: what the research says of the game's own functions was taken as written.
+- **Questie's profile** (`Modules/OtherAddonsQuestie.lua`)
+  - `Questie.db:SetProfile` from another addon: taint, the redraw, how long it takes.
+  - That `Questie.started` is true only once its tracker frame exists. If not, the switch
+    reloads the UI: the first thing to look for.
+  - That the copied `migrationVersion` keeps the migrations off the profile at the next login.
+  - `Questie.db.sv` as the saved table, and that AceDB adopts a plain table put into
+    `sv.profiles`.
+  - How long Questie's start-up takes on a new install (the look lasts ten minutes).
+  - `Questie:RefreshConfig()`, `QuestieTracker:Update()` and `:UpdateFormatting()` called from
+    outside after single values changed.
+  - Whether the coordinates text lingers on an open map (`QuestieCoords:ResetMapText`).
+  - `questPOI = "1"` with Questie's objective icons: both drawn, and super tracking following a
+    click on the game's markers.
+  - That `C_SuperTrack` exists on Forever (Questie hides the option without it).
+- **Baganator's profile** (`Modules/OtherAddonsBaganator.lua`)
+  - `Baganator.API.ImportString` with JSON from outside: `C_EncodingUtil.DeserializeJSON`, the
+    skin's rebuild, the thanks line.
+  - The welcome window when the profile changes under it, and the view types set back once at
+    the next login.
+  - That `BAGANATOR_CURRENT_PROFILE` written by another addon is saved and read at the next
+    load.
+  - The game's sort with sort-on-open in the category view, and how 200% spacing looks.
+  - That Baganator loads before LittleTurtle (it is in `OptionalDeps` now).
+- **OpenMap's settings, the coordinates** (`Modules/MapMarks.lua`)
+  - The two markers on a real second login of a new install.
+  - `mod.RefreshLauncher()` called from outside, and the button's place in the turtle's bar.
+  - OpenMap's giving back of the two coordinate settings as read from its code: when it starts
+    to hold them (at its login, or when its map is first built), and that a refresh lets go.
+  - How "places to explore" looks over hidden fog.
+  - Pins really sent to a group, and where the two switches are in its menu (More > Sharing,
+    by its `Map/Panel.lua`).
+- **Shortest Path's guidance**
+  - That `TrackerHost.SavePosition(0, 0)` and `SetLocked(true)` last through ForeverCore's
+    reconcile at the next login, and how early they can be called.
+  - What sits at the top left at the player's UI scale, and the column with another Forever
+    addon installed.
+  - `Settings.SetValue("ShortestPathForever_arrowLabel", "both")`.
+- **Spoken's settings**
+  - That `VoiceOver.Addon.db.global` and the two module tables in the profile are the bound
+    tables at LittleTurtle's PLAYER_LOGIN, and that LittleTurtle's comes before Spoken builds
+    its frames.
+  - The subtitles' real height and place against the layout and at other UI scales.
+- **Game settings** (see "The game settings of 2026-12-02" in `bundled-data.md`)
+  - Whether 128 sound channels needs a sound restart, whether `profanityFilter` survives a
+    relog, where `pingMode` and the sound settings are kept (`GetCVarInfo` for them).
+  - Mouse button 5: whether it has a default binding on Forever, and which key ping has.
+  - The two soft-target settings are secure: not writable in combat. The pass does not run in
+    combat.
+  - OneForAll's node glow on a machine that is not the owner's (open item 16 a).
+- **Loot rolls** (`Modules/Layout.lua`)
+  - That the roll frames are not protected: they are moved in combat. A "blocked" message
+    means they are, and the hook then has to wait for combat to end.
+  - `GroupLootContainer_Update` called from addon code out of combat.
+  - The column's place over the player frame, and with three or four rolls up.
+- **The tooltip's health bar**
+  - That `SetAlpha(0)` lasts, at the mouse and in the corner, and through a unit frame's
+    tooltip.
