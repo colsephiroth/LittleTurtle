@@ -945,6 +945,7 @@ function ns:ApplyFeatureNow(feature, text)
     if not module.enabled then
         self.db.enabled[module.name] = true
         self:EnableModule(module)
+        self:RefreshSwitch(module) -- an open options page follows
     end
     self:SyncFeature(feature, "again")
 end

@@ -36,11 +36,8 @@ local _, ns = ...
 
 local M = ns:NewModule("Keybinds", {
     title = "Keybindings",
-    desc = "The same keys on every action bar, with a modifier per bar. Keys bound elsewhere are left alone. Off: the keys LittleTurtle changed go back to what you had before.",
+    desc = "The same keys on every action bar: 1 2 3 4, Q E R F, Z X C V. Off: the keys LittleTurtle changed go back to what you had before.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 20,
-    optionsSection = "Keybinding modifiers",
 })
 
 local KEY = "keybinds"
@@ -123,7 +120,7 @@ function M:Modifiers()
     return Defaults()
 end
 
--- A dropdown on the options panel was changed. With the feature on, the keys are bound again
+-- A dropdown on the options' Keybindings page was changed. With the feature on, the keys are bound again
 -- right away (or when combat ends), the way every apply goes: the keys of the old modifiers back
 -- to what they were, the default keys on their defaults, then the scheme.
 function M:SetModifier(sectionKey, modifier)
@@ -158,16 +155,20 @@ function M:Arguments(text)
     return true
 end
 
--- One dropdown per section on the options panel, under "Keybinding modifiers".
+-- One dropdown per section, on the options' Keybindings page (Core\Settings.lua). What a
+-- dropdown reads comes from the help data: the sections' own labels are inside the feature's
+-- signature, and a change of wording must not look like a new setup.
 do
     local choices = {}
     for i, modifier in ipairs(data.modifiers) do
         choices[i] = { modifier, data.modifierNames[modifier] }
     end
     for _, section in ipairs(data.sections) do
+        local name = data.help.sections[section.key] or section.label
+        if section.extra then name = name .. " bar" end
         M.options[#M.options + 1] = {
-            key = section.key, name = section.label, default = section.default, choices = choices,
-            tooltip = "The modifier held with this bar's keys. Picking one that another bar uses swaps the two.",
+            key = section.key, name = name, default = section.default, choices = choices,
+            tooltip = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two.",
             get = function() return M:Modifiers()[section.key] end,
             set = function(value) M:SetModifier(section.key, value) end,
         }

@@ -32,11 +32,9 @@ local SCALARS = { "versionNotice", "dungeonRecipes", "nearbyAlertsEnabled", "dun
 local BROWSE = { "hiddenBrackets", "onlyFit", "highFirst" }
 
 local M = ns:NewModule("OneForAllSetup", {
-    title = "OneForAll settings",
-    desc = "Switches OneForAll on this character to the \"LittleTurtle\" profile. Off: back to the profile you had before.",
+    title = "Quest and vendor helpers", -- until 2026-12-01 "OneForAll settings"; the key, the module and /lt oneforall keep their names
+    desc = "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 40,
 })
 
 local function Copy(value)

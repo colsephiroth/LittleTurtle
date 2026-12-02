@@ -25,7 +25,7 @@ should have shipped with.
   They are installed alongside, and LittleTurtle still loads without them. They stay on their own
   settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and
   OpenMap, and the first-time answers, fishing sound levels and tracker text sizes, width and height
-  that the Other addons step sets.
+  that the Other addons' setup step sets.
 
 ## Install
 
@@ -49,11 +49,11 @@ A few seconds after a character's first login, once the world has loaded and you
 | Interface layout | Adds a "LittleTurtle" layout to Edit Mode and switches to it | Which layout was active |
 | Keybindings | Puts the keys the game binds by default back to their defaults, then applies the key scheme (see Keybindings) | Every keybinding you have, and the self-cast modifier |
 | Game settings | Shows action bars 2 and 3 and sets the game options listed under Game settings | The old value of every option it changes, and whether the bars were shown |
-| OneForAll settings | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
+| Quest and vendor helpers | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
 | Map marks | Gives each kind of mark one addon (see Map marks) | The old value of every setting it changes |
-| Other addons | Answers the other addons' first-time questions, and sets Forever Fishing's sound levels and Questie's tracker (see Other addons) | What each of those settings held |
+| Other addons' setup | Answers the other addons' first-time questions, and sets Forever Fishing's sound levels and Questie's tracker (see Other addons' setup) | What each of those settings held |
 
-- Other addons also acts earlier than that: while the game loads LittleTurtle and at login, which
+- Other addons' setup also acts earlier than that: while the game loads LittleTurtle and at login, which
   is when the other addons decide whether to show their first-time windows.
 - Then the help window opens, once per character.
 - A step that could not be applied says why. It is not tried again at every login. It is tried
@@ -116,13 +116,13 @@ For each step that means:
   action. A key you bound to something else stays. The game's default keys are not looked up again
   for this.
 - **Game settings:** each option and each of the two action bars on its own.
-- **OneForAll settings:** each value LittleTurtle wrote into its profile on its own. What OneForAll
+- **Quest and vendor helpers:** each value LittleTurtle wrote into its profile on its own. What OneForAll
   added to the profile and what you changed in it stay. The help window counts those.
 - **Map marks:** each setting on its own, and the parts follow the addons:
   - Questie or OpenMap arrives after the setup: its part is set.
   - OpenMap goes away, or you switch its dungeon entrances off: OneForAll draws the entrances again.
   - OneForAll's quest marks on nameplates go off: Questie's come back.
-- **Other addons:** each answer on its own. An addon that arrives later has its questions answered
+- **Other addons' setup:** each answer on its own. An addon that arrives later has its questions answered
   at your next login. Forever Fishing's levels are written again when Forever Fishing has reset
   them.
 
@@ -143,7 +143,7 @@ judges each thing against that:
   icons going off, and OpenMap's part for a character that was set up before OpenMap was installed.
 - What v2 set and LittleTurtle no longer sets is given back: the tutorials get the value they had
   before LittleTurtle, unless you have changed them yourself since.
-- The Other addons step is new as a whole. It is applied at your first login with it, and only
+- The Other addons' setup step is new as a whole. It is applied at your first login with it, and only
   answers what you have not answered yourself.
 - Questie's tracker gets its new text sizes, width and height and loses its play buttons at your
   next login, also on a character that is already set up. That holds for a setting a later version
@@ -153,7 +153,8 @@ judges each thing against that:
 
 ## Undoing it
 
-- Every step is a switch under Setup in the options (Options > AddOns > LittleTurtle, or `/lt`).
+- Every step is a switch under "Set up for you" in the options (Options > AddOns > LittleTurtle, or
+  `/lt`).
 - Switching one off puts back what was there before: the layout that was active, every key
   LittleTurtle changed, the old value of each option, the OneForAll profile, who drew which mark,
   and the other addons' questions unanswered again.
@@ -169,7 +170,7 @@ judges each thing against that:
 
 | Command | What it does |
 | --- | --- |
-| `/lt` | Open the options panel |
+| `/lt` | Open the options |
 | `/lt help` | Open the help window |
 | `/lt restore <layout\|keybinds\|settings\|oneforall\|mapmarks\|addons\|all>` | Switch a step off and put back what was there before |
 | `/lt layout` | Switch the step on and apply it again now: the layout is put back to the bundled version and activated |
@@ -177,7 +178,7 @@ judges each thing against that:
 | `/lt settings` | The same for the game settings and the extra action bars |
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt mapmarks` | The same for the map marks |
-| `/lt addons` | Switch Other addons on, answer what is still open, and set its settings again (see Other addons) |
+| `/lt addons` | Switch Other addons' setup on, answer what is still open, and set its settings again (see Other addons' setup) |
 | `/lt share` | Offer every shareable quest in your log to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show modules and whether they are on |
@@ -187,16 +188,37 @@ judges each thing against that:
 
 ## Options
 
-`/lt` opens the options panel (Options > AddOns > LittleTurtle). At the top is a button that opens
-the help window. Below it the panel is split into sections, each under a header:
+`/lt` opens the options (Options > AddOns > LittleTurtle). There are two pages.
 
-| Section | What is in it |
+The main page has only on/off switches and two buttons:
+
+| Row | What it is |
 | --- | --- |
-| Setup | A switch each for Interface layout, Keybindings, Game settings, OneForAll settings, Map marks and Other addons. On means applied and kept up to date. Off puts back what was there before |
-| Keybinding modifiers | A dropdown each for Action bar 1, Action bar 2, Action bar 3 and the pet, stance or totem bar: None, Ctrl, Shift or Alt |
-| Minimap buttons | Enable (the other addons' minimap buttons behind the turtle button), Turtle button on the minimap |
-| Party quest sharing | Enable (sharing on or off, the same switch as its button's right-click), Share button when you accept a quest, Minimap button |
-| Advanced | Debug messages |
+| What LittleTurtle set up [Show] | Opens the help window |
+| **Set up for you** | |
+| Interface layout | The layout step. On means applied and kept up to date. Off puts back what was there before. The same holds for the five below |
+| Keybindings | The keybinding step |
+| Modifier keys [Change] | Opens the Keybindings page |
+| Game settings | The game settings step |
+| Quest and vendor helpers | The OneForAll profile (see Quest and vendor helpers) |
+| Map marks | The map marks step |
+| Other addons' setup | The other addons' first-time answers (see Other addons' setup) |
+| **Minimap buttons** | |
+| Turtle button | Shows or hides the turtle button |
+| Keep other buttons behind it | The other addons' minimap buttons behind the turtle button |
+| **Party quest sharing** | |
+| Share quests with my party | Sharing on or off, the same switch as the question mark button's right-click |
+| Share button on new quests | A Share button for each quest you accept |
+| Question mark button | Shows or hides the question mark button |
+
+- A row that depends on another sits under it, and is grey while that one is off: Modifier keys
+  under Keybindings, Keep other buttons behind it under Turtle button, Share button on new quests
+  under Share quests with my party.
+- The Keybindings page (LittleTurtle > Keybindings in the list on the left, or the Change button)
+  has a dropdown each for Action bar 1, Action bar 2, Action bar 3 and the Pet/Stance/Totem bar:
+  None, Ctrl, Shift or Alt. They are grey while Keybindings is off.
+- Debug messages are not on the page. `/lt debug` switches them.
+- On a game version without sub-pages the four dropdowns sit under Keybindings on the main page.
 
 ## Interface layout
 
@@ -265,7 +287,8 @@ the way they sit on the keyboard:
 - The game fills those bars from the bottom row up, which is why button 1 is on `Z`.
 - With another layout the keys stay on the same buttons, so the rows may read differently.
 
-You choose the modifiers under Keybinding modifiers in the options, or with `/lt keybinds`:
+You choose the modifiers on the Keybindings page of the options (the Change button under
+Keybindings), or with `/lt keybinds`:
 
 | Bar | Default modifier |
 | --- | --- |
@@ -348,7 +371,7 @@ Good to know:
 - Left out on purpose: graphics, sound, frame rate, the profanity filter, Lua error display, and
   what OneForAll manages itself (camera zoom, soft-target interact, loot outline).
 
-## OneForAll settings
+## Quest and vendor helpers
 
 Switches OneForAll on the character to the "LittleTurtle" profile. It turns on, among others:
 
@@ -379,7 +402,7 @@ Several of the addons draw the same marks. The Map marks step gives each kind on
 | Town services: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
 | Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
 | Quest givers and turn-ins, on the map and the minimap | Questie |
-| Quest objectives on the map | The game, after the "Blizzard Objectives" answer that the Other addons step gives to Questie's first question. Questie, where you picked its own |
+| Quest objectives on the map | The game, after the "Blizzard Objectives" answer that the Other addons' setup step gives to Questie's first question. Questie, where you picked its own |
 | Quest progress on nameplates | OneForAll |
 | Dungeon and raid entrances | OpenMap when it is installed, otherwise OneForAll |
 | Zone transitions, library books, guild members | OneForAll |
@@ -466,7 +489,7 @@ Quest objectives:
 
 OpenMap's first question ("Choose your map"):
 
-- The Other addons step answers it for you with "OpenMap", which changes nothing. You only see
+- The Other addons' setup step answers it for you with "OpenMap", which changes nothing. You only see
   the question when that step is off.
 - Its other answer, "Classic", switches OpenMap's dungeon entrances off again. With OneForAll's off
   as well, none are drawn for the rest of that session.
@@ -482,10 +505,10 @@ you switch them on in Questie's own menu:
 - spirit healers
 - profession stations (anvil, forge, alchemy lab)
 
-## Other addons
+## Other addons' setup
 
 The addons LittleTurtle installs each greet a new player with a window, a question or a line in
-chat. The Other addons step answers them before they are asked. It also sets two things nobody
+chat. The Other addons' setup step answers them before they are asked. It also sets two things nobody
 asks about: Forever Fishing's sound levels and the look of Questie's quest tracker:
 
 | Addon | What it would show or do | What LittleTurtle sets |
@@ -559,7 +582,7 @@ Good to know:
     high): 792, where the game's has 829. A larger one (a UI 960 high): 634, where the game's has
     589. At UI scale 1 (768 high): 507, where the game's has 397.
   - A tracker you sized by dragging keeps that size. The height is not used for it.
-- What each setting held is saved first. Switching Other addons off puts it back, but only where
+- What each setting held is saved first. Switching Other addons' setup off puts it back, but only where
   it still holds what LittleTurtle wrote. The addons then ask again: OpenMap on its map, the others
   at your next login.
 - An answer made of several settings goes back as a whole or not at all. If you switched OpenMap's
@@ -598,10 +621,10 @@ Good to know:
   that is Questie, Spoken, Forever Fishing, OpenMap, OneForAll and the party quest button.
 - It never touches the game's own minimap buttons (tracking, mail, calendar, zoom, the zone name,
   the addon list), any addon's map pins or arrows, or a protected button.
-- Switching it off puts every button back exactly where it was, and closes the bar. It is the
-  "Enable" switch under Minimap buttons in the options.
-- While it is off the turtle button stays, and both clicks open the options. "Turtle button on
-  the minimap" in the options hides it. Without the turtle nothing is collected.
+- Switching it off puts every button back exactly where it was, and closes the bar. It is
+  "Keep other buttons behind it" in the options.
+- While it is off the turtle button stays, and both clicks open the options. "Turtle button" in
+  the options hides it. Without the turtle nothing is collected.
 - It stands back when another addon collects the minimap buttons: OneForAll's own collector
   (off in the LittleTurtle profile), or an addon such as MinimapButtonBag. The help window then
   says which. Two collectors would fight over the buttons.
@@ -624,17 +647,18 @@ Good to know:
   - The button stays, dimmed.
   - No Share button appears when you accept a quest.
   - A left-click shares nothing. It says in chat that sharing is off.
-- The right-click and "Enable" in the options are the same switch. It is one for the whole account.
-- "Minimap button" in the options hides the button itself.
-- "Share button when you accept a quest" in the options: untick it to share only with the
-  question mark button and `/lt share`.
+- The right-click and "Share quests with my party" in the options are the same switch. It is one
+  for the whole account.
+- "Question mark button" in the options hides the button itself.
+- "Share button on new quests" in the options: untick it to share only with the question mark
+  button and `/lt share`.
 - Nothing of the game's is changed by this, so there is nothing to put back.
 
 ## Adding a feature
 
 - Each feature is one file in `Modules\`, listed in `LittleTurtle.toc`.
-- The header of `Core\Modules.lua` has the module template, and how a module chooses its section
-  and place on the options panel.
+- The header of `Core\Modules.lua` has the module template, and and `Core\Settings.lua` says where a
+  module's switch and options go on the options pages.
 - The header of `Core\Setup.lua` is for a feature that changes something the game keeps. It has
   to save that first and be able to put it back.
 - `Core\IntroWindow.lua` says how a help page is written: short, plain, with `-` lists.

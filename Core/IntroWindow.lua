@@ -1,7 +1,7 @@
 -- LittleTurtle: the help window. It says what has been set up on this character, and changes
 -- nothing itself. A standard Blizzard-style frame with a page per topic.
 -- It opens by itself once per character, right after the first automatic setup (Core\Setup.lua),
--- and again with /lt help or from the options panel. It does not open when a feature is brought
+-- and again with /lt help or from the options page. It does not open when a feature is brought
 -- up to date later: that is one line in chat, and its page here says what was left as it was.
 --
 -- How the pages are written (the owner, 2026-12-01: "it's a little dense/claudish atm", and

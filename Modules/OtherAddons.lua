@@ -46,11 +46,9 @@ local KEY = "addons"
 local NEWS_QUIET = 10 -- seconds after login in which OneForAll's news do not open (it asks for them after 6)
 
 local M = ns:NewModule("OtherAddons", {
-    title = "Other addons",
+    title = "Other addons' setup", -- until 2026-12-01 "Other addons"; the key, the module and /lt addons keep their names
     desc = "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 47,
 })
 
 local function InCombat()
