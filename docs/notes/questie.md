@@ -105,7 +105,7 @@
 | `trackerQuestPadding` | 4 | 8 | room between quests; a title line's height is the text plus this plus 2 |
 | `trackerShowPlayButtons` | true | false | the play-button slot before each quest title |
 | `trackerWidthRatio` | 0.20 | 0.16 | how wide the tracker may get, as a share of the screen width ("The tracker's width" below) |
-| `trackerHeightRatio` | 0.50 | 0.66 | how tall the tracker may get, as a share of the screen height ("The tracker's height" below) |
+| `trackerHeightRatio` | 0.50 | 0.60 (0.66 in v3-beta4) | how tall the tracker may get, as a share of the screen height ("The tracker's height" below) |
 
 - Its own sliders allow 8 to 26 for the sizes and 2 to 15 for the padding
   (`Modules/Options/NativeOptions/NativeOptionsTracker.lua`).
@@ -360,7 +360,58 @@
   - A module below a cut-off module gets no room and is not shown.
   - Nothing scrolls.
 
-### The value: 0.66
+### The value: 0.60 (2026-12-01; 0.66 in v3-beta4)
+
+- The first value was 0.66, to match the game's tracker (the sums under "The first value" below).
+- The owner tried it in the beta with a full quest log (2026-12-01, 1920 x 1080, the UI 1080
+  high): "better but should still have a gap between the tracker and the stuff at the bottom".
+  - In the screenshot the tracker's last line is cut off at about 985 px, directly above the
+    bag bar and the micro buttons, whose top edge is at about 1015 px.
+  - That agrees with the sum: 0.66 gives a frame from 275 to 988.
+- 0.60 x 1080 = 648. With the same top, 275:
+
+| | Questie at 0.60 | Questie at 0.66 | The game's tracker |
+| --- | --- | --- | --- |
+| The frame | 648, from 275 to 923 | 713, from 275 to 988 | 709, from 275 to 984 |
+| The room for quests | 609, from 304 to 913 | 674, from 304 to 978 | 671, from 313 to 984 |
+| Above the bag bar (1015) | about 92 | about 27 | about 31 |
+
+- Why 0.60 and not a step beside it: 0.59 gives 637 (ends at 912) and 0.61 gives 659 (ends at
+  934). All three clear the bars. Nothing in the sources prefers one, so the round one was
+  taken. The slider stores percent / 100, so 0.60 is one of its steps.
+- At about 45 a quest, 609 holds 13 quests where 674 held 14. More than fit scroll with the
+  mouse wheel, as before.
+- It is now shorter than the game's own tracker would be (648 against 709). That is the owner's
+  choice: the game's tracker ends 31 above the bag bar too.
+- Other screens, Questie's 0.60 x H against the game's H - 371:
+
+| UI height | UI scale | Game's tracker | Questie at 0.60 |
+| --- | --- | --- | --- |
+| 1080 | 0.71 | 709 | 648 |
+| 1200 | 0.64 | 829 | 720 |
+| 960 | 0.8 | 589 | 576 |
+| 768 | 1 | 397 | 461 |
+
+- At UI scale 1 it can still be taller than the room under the minimap (275 + 461 is 736 of
+  768): it ends 32 above the bottom of the screen there, on top of the bars. A ratio worked
+  out per screen would fix that. Not built; the owner's call, as before.
+- **An existing install** (the first time a managed value got another target; the earlier ones
+  were only ever added):
+  - Nothing was built for it. `Judge` in `Modules/OtherAddons.lua` gives "set" for a thing that
+    still holds what the ledger says LittleTurtle wrote (`qtk.trackerHeightRatio` = 0.66) when
+    the data file names another value.
+  - So a v3-beta4 install moves to 0.60 at its next PLAYER_LOGIN, before Questie draws, with
+    no command. The ledger then holds 0.60. The backup stays 0.50 (first write wins), so the
+    switch still goes back to Questie's own.
+  - The pass says "brought up to date: Other addons' setup." once (the data file's signature
+    changed).
+  - A height the player changed by hand (anything but 0.66) is left and becomes theirs. One
+    they had set to 0.60 themselves counts as LittleTurtle's again.
+  - A v3-beta3 or older record, and a new install, get 0.60 directly.
+  - v1 and v2 have no record of this feature: it is applied for the first time.
+  - Tested with the data of v3-beta4 as `newVersion` (`beta4` in the ADDONS block).
+
+### The first value: 0.66 (v3-beta4, replaced)
 
 - Wanted: the game's 709 on a UI 1080 high. 709 / 1080 = 0.656. The slider's nearest step is
   0.66.
@@ -382,8 +433,8 @@
     quests would end near 850, with no scrolling.
   - Questie's lines are closer together than the game's (about 48 a quest there), so the same
     height holds a quest or two more.
-- Other screens. The shape of the screen does not matter: both heights depend on H only, and
-  H is 768 / UI scale. The game's is H - 371, Questie's is 0.66 x H:
+- Other screens, at 0.66. The shape of the screen does not matter: both heights depend on H
+  only, and H is 768 / UI scale. The game's is H - 371, Questie's is 0.66 x H:
 
 | UI height | UI scale | Game's tracker | Questie at 0.66 | Against the game's | The ratio that would match |
 | --- | --- | --- | --- | --- | --- |

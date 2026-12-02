@@ -38,7 +38,7 @@
 | Forever Fishing | "preconfigure it to have the other sounds at like 20%ish rather than muted": 20% for music, ambience and dialogue, or the player's own level where that is lower |
 | Questie's tracker, text sizes | "font size/style wise can we make the sizing more like the default tracker?", and "i want questies tracker" (it stays on): titles and objectives 12, header 14, padding 8 |
 | Questie's tracker, width | After trying the sizes in game: "that looks so much better thanks, i feel like it's too wide or the text doesn't wrap soon enough or something in comparison to the normal tracker": `trackerWidthRatio = 0.16` (Questie's 0.20). The sum is in `questie.md` |
-| Questie's tracker, height | After trying the width in game: "width looks good! lets make the height similar too": `trackerHeightRatio = 0.66` (Questie's 0.50). The sum is in `questie.md` |
+| Questie's tracker, height | After trying the width in game: "width looks good! lets make the height similar too": `trackerHeightRatio = 0.66` in v3-beta4. Then, with a full quest log: "better but should still have a gap between the tracker and the stuff at the bottom": `0.60` (Questie's 0.50). The sum is in `questie.md` |
 | Questie's tracker, focus buttons | "if we can make the focus buttons similar in size we should do that too": not done. Questie has no setting for them; they follow the title's text size. LittleTurtle does not resize Questie's frames |
 | Questie's tracker, play buttons | "yeah i want that spoken button on the quests gone": `trackerShowPlayButtons = false` |
 
@@ -102,6 +102,14 @@
     sizes, the play buttons and the width; `qtk.trackerHeightRatio` is new to it. Tested with
     the data of v3-beta3 as `newVersion` (`beta3`). A v3-beta2 install gets the width and the
     height at the same login, with one line.
+- **A managed value that gets another target** (the height, 0.66 to 0.60, 2026-12-01):
+  - No code for it either. A thing that still holds what the ledger says LittleTurtle wrote
+    gets the new target (`Judge`: "it still holds what LittleTurtle wrote and the data file
+    says another value by now").
+  - Written at the next PLAYER_LOGIN, with one line from the pass. The backup is not touched:
+    it stays what the setting was before LittleTurtle.
+  - A value the player changed since is left and becomes theirs.
+  - Tested with the data of v3-beta4 as `newVersion` (`beta4`).
 - **OneForAll's news** have no setting: its `ShowNews` function is replaced by one that does nothing
   from ADDON_LOADED until 10 seconds after PLAYER_LOGIN. Nothing is saved for it.
 - **Never breaks another addon.** Every prompt runs in `pcall`; a missing addon, table or function

@@ -360,6 +360,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - The tooltip at the mouse is hidden at once (`tooltip.md`).
   - The swing timer shows only in combat: the bundled layout's Edit Mode setting, three bytes
     ("The swing timer" in `bundled-data.md`). An untouched installed layout is replaced.
+  - Questie's tracker height is 0.60, not 0.66, for a gap above the bottom bars. An install
+    that still has LittleTurtle's 0.66 moves by itself ("The value" in `questie.md`).
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
