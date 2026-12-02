@@ -14,6 +14,8 @@
 --   The rest        OneForAll (zone transitions, library books, guild dots)
 --   The map itself  OpenMap (every zone stitched into one map that zooms), with unexplored areas
 --                   hidden (the owner, 2026-11-30, to match the bundled OneForAll profile)
+--   The order       Questie's quest icons over the other marks on the world map, under the
+--                   player's arrow (the owner, 2026-12-01). No setting: a hook, see further down
 --
 -- The feature has six parts, one per source (Questie has two):
 --   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
@@ -969,6 +971,174 @@ local function RestoreTracking(backup)
 end
 
 ------------------------------------------------------------------------------------------------
+-- Questie: its quest icons over the other marks on the world map
+--
+-- The owner, 2026-12-01: "quest icons should also show up on top of everything other than our
+-- player icon if possible on both minimap and big map". On the minimap Questie's icons are over
+-- every other mark already. On the world map no setting of any addon decides the order: Questie
+-- gives an icon a fixed frame level each time it draws it (QuestieMap.utils.SetDrawOrder, 12.17.0),
+-- under Shortest Path's marks, the game's own and OneForAll's landmarks.
+--
+-- So Map marks runs after that function, once per session, and raises the icon it was called for
+-- to the levels in the data file (questIcons). Only quest icons on the world map: not Questie's
+-- minimap icons, not its townsfolk pins. Never over the player's arrow: where the arrow's own
+-- level is not above those levels, the icons go just under it. The arrow is read each time; it
+-- has no level before the map was first opened, and OpenMap moves it, so the icons are levelled
+-- again when the map opens with the arrow somewhere else than last time.
+--
+-- Nothing is written to any saved variable, so there is nothing to back up and no part in the
+-- record. It works only while Map marks is on and applied on this character. Switched off, the
+-- icons get Questie's own levels again at once, through Questie's own function (and OpenMap's
+-- lift, which hangs on the same function).
+--
+-- All of it is Questie's inside: its module, the function and the fields of its icon frames. A
+-- Questie without one of them leaves this piece doing nothing, without an error, and what runs
+-- inside Questie's drawing runs in an error trap.
+
+local ARROW_PINS = "GroupMembersPinTemplate" -- the game's pin with the player's arrow on the world map
+local ICON_FRAMES = "QuestieFrame"           -- Questie names its icon frames QuestieFrame1, 2, ...
+local QUESTIE_WAIT, QUESTIE_TRIES = 2, 30    -- how long, and how often, a Questie that is still starting is waited for
+
+local order = {
+    want = false,   -- Map marks is on and applied here
+    on = false,     -- the icons are being raised
+    hooked = false, -- Questie's function has our hook, for the rest of the session
+    utils = nil,    -- the table that function is in
+    arrow = false,  -- the arrow's level the icons were last levelled against; false for none
+    tries = 0,
+}
+
+-- The table with Questie's SetDrawOrder, once Questie has finished starting.
+local function QuestieDrawing()
+    if type(Questie) ~= "table" or Questie.started ~= true then return nil end
+    local loader = QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
+    local ok, map = pcall(loader.ImportModule, loader, "QuestieMap")
+    local utils = ok and type(map) == "table" and map.utils
+    if type(utils) == "table" and type(utils.SetDrawOrder) == "function" then return utils end
+end
+
+-- The frame level of the player's arrow on the world map, or nil while the map has none.
+-- (Called in an error trap only.)
+local function ArrowLevel()
+    local map = WorldMapFrame
+    if type(map) ~= "table" or type(map.EnumeratePinsByTemplate) ~= "function" then return nil end
+    local lowest
+    for pin in map:EnumeratePinsByTemplate(ARROW_PINS) do
+        local level = pin:GetFrameLevel()
+        if type(level) == "number" and (lowest == nil or level < lowest) then lowest = level end
+    end
+    return lowest
+end
+
+-- True for a frame of Questie's that is a quest icon on the world map. Questie marks its minimap
+-- icons (miniMapIcon) and its townsfolk pins (isManualIcon); a frame that says nothing about the
+-- first is not taken for a map icon.
+local function IsQuestIcon(frame)
+    return type(frame) == "table" and frame.miniMapIcon == false and not frame.isManualIcon
+end
+
+-- Raises one icon, right after Questie has set its level. (Called in an error trap only.)
+local function RaiseQuestIcon(frame)
+    if not (order.on and IsQuestIcon(frame)) then return end
+    local levels = ns.mapMarks.questIcons
+    local kind = type(frame.data) == "table" and frame.data.Type
+    local level = (kind == "complete" and levels.turnIn) or (kind == "available" and levels.available) or levels.other
+    local arrow = ArrowLevel()
+    if arrow and arrow <= levels.turnIn then
+        level = arrow - 1 - (levels.turnIn - level)
+    end
+    -- only ever up: an arrow that reads lower than Questie's own levels moves nothing
+    if level <= frame:GetFrameLevel() then return end
+    frame:SetFixedFrameLevel(false)
+    frame:SetFrameLevel(level)
+    frame:SetFixedFrameLevel(true)
+end
+
+-- Runs Questie's own function again over every quest icon it has on the world map: each gets
+-- Questie's level, then OpenMap's, then ours while the icons are being raised. That is how they
+-- are raised when Map marks comes on in the middle of a session, and how they go back.
+local function LevelQuestIcons()
+    local utils = order.utils
+    if not utils then return end
+    local ok, arrow = pcall(ArrowLevel)
+    order.arrow = ok and arrow or false
+    local index = 1
+    while true do
+        local frame = _G[ICON_FRAMES .. index]
+        if frame == nil then break end
+        if IsQuestIcon(frame) then pcall(utils.SetDrawOrder, frame) end
+        index = index + 1
+    end
+end
+
+-- The map has opened: where the arrow is not where the icons were last levelled against, they
+-- are levelled again. Looked at twice, because the game and OpenMap place the arrow as the map opens.
+local function MapOpened()
+    local function Look()
+        if not (order.on and order.hooked) then return end
+        local ok, arrow = pcall(ArrowLevel)
+        if ok and (arrow or false) ~= order.arrow then pcall(LevelQuestIcons) end
+    end
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, Look)
+        C_Timer.After(0.5, Look)
+    else
+        Look()
+    end
+end
+
+-- Puts the hook on Questie's function. True when it is there.
+local function HookQuestieDrawing()
+    local utils = QuestieDrawing()
+    if not utils then return false end
+    -- (in an error trap: a client without hooksecurefunc ends here too)
+    if not pcall(hooksecurefunc, utils, "SetDrawOrder", function(frame) pcall(RaiseQuestIcon, frame) end) then return false end
+    order.hooked, order.utils = true, utils
+    local map = WorldMapFrame
+    if type(map) == "table" and type(map.HookScript) == "function" then
+        pcall(map.HookScript, map, "OnShow", MapOpened)
+    end
+    return true
+end
+
+-- Does what has to wait for Questie: called when Map marks is applied, switched off or enabled,
+-- and by its own timer while Questie is still starting.
+function M:FollowQuestie()
+    if order.want and not order.hooked and not HookQuestieDrawing() then
+        -- Questie is there and has not finished starting: looked at again a little later, for
+        -- about a minute of the session. A Questie that never gets there, or that lacks the
+        -- function, leaves this piece off.
+        if type(Questie) == "table" and Questie.started ~= true and not order.waiting
+            and order.tries < QUESTIE_TRIES and C_Timer and C_Timer.After then
+            order.waiting, order.tries = true, order.tries + 1
+            C_Timer.After(QUESTIE_WAIT, function()
+                order.waiting = false
+                M:FollowQuestie()
+            end)
+        end
+        return
+    end
+    local on = order.want and order.hooked
+    if on ~= order.on then
+        order.on = on
+        pcall(LevelQuestIcons)
+        ns:RefreshIntro()
+    end
+end
+
+-- Quest icons over the other marks, on or off. Off also stops the waiting for Questie.
+function M:QuestOrder(on)
+    order.want = on and true or false
+    self:FollowQuestie()
+end
+
+-- True while Questie's quest icons are raised over the other marks. For the help page.
+function M:QuestsOnTop()
+    return order.on
+end
+
+------------------------------------------------------------------------------------------------
 -- The feature
 
 -- Runs one part with its errors trapped. Returns what goes into the record: { kind, remark }.
@@ -1065,6 +1235,7 @@ function M:Apply(state, force)
     end
     state.parts, state.made = parts, away
     self:WatchTracking(parts.tracking[1] == "waiting")
+    self:QuestOrder(true) -- Questie's quest icons over the other marks; nothing saved, no part
 
     local note = Note(parts)
     local message = "town marks now come from Shortest Path, on the map and the minimap, and the same marks are off everywhere else."
@@ -1273,6 +1444,7 @@ function M:Describe(state)
         ("- Flight masters: %s (map), the game (minimap)"):format(NAMES.shortestpath),
         quests,
     }
+    if self:QuestsOnTop() then lines[#lines + 1] = "- Quests draw on top of other marks" end
     if ofa or questie then
         lines[#lines + 1] = "- Quest progress on nameplates: " .. (ofa and questie and "OneForAll and Questie" or ofa and "OneForAll" or "Questie")
     end
@@ -1365,4 +1537,12 @@ function M:OnEnable()
     if parts and parts.tracking and parts.tracking[1] == "waiting" then
         self:WatchTracking(true)
     end
+    -- Applied here in an earlier session: Questie's quest icons go over the other marks again.
+    if parts then self:QuestOrder(true) end
+end
+
+-- Off: Questie's quest icons get Questie's own levels again, at once (also in combat, where
+-- the settings wait for the fight to end: this writes none).
+function M:OnDisable()
+    self:QuestOrder(false)
 end
