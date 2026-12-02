@@ -181,6 +181,14 @@ python3 tests/harness.py .
     without its getter, or gone.
   - The help page in every state above, as whole pages, and the worst there is for it.
 - `UPDATE OK`: keeping up to date.
+  - At its end, the swing timer (2026-12-01): the bundled layout text and v2's are decoded, and
+    exactly three settings differ (the three swing bars' visibility, 0 to 1), with the NUL in
+    place; then the layout's update path with those two real texts: a new install, a beta
+    install untouched (replaced once, one line, a second character silent) and edited (left,
+    the help page, `/lt layout`), a v2 install untouched and edited, a character on another
+    layout, the switch off; and the help page's line. 8 rules broken on purpose, all caught.
+  - The mock's layout has `sum` beside `length` since then: two texts of the same length are
+    different layouts.
   - Signatures and what a ledger holds after a first login.
   - Then for each of the five features a later version of its data (`newVersion`): brought up to
     date at the next login without a command, with one chat line, the help window shut, once; a

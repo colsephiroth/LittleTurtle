@@ -233,6 +233,7 @@ The main page has only on/off switches and two buttons:
   Move them in Edit Mode.
 - `/lt layout` puts the layout back to the bundled version. That also replaces a layout you
   changed in Edit Mode.
+- The swing timer's bars show only in combat (see Game settings).
 - It wants a reload. The help window offers one.
 
 ## Keybindings
@@ -364,6 +365,12 @@ Good to know:
   an action bar that was hidden before.
 - An option this client does not have is skipped. The help window lists it under "Not on this
   client".
+- The swing timer shows only in combat. Game settings switch it on, and the LittleTurtle layout
+  says when it shows. To change that: Edit Mode, click a swing bar, "Visibility" (Always, In
+  Combat or Hidden).
+  - An earlier version showed it all the time. A LittleTurtle layout you have not changed is
+    replaced by the new one at your next login. One you changed in Edit Mode is left: set
+    Visibility there yourself, or use `/lt layout`.
 - The power bars are one game setting for party and raid frames alike. The LittleTurtle layout
   uses raid-style party frames, which show no mana, rage or energy bar without it.
 - Some options only show after a reload. The help window offers one.

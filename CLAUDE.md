@@ -356,6 +356,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - On the branch `minimap-collector`, not merged (2026-12-01): the Minimap buttons module (the
   turtle button and the collector) and the party quest button with the yellow question mark.
   Harness only. See `minimap-buttons.md` and open item 14.
+- On the branch `tooltip-swing-height`, from the owner's beta session (2026-12-01), harness only:
+  - The tooltip at the mouse is hidden at once (`tooltip.md`).
+  - The swing timer shows only in combat: the bundled layout's Edit Mode setting, three bytes
+    ("The swing timer" in `bundled-data.md`). An untouched installed layout is replaced.
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted

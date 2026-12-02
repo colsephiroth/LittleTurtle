@@ -24,6 +24,9 @@ ns.gameSettings = {
     -- The game's own "(13)" count on the backpack. OneForAll's duplicate of it (qol.bagSlots)
     -- is turned off in the bundled OneForAll profile so the two do not overlap.
     { "displayFreeBagSlots", "1", "free bag slot count" },
+    -- Switched on here; that it shows only in combat is in the bundled layout (Edit Mode's
+    -- "Visibility" for the swing timer, Modules\LayoutData.lua). The owner, 2026-12-01: "i also
+    -- don't like that the swing bar shows out of combat".
     { "showSwingTimer", "1", "swing timer" },
     { "showQuestLevel", "1", "quest levels in the quest log" },
     { "raidFramesDisplayClassColor", "1", "class colours on raid frames" },
@@ -50,6 +53,8 @@ ns.gameSettingsHelp = {
     { "Target of target", "showTargetOfTarget" },
     { "Cooldown numbers", "countdownForCooldowns" },
     { "Combined bags", "combinedBags" },
+    -- (only in combat: that part is the bundled layout's, see Modules\LayoutData.lua)
+    { "Swing timer, only in combat", "showSwingTimer" },
     { "Party power bars", "raidFramesDisplayPowerBars" },
     { "Floating combat text", "enableFloatingCombatText" },
 }
