@@ -567,8 +567,9 @@ function newWorld()
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
   -- the other addons' first-time windows: nothing of an earlier world is left
   QuestieTrace, QuestieTraceCore, ForeverFishing, ForeverFishingDB, SpokenEnv, BAGANATOR_CONFIG = nil, nil, nil, nil, nil, nil
+  BAGANATOR_CURRENT_PROFILE, Baganator, Baganator_WelcomeFrame, bagsRan, bagsImportError, bagsWelcomeBroken = nil, nil, nil, false, nil, nil
   ofaWelcomeId, ofaNewsId, openMapVersion, spfVersion, ffSchema, questieSlow = "6.0.0", "6.5.0", "v0.8.15", "1.51.2", 6, 5
-  questieThemeError, questieResetError, baganatorTouched, promptsTweak = nil, nil, 0, nil
+  questieThemeError, questieResetError, promptsTweak = nil, nil, nil
   trackerError = nil
 end
 
@@ -592,6 +593,8 @@ function login(name, o)
   if world.prompts and lastWorld == world then
     world.trace = type(QuestieTrace) == "table" and plain(QuestieTrace) or nil
     world.ff = type(ForeverFishingDB) == "table" and plain(ForeverFishingDB) or nil
+    -- (and Baganator's two, where it ran: the account's settings and the last character's profile name)
+    if bagsRan then world.bags, me.bagsProfile = type(BAGANATOR_CONFIG) == "table" and plain(BAGANATOR_CONFIG) or nil, BAGANATOR_CURRENT_PROFILE end
   end
   lastWorld = world
   me, playerName = c, name
@@ -1024,8 +1027,83 @@ function ffCloseBar()
   end
   db.soundRestore = nil
 end
--- Baganator's settings: LittleTurtle leaves them alone, also unread
-local function untouchable() return setmetatable({}, { __index = function() baganatorTouched = baganatorTouched + 1 end, __newindex = function() baganatorTouched = baganatorTouched + 1 end }) end
+-- Baganator (871), written from docs/notes/baganator-auctionator.md, not from its code.
+-- BAGANATOR_CONFIG.Profiles[name] is a profile, for the account; BAGANATOR_CURRENT_PROFILE is the
+-- name of the character's. It reads both once, at its own load, which comes before LittleTurtle's:
+-- a name it does not have becomes "DEFAULT". `bagsLive` is the profile it works with from then on:
+-- a name written into BAGANATOR_CURRENT_PROFILE later changes nothing until the next load.
+-- A profile it starts to use gets every setting it lacks (top-level only) and its migrations.
+bagsDefaults = { seen_welcome = 0, bag_view_type = "single", bank_view_type = "single", sort_method = "type", current_skin = "blizzard", reduce_spacing = false,
+  category_horizontal_spacing_2 = 0.3, auto_sort_on_open = false, icon_grey_junk = false, icon_mark_unusable = false, bag_view_width = 12, junk_plugin = "poor_quality",
+  migrated_sort_method = false, category_migration = 0, category_default_import = 0, category_display_order = {}, category_sections = {}, auto_open = {},
+  icon_top_left_corner_array = { "junk", "item_level" }, icon_corners_auto_insert_applied = {}, bag_view_position = { "BOTTOMRIGHT", -30, 85 },
+  buttons = { bank = "default", guild = "hide", allCharacters = "default", bagSlots = "default", lockItems = "hide", swap = "hide", toggleGrouping = "hide", transfer = "default", sort = "default", customise = "default" } }
+bagsDefaultOrder = { "default_auto_recents", "----", "default_hearthstone", "_1", "default_weapon", "__end", "default_other" }
+local function bagsSettle(profile)
+  for key, value in pairs(bagsDefaults) do if profile[key] == nil then profile[key] = copy(value) end end
+  -- a profile in an older category format: its sections end up named by their numbers
+  if profile.category_migration < 5 then
+    for _, entry in ipairs(profile.category_display_order) do
+      local number = entry:match("^_(%d+)$")
+      if number then profile.category_sections[number] = { name = number } end
+    end
+    profile.category_migration = 5
+  end
+  -- a list that has not had its newest default, and that it takes for untouched: replaced, "Recent" first
+  if profile.category_default_import < 3 then
+    if #profile.category_display_order == 0 then profile.category_display_order, profile.category_sections = copy(bagsDefaultOrder), { ["1"] = { name = "EQUIPMENT" } } end
+    profile.category_default_import = 3
+  end
+  -- its sort method moved to a newer setting, once per profile
+  if not profile.migrated_sort_method then profile.migrated_sort_method = true; bagsSortMoves = bagsSortMoves + 1 end
+  -- a junk source that is not registered gives way to one that is
+  if not bagsJunk[profile.junk_plugin] and next(bagsJunk) then profile.junk_plugin = next(bagsJunk) end
+end
+-- Baganator.API.ImportString(text, name), its public function: the JSON form of its profile
+-- export. It makes the profile, or replaces one of that name, switches to it at once, and says
+-- thanks in chat. It raises an error when the text is not an export of its own. A test can make
+-- it fail: bagsImportError "early" (before anything is done), "late" (the profile is made and
+-- switched to, then a listener breaks), "nothing" (it returns without doing anything).
+local function bagsImport(text, name)
+  assert(type(text) == "string" and type(name) == "string", "Baganator.API.ImportString(text, name)")
+  bagsImports = bagsImports + 1
+  if combat then bagsInCombat = true end
+  if not bagsBuilt then bagsTooEarly = true end   -- (a change of theme rebuilds windows that are only built at its PLAYER_LOGIN)
+  if bagsImportError == "early" then error("Invalid Baganator import") end
+  if bagsImportError == "nothing" then return end
+  local data = text:sub(1, 1) == "{" and jsonDecode(text) or nil
+  if type(data) ~= "table" or data.addon ~= "Baganator" then error("Invalid Baganator import") end
+  if data.version <= 2 or data.kind ~= "profile" then bagsNotAProfile = true return end   -- (taken for a category list: no profile is made)
+  data.addon, data.version, data.kind = nil, nil, nil
+  bagsImported = copy(data)
+  BAGANATOR_CONFIG.Profiles[name] = data
+  BAGANATOR_CURRENT_PROFILE, bagsLive = name, data
+  if bagsImportError == "late" then error("a listener broke") end
+  bagsSettle(data)
+  print("Baganator: thanks")
+end
+-- its load
+local function bagsLoad()
+  if type(BAGANATOR_CONFIG) ~= "table" then BAGANATOR_CONFIG = { Profiles = { DEFAULT = {} }, CharacterSpecific = {}, Version = 1 } end
+  if BAGANATOR_CURRENT_PROFILE == nil or BAGANATOR_CONFIG.Profiles[BAGANATOR_CURRENT_PROFILE] == nil then BAGANATOR_CURRENT_PROFILE = "DEFAULT" end
+  bagsLive = BAGANATOR_CONFIG.Profiles[BAGANATOR_CURRENT_PROFILE]
+  bagsSettle(bagsLive)
+  bagsWelcomeDue = bagsLive.seen_welcome < 1
+  Baganator = { API = { ImportString = bagsImport } }
+end
+-- its welcome window: opening it marks it as seen and leaves the bag view of the profile in use
+-- on one grid; each "Choose" button writes both view types of the profile in use and closes it
+local function bagsWelcome()
+  bagsLive.seen_welcome, bagsLive.bag_view_type = 1, "single"
+  show("bagsWelcome")
+  Baganator_WelcomeFrame = { shown = true, IsShown = function(self)
+    assert(self == Baganator_WelcomeFrame, "frame:IsShown()")
+    if bagsWelcomeBroken then error("the frame broke") end
+    return self.shown
+  end }
+end
+function bagsChoose(view) bagsLive.bag_view_type, bagsLive.bank_view_type = view, view; Baganator_WelcomeFrame.shown = false end
+function bagsCloseWelcome() Baganator_WelcomeFrame.shown = false end
 
 -- The addons that load before LittleTurtle, once their files and their own ADDON_LOADED have run.
 function promptsEarly(c, o)
@@ -1051,7 +1129,11 @@ function promptsEarly(c, o)
   if world.addons.QuestieTrace then QuestieTraceCore, QuestieTrace = {}, world.trace end
   -- Forever Fishing: its namespace; its settings are only built at its PLAYER_LOGIN
   if world.addons.ForeverFishing then ForeverFishing, ForeverFishingDB = {}, world.ff end
-  if world.addons.Baganator then BAGANATOR_CONFIG = untouchable() end
+  -- Baganator: its saved variables are loaded and its own ADDON_LOADED has run
+  BAGANATOR_CONFIG, BAGANATOR_CURRENT_PROFILE, Baganator, Baganator_WelcomeFrame, bagsLive = nil, nil, nil, nil, nil
+  bagsImports, bagsInCombat, bagsTooEarly, bagsBuilt, bagsNotAProfile, bagsImported, bagsSortMoves, bagsJunk = 0, false, false, false, false, nil, 0, {}
+  bagsRan = world.addons.Baganator and true or false
+  if bagsRan then BAGANATOR_CONFIG, BAGANATOR_CURRENT_PROFILE = world.bags and plain(world.bags) or nil, c.bagsProfile; bagsLoad() end
   ofaOwnNews = OneForAll and OneForAll.ShowNews   -- OneForAll's own function, to tell it from a stand-in
   if promptsTweak then promptsTweak("early", c) end   -- a test's own changes to what the addons are like
 end
@@ -1073,6 +1155,24 @@ function promptsLogin(o)
     local okDue, due = pcall(function() return OneForAll.WelcomeDue() end)
     if okDue and due then C_Timer.After(4, OneForAll.ShowWelcome)
     elseif OneForAll.ShowNews and OneForAllDB.newsSeen ~= ofaNewsId then C_Timer.After(6, OneForAll.ShowNews) end
+  end
+  -- Baganator: its bag windows are built now, and the one in use fills in when the bags open by
+  -- themselves, where the profile in use does not say. Its welcome window opens a frame later
+  -- when it was due at its load. OneForAll registers its junk source and its upgrade arrow now:
+  -- the arrow goes into the profile in use once (a profile made later is not offered it), and a
+  -- junk source that is not registered gives way to it.
+  if Baganator then
+    bagsBuilt = true
+    for what, opens in pairs({ merchant = true, bank = true, mail = false }) do if bagsLive.auto_open[what] == nil then bagsLive.auto_open[what] = opens end end
+    if bagsWelcomeDue then C_Timer.After(0, bagsWelcome) end
+    if OneForAll then
+      bagsJunk.oneforall_junk = true
+      if not bagsJunk[bagsLive.junk_plugin] then bagsLive.junk_plugin = "oneforall_junk" end
+      if not bagsLive.icon_corners_auto_insert_applied.oneforall_upgrade then
+        bagsLive.icon_corners_auto_insert_applied.oneforall_upgrade = true
+        table.insert(bagsLive.icon_top_left_corner_array, 1, "oneforall_upgrade")
+      end
+    end
   end
   -- OpenMap: a new install is asked to choose its map when the map first opens; an install that
   -- had settings is never asked. After an update it says so, unless the notes were seen.
@@ -1283,6 +1383,19 @@ function allApplied()
 end
 ''')
 lua.globals().tocFiles = lua.table_from([f"{root}/{f}" for f in files])
+# the game's JSON reader, as Baganator uses it for an import: strict JSON, or nil
+import json
+def _lua_value(v):
+    if isinstance(v, dict): return lua.table_from({k: _lua_value(x) for k, x in v.items()})
+    if isinstance(v, list): return lua.table_from([_lua_value(x) for x in v])
+    return v
+def _json_decode(text):
+    def bad(_): raise ValueError("not JSON")
+    try: return _lua_value(json.loads(text, parse_constant=bad))
+    except ValueError: return None
+lua.globals().jsonDecode = _json_decode
+# the Baganator profile's data file as text: nothing personal may be in it
+lua.globals().bagsDataFile = open(f"{root}/Modules/OtherAddonsBaganatorData.lua", encoding="utf-8").read()
 # what players read outside the game: the help window sends them there for how things work
 lua.globals().readme = open(f"{root}/README.md", encoding="utf-8").read()
 lua.globals().curseforge = open(f"{root}/docs/curseforge-description.md", encoding="utf-8").read()
@@ -6422,7 +6535,8 @@ end
 # audible; everything is recorded and put back by the switch
 lua.execute(r'''
 do
-  local everyAddon = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true, QuestieTrace = true, Spoken = true, ForeverFishing = true, Baganator = true }
+  -- (Baganator has a part of its own at the end of this block, with worlds of its own)
+  local everyAddon = { ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true, QuestieTrace = true, Spoken = true, ForeverFishing = true }
   -- A new install of everything, as the CurseForge app leaves it: no addon has saved anything.
   -- The game has its own quest objectives on, and the player's sound levels are their own.
   local function fresh(addons)
@@ -6460,7 +6574,7 @@ do
   openMapChoose(false); openTheMap(); assert(shown.openMapShare == 1, "then its second"); openMapAnswer(false)
   questieChoose("questie")
   identical(trackerShows, trackerOwn, "Questie's tracker in its own sizes, with play buttons"); identical(tracker(), trackerOwn)
-  assert(account() == nil and st("addons") == nil and mine() == nil and baganatorTouched == 0, "and LittleTurtle has no part in it")
+  assert(account() == nil and st("addons") == nil and mine() == nil, "and LittleTurtle has no part in it")
   login("Aly"); identical(shown, { ofaNews = 1, traceConsent = 1, spokenInvite = 1 }, "and at the second: OneForAll's news; QuestieTrace and Spoken's line again")
   assert(ForeverFishing.db.soundFocusVolumes == nil); ffOpenBar()
   assert(world.cvars.Sound_MusicVolume == "0" and world.cvars.Sound_AmbienceVolume == "0" and world.cvars.Sound_DialogVolume == "0" and world.cvars.Sound_SFXVolume == "0.9", "Forever Fishing mutes the other sounds while fishing")
@@ -6500,7 +6614,7 @@ do
   assert(#chat == 0 and not intro(), "and nothing is said yet")
   runTimers()
   identical(shown, { traceLine = 1 }, "no window, no question, no invitation")
-  assert(#errors == 0 and baganatorTouched == 0, "Baganator is left alone, also unread")
+  assert(#errors == 0)
   -- OneForAll: its window never opened, so nothing was switched on in it; its news were asked for and not shown
   assert(world.ofa.welcomeSeen == "6.0.0" and OneForAll.WelcomeDue() == false and world.ofa.newsSeen == nil and OneForAll.ShowNews == ofaOwnNews, "and its own news function is back after the quiet seconds")
   -- Questie started with the answer, so nothing had to be redrawn
@@ -6553,9 +6667,6 @@ do
     "",
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
     "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }
   reads(helpPage("Other addons' setup"), fullPage, "the page after a new install's first login")
   assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff40ff40Applied|r\n", 1, true)); pagesFit("Other addons, everything answered")
@@ -6654,9 +6765,6 @@ do
     "- Spoken: feedback invitation hidden",
     "- Shortest Path: what's new off",
     "- Forever Fishing: music 50%, ambience 20%, dialogue 20% while fishing",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }, "the page of a player who had answered already")
   -- /lt addons answers no question a second time: the player's answers stand. It does set the
   -- settings again, also the level the player had chosen, which is saved first.
@@ -7250,9 +7358,6 @@ do
     "",
     "With this on, OpenMap shares your position, class and level with your guild and with friends who use OpenMap.",
     "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\".",
-    "",
-    "Left to you:",
-    "- Baganator asks once which bag view you want.",
   }, "the page while it is switched off")
   assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff999999Off|r\n", 1, true))
   -- The worst there is for its room: every addon there, its page under a status with a long
@@ -7273,7 +7378,7 @@ do
   eachPage(function(heading, text)
     if heading ~= "Other addons' setup" then return end
     local lines = intro().body:GetStringHeight() / 15
-    assert(lines >= 24 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
+    assert(lines >= 21 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
   end)
   -- the page has lists, short lines and no dash as an aside, like the others
   for _, text in ipairs({ worst, table.concat(fullPage, "\n") }) do
@@ -7322,23 +7427,23 @@ do
   -- Shortest Path were there for Map marks, OneForAll is a dependency.
   local deps = toc:match("## OptionalDeps:([^\n]*)") or ""
   for _, addon in ipairs({ "QuestieTrace", "OpenMap", "Questie", "ShortestPathForever" }) do assert((deps..","):find(" "..addon..",", 1, true), addon.." is not in the .toc's OptionalDeps: "..deps) end
-  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddons.lua\n", 1, true), "the two new files, the data first")
+  assert(toc:find("## Dependencies: OneForAll, SpokenAll", 1, true) and toc:find("Modules\\OtherAddonsData.lua\nModules\\OtherAddonsBaganatorData.lua\nModules\\OtherAddonsBaganator.lua\nModules\\OtherAddons.lua\n", 1, true), "the feature's files, the data first")
 
   -- The docs ------------------------------------------------------------------------------------
   -- The README has the feature, each answer, the sharing with its way out, the fishing levels
   -- and what the switch does; the CurseForge description says what is answered, that OpenMap
-  -- shares the player's place and where to stop that, that Baganator still asks, and the sizes.
+  -- shares the player's place and where to stop that, and the sizes.
   for _, words in ipairs({
     "## Other addons' setup", "`/lt addons`", "marked as seen, and nothing in it is switched on", "\"Blizzard Objectives\"", "data collection: no", "\"OpenMap\", which changes nothing",
     "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
-    "Baganator's welcome is left alone", "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
+    "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
     "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
     "Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4)", "| No play buttons |",
     "Questie's options > Tracker > \"Show Play Buttons\"", "the sizes and play buttons of Questie's tracker", "only set while it is on Questie's own default",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
-    "Baganator still asks once", "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
+    "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
     "sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")

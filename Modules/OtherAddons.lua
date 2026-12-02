@@ -7,8 +7,10 @@
 -- A new player was met by a row of windows from the addons LittleTurtle installs: OneForAll's
 -- setup, Questie's objective chooser, QuestieTrace's consent, Spoken's welcome, two questions on
 -- OpenMap's map. This feature writes the answer into each addon's saved settings before the
--- addon decides whether to ask. Baganator's welcome is left alone (the owner: "for baganator
--- just leave it's popup for now"), and so are the "a newer version is available" notices.
+-- addon decides whether to ask. The "a newer version is available" notices are left alone.
+-- Baganator gets a profile (the owner, 2026-12-02: "i do want pre-set baganator"); that part is
+-- Modules\OtherAddonsBaganator.lua (ns.bags), called from here, and its welcome window still
+-- opens once on a new install.
 --
 -- Every question or setting is a "prompt" below. Each names the moment it has to be answered at:
 --   "loaded"  LittleTurtle's ADDON_LOADED: the addon decides in its PLAYER_LOGIN handler
@@ -59,13 +61,6 @@ local function AddOnLoaded(name)
     if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return true end -- can't ask: its globals decide
     local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
     return not ok or loaded == true
-end
-
--- True when the game says the addon is loaded; false when it is not, or the game can't be asked.
-local function Installed(name)
-    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
-    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
-    return ok and loaded == true
 end
 
 -- A game setting as text, or nil when this client has none of that name.
@@ -692,7 +687,7 @@ local PROMPTS = {
     },
 }
 
-local ADDONS = { "OneForAll", "Questie", "QuestieTrace", "OpenMap", "Spoken", "Shortest Path", "Forever Fishing" } -- the order of the help page
+local ADDONS = { "OneForAll", "Questie", "QuestieTrace", "OpenMap", "Spoken", "Shortest Path", "Forever Fishing", "Baganator" } -- the order of the help page
 
 ------------------------------------------------------------------------------------------------
 -- Judging and answering
@@ -935,6 +930,7 @@ function M:Early(moment)
         -- the feature is switched off, so there has to be one from now on.
         if Store(true) then ns:EarlyState(KEY) end
     end
+    pcall(ns.bags.Early) -- Baganator's two view types, once, after its welcome window
 end
 
 -- "a", "a and b", "a, b and c"
@@ -945,6 +941,10 @@ end
 
 function M:Apply(state, force)
     for _, prompt in ipairs(PROMPTS) do Run(prompt, "pass", force, state) end
+    -- Baganator's profile (Modules\OtherAddonsBaganator.lua): "imported", "pointed" or nothing
+    local okBags, bags = pcall(ns.bags.Apply, state, force)
+    if not okBags then ns:Debug("Other addons: Baganator", tostring(bags)) end
+    bags = okBags and (bags == "imported" or bags == "pointed") and bags or nil
 
     -- What this session answered and has not said yet, by addon. What was answered before the
     -- pass is counted for it here, so that a pass that brings the feature up to date says so.
@@ -966,8 +966,10 @@ function M:Apply(state, force)
             end
         end
     end
+    if bags then names[#names + 1] = "Baganator" end
     if #names == 0 then return true end
     local message = ("set up for you: %s."):format(Join(names))
+    if bags == "pointed" then message = message .. " Baganator shows its bags that way after a /reload." end
     if sharing then
         message = message .. " OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off."
     end
@@ -1022,6 +1024,10 @@ function M:Restore(state)
             stuck[#stuck + 1] = ("%s (%s)"):format(prompt.label, ok and why or "an error")
         end
     end
+    local okBags, whyBags = pcall(ns.bags.Restore, state)
+    if not okBags or whyBags then
+        stuck[#stuck + 1] = ("Baganator's profile (%s)"):format(okBags and whyBags or "an error")
+    end
     fresh, broken = {}, {}
     Tidy()
     if #stuck > 0 then
@@ -1055,6 +1061,8 @@ function M:Surroundings()
             around[#around + 1] = token
         end
     end
+    local okBags, bags = pcall(ns.bags.Around)
+    if okBags and bags then around[#around + 1] = bags end
     return table.concat(around, " ")
 end
 
@@ -1091,6 +1099,18 @@ function M:Describe(state)
         end
         if prompt.key == "om.share" and (where == "open" or where == "later") then shares = "then" end
     end
+    -- Baganator's profile (Modules\OtherAddonsBaganator.lua)
+    local okBags, bags, welcome = pcall(ns.bags.State, applied)
+    if not okBags then bags = "unknown" end
+    if bags == "ours" or bags == "new" then
+        phrases.Baganator = { "categories, sorted when opened" }
+    elseif bags == "unknown" then
+        unset[#unset + 1] = "Baganator's bags: not in this version of it."
+    elseif bags == "undone" then
+        unset[#unset + 1] = "Baganator's bags: /lt addons tries again."
+    elseif bags == "theirs" then
+        own[#own + 1] = "Baganator"
+    end
     local map = OpenMapSaved()
     local okShare, sharing = pcall(function() return map ~= nil and map.friendsShare == true end)
     if okShare and sharing then shares = "now" end
@@ -1110,8 +1130,10 @@ function M:Describe(state)
             .. " your position, class and level with your guild and with friends who use OpenMap.\n"
             .. "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\"."
     end
-    if Installed("Baganator") then
-        blocks[#blocks + 1] = "Left to you:\n- Baganator asks once which bag view you want."
+    if welcome then
+        -- (its welcome window was open when the profile was made: a view picked in it holds
+        -- for this session)
+        blocks[#blocks + 1] = "Left to you:\n- Baganator's welcome window: close it. A view picked there lasts until your next login."
     end
     blocks[#blocks + 1] = ns.Listed("Not set:", unset)
     blocks[#blocks + 1] = ns.Listed("Follows at your next login:", later)

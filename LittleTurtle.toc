@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/colsephiroth/LittleTurtle
 ## SavedVariables: LittleTurtleDB
 ## Dependencies: OneForAll, SpokenAll
-## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap, QuestieTrace
+## OptionalDeps: ShortestPathForever, Questie, QuestieDB, OpenMap, QuestieTrace, Baganator
 ## IconTexture: Interface\AddOns\LittleTurtle\Media\Logo
 
 # Core (order matters)
@@ -36,6 +36,8 @@ Modules\OneForAllSetup.lua
 Modules\MapMarksData.lua
 Modules\MapMarks.lua
 Modules\OtherAddonsData.lua
+Modules\OtherAddonsBaganatorData.lua
+Modules\OtherAddonsBaganator.lua
 Modules\OtherAddons.lua
 Modules\MinimapButtonsData.lua
 Modules\MinimapButtons.lua
