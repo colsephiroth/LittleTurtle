@@ -18,7 +18,9 @@
 --                   player's arrow (the owner, 2026-12-01). No setting: a hook, see further down
 --
 -- The feature has six parts, one per source (Questie has two):
---   shortestpath  its town-services layer is switched on, kind by kind. One table for the account.
+--   shortestpath  its town-services layer is switched on, kind by kind, and its Nearby services
+--                 button on the map goes off (the owner, 2026-12-01: the tab beside the map does
+--                 the same). One table for the account.
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters and low-level quests. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off, and it shows low-level
@@ -42,7 +44,8 @@
 -- What was there before, saved once and never overwritten:
 --   LittleTurtleDB.account.mapmarks = {
 --       shortestpath = { level = "off", switches = { townServiceRepair = false, ... },
---                        kinds = { repair = false, ... } },      -- entries of townServiceKinds
+--                        kinds = { repair = false, ... },        -- entries of townServiceKinds
+--                        settings = { nearbyMapButton = true } },
 --       questie      = { ["Flight Master"] = true, ..., settings = { lowLevelStyle = 1 } },
 --       nameplates   = { nameplateEnabled = true },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
@@ -61,7 +64,8 @@
 -- Questie was not.
 --
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
--- named by its part and its key ("sp.level", "sp.townServiceRepair", "q.Innkeeper", "qs.lowLevelStyle",
+-- named by its part and its key ("sp.level", "sp.townServiceRepair", "sps.nearbyMapButton",
+-- "q.Innkeeper", "qs.lowLevelStyle",
 -- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons"; "t.Repair" in the character's
 -- ledger, the others in the account's). When the data file changes, each is judged on its own:
 -- still as LittleTurtle set it, it gets the new value; changed by the player since, it is left.
@@ -73,7 +77,7 @@
 local _, ns = ...
 
 local KEY = "mapmarks"
-local LEVEL_SETTING = "ShortestPathForever_townServices" -- Shortest Path's game Setting for the level
+local SP_SETTING = "ShortestPathForever_" -- Shortest Path's game Settings are named this and its key
 local DEFAULT_PROFILE = "Default" -- what OneForAll calls the profile of a character that has not picked one
 local OPENMAP_MODULE = "worldmap" -- OpenMap's one module: its settings are OpenMapDB[this]
 
@@ -179,18 +183,29 @@ local function InKind(kind, group)
     return false
 end
 
--- Sets the layer's level through the game's Settings, where Shortest Path registers it: that
--- runs its callback, which repaints the map and the minimap. Returns false when the level could
--- only be written into its table, which shows after a reload.
-local function SetLevel(db, level)
+-- Sets one of Shortest Path's settings through the game's Settings, where Shortest Path
+-- registers it: that runs its callback, which shows the change at once. Returns false when the
+-- value could only be written into its table, which shows after a reload.
+local function SetShortestPath(db, key, value)
+    local name = SP_SETTING .. key
     if Settings and Settings.GetSetting and Settings.SetValue then
-        local ok, setting = pcall(Settings.GetSetting, LEVEL_SETTING)
-        if ok and setting and pcall(Settings.SetValue, LEVEL_SETTING, level) and db.townServices == level then
+        local ok, setting = pcall(Settings.GetSetting, name)
+        if ok and setting and pcall(Settings.SetValue, name, value) and db[key] == value then
             return true
         end
     end
-    db.townServices = level
+    db[key] = value
     return false
+end
+
+-- The layer's level: its callback repaints the map and the minimap.
+local function SetLevel(db, level)
+    return SetShortestPath(db, "townServices", level)
+end
+
+-- One of its switches as Shortest Path reads it: a missing one is on.
+local function Switch(db, key)
+    return db[key] ~= false
 end
 
 -- Every Apply below judges each of its settings through the feature's ledger (Core\Setup.lua).
@@ -282,6 +297,29 @@ local function ApplyShortestPath(db, store, force)
         WantReload()
     end
     ledger:Settle("sp.level", verdict, data.level)
+
+    -- Its other switches (`settings` in the data file), each through its own game Setting. What
+    -- they were is kept under `settings`, apart from the kinds' switches: those are put back by
+    -- writing the table, these through the Setting.
+    local settings = backup.settings or {}
+    local function Write(key)
+        return function(on)
+            if not SetShortestPath(db, key, on) then WantReload() end
+        end
+    end
+    local listed = {}
+    for _, line in ipairs(data.settings or {}) do
+        local key, id = line[1], "sps." .. line[1]
+        listed[id] = true
+        ledger:Manage(how, id, Switch(db, key), line[2], Write(key), settings, key)
+    end
+    for _, id in ipairs(ledger:Ids()) do
+        local key = id:match("^sps%.(.+)$")
+        if key and not listed[id] then
+            ledger:Release(id, Switch(db, key), Write(key), settings, key)
+        end
+    end
+    backup.settings = next(settings) ~= nil and settings or nil
     return (was and not force) and "kept" or "applied"
 end
 
@@ -314,6 +352,9 @@ local function RestoreShortestPath(store)
     elseif changed then
         SetLevel(db, level)
         WantReload()
+    end
+    for key, old in pairs(backup.settings or {}) do
+        if Switch(db, key) ~= old and not SetShortestPath(db, key, old) then WantReload() end
     end
     store.shortestpath = nil
     return true
@@ -1458,7 +1499,7 @@ function M:Own()
     local found = {}
     local profile = type(OneForAllDB) == "table" and LandmarkId(OneForAllProfile(), "")
     for id in pairs(ns:Kept(KEY)) do
-        if id:find("^sp%.") then found.shortestpath = true
+        if id:find("^sp%.") or id:find("^sps%.") then found.shortestpath = true
         elseif id:find("^t%.") then found.tracking = true
         elseif id:find("^q%.") or id:find("^qn%.") or id:find("^qs%.") then found.questie = true
         elseif id:find("^om%.") then found.openmap = true
@@ -1512,9 +1553,17 @@ function M:Describe(state)
     local lines = {
         "One addon draws each kind of mark, so nothing shows twice:",
         ("- Town services: %s"):format(NAMES.shortestpath),
+        false, -- (Nearby services, below)
         ("- Flight masters: %s (map), the game (minimap)"):format(NAMES.shortestpath),
         quests,
     }
+    -- Shortest Path's button on the map is off: its tab beside the map is the way in.
+    local sp = ShortestPath()
+    if sp and sp.nearbyMapButton == false then
+        lines[3] = "- Nearby services: the tab on the map's right side"
+    else
+        table.remove(lines, 3)
+    end
     if self:QuestsOnTop() then lines[#lines + 1] = "- Quests draw on top of other marks" end
     lines[#lines + 1] = "- Low-level quests are shown too"
     if ofa or questie then

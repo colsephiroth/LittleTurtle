@@ -143,6 +143,14 @@ python3 tests/harness.py .
     combat, an addon gone at restore, the reload cases, the help page.
   - All of that runs without OpenMap, which is the test that the feature is unchanged for players
     who do not have it.
+  - The Nearby services button (2026-12-01), before those two: off through its Setting with
+    backup and ledger, the tab untouched, a hand change left and named, `/lt mapmarks`, the
+    switch, a button that was off already, a table without the key, a second character, every
+    way the Setting can be missing or fail (written, reload asked for, both ways), and the
+    page at its fullest with every line of the list. The records of v1, v2 and the v3 betas
+    are in `UPDATE OK`.
+    - The mock: the Setting `ShortestPathForever_nearbyMapButton` (`spfButtonSetting`,
+      `spfButtonError`), `mapButton` (shown or not) and `mapButtonRefreshes`.
   - Low-level quests (2026-12-01), before that: both settings with backup and ledger, hand
     changes left and named on the help page, `/lt mapmarks`, the switch, a player with a level
     range or with both on already, a second character, Questie starting (told once it has
@@ -512,6 +520,11 @@ python3 tests/harness.py .
   twice, any tooltip, an anchor without a frame taken as the corner, off by default, a read of
   the tooltip's text, three guards removed): 9 failed. The two that passed are guards the
   `pcall` covers anyway (`GetPoint` missing, `FadeOut` missing): the outcome is the same.
+- And for the Nearby services button of 2026-12-01 with 20: 17 failed at the first run. Two
+  of the three that passed got a test and fail now (the button written back although it is
+  what it was already, a Setting that takes the call and writes nothing). The third is the
+  check that the Setting exists before it is set, which the mock cannot tell from the error
+  trap around the call; it was there for the level already and stays.
 - And for the low-level quests of 2026-12-01 with 27: 23 failed at the first run. The four
   that passed got a test and fail now (the second function still called after the first raised
   an error, no waiting for a starting Questie once there is nothing left to hook, the combat

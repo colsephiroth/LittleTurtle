@@ -430,6 +430,8 @@ What the step sets for that, addon by addon:
   - "Town service icons" to All towns
   - repair on; stable masters, transmogrifiers, battlemasters and the vendor kinds off
   - a choice on its map filter menu that says the opposite is cleared
+  - its "Nearby services" button on the map off. The Nearby services tab on the map's right
+    side stays and opens the same list
 - **The game's minimap tracking** (per character)
   - flight masters on
   - low-level quests on (the game calls them trivial quests)
@@ -500,6 +502,15 @@ Good to know:
 - Switching Map marks off puts every setting back on what it was before. `/lt mapmarks` sets them
   all again.
 - Which kinds are on is a list in `Modules\MapMarksData.lua`.
+
+The Nearby services button:
+
+- Shortest Path Forever puts a button on the map and a tab beside it. Both open Nearby
+  services, so the button goes.
+- The button's right-click menu (which services show on the map) goes with it. The same
+  choices are in the map's filter menu and in Shortest Path's settings.
+- To have it back and keep the rest: tick "Show the Nearby services map button" in Shortest
+  Path's settings. LittleTurtle leaves a setting that you changed.
 
 Low-level quests:
 
