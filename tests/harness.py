@@ -286,29 +286,84 @@ function iconLibrary()
 end
 cursor = { 0, 0 }; GetCursorPosition = function() return cursor[1], cursor[2] end
 
--- the options panel ------------------------------------------------------------------------------
--- What its layout holds, in the order it was added: a header { kind="header", name }, a checkbox or
--- dropdown { kind, name, variable, tooltip, setting }, a button { kind="button", name, text, click }.
-panel = {}; opened = 0
+-- the options pages ------------------------------------------------------------------------------
+-- `panel` is the main page and `subpanel` the sub-page ("LittleTurtle > Keybindings"): what each
+-- layout holds, in the order it was added. A row is a header { kind="header", name, tooltip }, a
+-- checkbox or dropdown { kind, name, variable, tooltip, setting }, or a button { kind="button",
+-- name, text, click, tooltip }. `opened` counts how often the main page was opened, `openedSub`
+-- the sub-page.
+--
+-- Parent and child rows, as the game has them (Blizzard_SettingControls.lua): a row is put under
+-- another with SetParentInitializer(parent, predicate). It is indented while its parent is on the
+-- same page (`indented`), and it is enabled while every predicate says yes. The game only asks
+-- the predicates when the row is drawn and when the parent's setting says its value changed, so
+-- `grey` is what the row shows: set when the row is put under its parent, and again each time
+-- the parent's setting fires. A row that is out of date is what a missing NotifyUpdate looks like.
+-- `noNesting = true` is a client whose rows have no SetParentInitializer.
+panel = {}; subpanel = {}; opened = 0; openedSub = 0; noNesting = false
 Settings = { VarType = { Boolean = "boolean", String = "string" } }
-local layout = { AddInitializer = function(_, initializer) panel[#panel+1] = initializer end }
-function Settings.RegisterVerticalLayoutCategory(n) return { GetID=function() return 7 end }, layout end
--- `shown` is what its checkbox displays once it has been told to update. Telling it also runs its
--- callback with the value it has, as the game's does.
-function Settings.RegisterAddOnSetting(category, variable, key, tbl, kind, name, default)
-  return { variable=variable, key=key, tbl=tbl, name=name, default=default, SetValueChangedCallback=function(s, fn) s.changed=fn end,
-    NotifyUpdate=function(s) s.shown = s.tbl[s.key] if s.changed then s.changed(s, s.tbl[s.key]) end end }
+local MAIN, SUB = 7, 8
+local function pageOf(category) return category.id == SUB and subpanel or panel end
+local function row(e)
+  e.predicates = {}
+  function e:AddModifyPredicate(fn) assert(type(fn) == "function") self.predicates[#self.predicates+1] = fn end
+  function e:EvaluateModifyPredicates() for _, fn in ipairs(self.predicates) do if not fn() then return false end end return true end
+  function e:Look() self.grey = not self:EvaluateModifyPredicates() end
+  if not noNesting then
+    function e:SetParentInitializer(parent, predicate)
+      assert(type(parent) == "table" and parent ~= self, "SetParentInitializer(parent, predicate): a parent that is not the row itself")
+      self.parent = parent
+      if predicate then self:AddModifyPredicate(predicate) end
+      if parent.setting then parent.setting.listeners[#parent.setting.listeners+1] = self end
+      self:Look()
+    end
+  end
+  return e
 end
--- as in the game, a control is added to its category's layout when it is created
+local function layoutOf(page) return { AddInitializer = function(_, initializer) assert(type(initializer) == "table") initializer.page = page page[#page+1] = initializer end } end
+local function addTo(category, e) e.page = pageOf(category) e.page[#e.page+1] = e return e end
+function Settings.RegisterVerticalLayoutCategory(n)
+  assert(n == "LittleTurtle")
+  return { id=MAIN, GetID=function() return MAIN end }, layoutOf(panel)
+end
+function Settings.RegisterVerticalLayoutSubcategory(parent, n)
+  assert(type(parent) == "table" and parent.id == MAIN and type(n) == "string", "RegisterVerticalLayoutSubcategory(parentCategory, name)")
+  subName = n
+  return { id=SUB, GetID=function() return SUB end }, layoutOf(subpanel)
+end
+-- A setting says its value changed to its own callback and to the rows under its row, as the
+-- game's callback registry does. `shown` is what its checkbox displays.
+function settingSays(s, value)
+  -- (told to update from inside its own callback, the game's setting would say so again from
+  -- within the first time: the page must not do that)
+  assert(not s.saying, s.variable.." is told to update while it is saying that it changed")
+  s.saying = true
+  s.shown = value
+  local ok, problem = true, nil
+  if s.changed then ok, problem = pcall(s.changed, s, value) end
+  for _, child in ipairs(s.listeners) do child:Look() end
+  s.saying = false
+  if not ok then error(problem, 0) end
+end
+-- Telling it to update also runs its callback with the value it has, as the game's does.
+function Settings.RegisterAddOnSetting(category, variable, key, tbl, kind, name, default)
+  assert(type(category) == "table" and category.id, "a setting is registered with its category")
+  return { category=category, variable=variable, key=key, tbl=tbl, name=name, default=default, listeners={},
+    SetValueChangedCallback=function(s, fn) s.changed=fn end,
+    NotifyUpdate=function(s) settingSays(s, s.tbl[s.key]) end }
+end
+-- as in the game, a control is added to its category's layout when it is created, and the row
+-- comes back
 function Settings.CreateCheckbox(category, setting, tooltip)
-  layout:AddInitializer({ kind="checkbox", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting })
+  assert(setting.category == category, "the checkbox goes on its setting's page")
+  return addTo(category, row({ kind="checkbox", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting }))
 end
 -- a setting whose value lives with the addon. `shown` is what its control displays: like the
 -- game's, it only follows the value when the setting is set or told to notify.
 function Settings.RegisterProxySetting(category, variable, kind, name, default, get, set)
-  assert(type(variable) == "string" and kind == "string" and type(name) == "string" and type(default) == "string"
+  assert(type(category) == "table" and category.id and type(variable) == "string" and kind == "string" and type(name) == "string" and type(default) == "string"
     and type(get) == "function" and type(set) == "function", "RegisterProxySetting(category, variable, type, name, default, get, set)")
-  local s = { variable=variable, kind=kind, name=name, default=default }
+  local s = { category=category, variable=variable, kind=kind, name=name, default=default, listeners={} }
   function s:GetValue() return get() end
   function s:SetValue(v) set(v) self.shown = get() end
   function s:NotifyUpdate() self.shown = get() end
@@ -320,16 +375,29 @@ function Settings.CreateControlTextContainer()
 end
 function Settings.CreateDropdown(category, setting, options, tooltip)
   assert(type(options) == "function", "a dropdown takes a function that returns its choices")
+  assert(setting.category == category, "the dropdown goes on its setting's page")
   setting.shown = setting:GetValue()
-  layout:AddInitializer({ kind="dropdown", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting, options=options })
+  return addTo(category, row({ kind="dropdown", name=setting.name, variable=setting.variable, tooltip=tooltip, setting=setting, options=options }))
 end
-function Settings.RegisterAddOnCategory() end
-function Settings.OpenToCategory(id) assert(id == 7) opened = opened + 1 end
-function CreateSettingsListSectionHeaderInitializer(name) return { kind="header", name=name } end
-function CreateSettingsButtonInitializer(name, text, click, tooltip) return { kind="button", name=name, text=text, click=click, tooltip=tooltip } end
-function box(variable) for _, e in ipairs(panel) do if e.variable == variable then return e end end end
--- ticks or unticks a checkbox the way the panel does: the value is written, then the callback runs
-function tick(variable, value) local s = box(variable).setting s.tbl[s.key] = value s.changed(s, value) end
+function Settings.RegisterAddOnCategory(category) assert(category.id == MAIN, "only the main page is registered: a sub-page comes with it") end
+function Settings.OpenToCategory(id)
+  if id == MAIN then opened = opened + 1 elseif id == SUB then openedSub = openedSub + 1 else error("no such page: "..tostring(id)) end
+end
+function CreateSettingsListSectionHeaderInitializer(name, tooltip) return row({ kind="header", name=name, tooltip=tooltip }) end
+function CreateSettingsButtonInitializer(name, text, click, tooltip, searchable)
+  assert(searchable ~= nil, "the game asserts that addSearchTags is given")
+  return row({ kind="button", name=name, text=text, click=click, tooltip=tooltip })
+end
+-- a row by its variable, on either page
+function box(variable)
+  for _, page in ipairs({ panel, subpanel }) do for _, e in ipairs(page) do if e.variable == variable then return e end end end
+end
+-- a button by its name, on the main page
+function pageButton(name) for _, e in ipairs(panel) do if e.kind == "button" and e.name == name then return e end end end
+-- true while the row is indented under its parent: the game indents when the parent is on the page being shown
+function indented(e) return e.parent ~= nil and e.parent.page == e.page end
+-- ticks or unticks a checkbox the way the page does: the value is written, then the setting says so
+function tick(variable, value) local s = box(variable).setting s.tbl[s.key] = value settingSays(s, value) end
 -- the game's own "show action bar n" settings, on a client that has them (proxyBars)
 proxyBars = false; proxyCalls = 0
 local function barBit(name) local n = tonumber(tostring(name):match("^PROXY_SHOW_ACTIONBAR_(%d)$")) return n and 2 ^ (n - 2) end
@@ -570,8 +638,9 @@ function login(name, o)
   openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
-  overrides, registered, timers, frames, chat, errors, panel = {}, {}, {}, {}, {}, {}, {}
-  saves, layoutSaves, editModeReads, opened, proxyCalls = 0, 0, 0, 0, 0
+  overrides, registered, timers, frames, chat, errors = {}, {}, {}, {}, {}, {}
+  for i = #panel, 1, -1 do panel[i] = nil end for i = #subpanel, 1, -1 do subpanel[i] = nil end
+  saves, layoutSaves, editModeReads, opened, openedSub, proxyCalls = 0, 0, 0, 0, 0, 0
   ops, resets = {}, 0
   combat = o.combat or false
   UISpecialFrames = {}
@@ -1128,7 +1197,8 @@ lua.globals().curseforge = open(f"{root}/docs/curseforge-description.md", encodi
 lua.globals().toc = open(f"{root}/LittleTurtle.toc", encoding="utf-8").read()
 
 # ---------------------------------------------------------------------------------------------
-# Options panel: the help button, sections under the game's own headers, the modifier dropdowns
+# Options: the main page (the help button, switches under headers, child rows), the sub-page with
+# the modifier dropdowns, what follows a switch flipped from outside, and every fallback
 lua.execute(r'''
 do
   newWorld(); login("Aly")
@@ -1140,103 +1210,167 @@ do
     end
     return out
   end
-  -- the panel's rows in order: "# Header", "variable=label" for a checkbox, "variable:label" for a
-  -- dropdown, "[text] name" for a button
-  local function rows()
+  -- a page's rows in order: "# Header", "variable=label" for a checkbox, "variable:label" for a
+  -- dropdown, "[text] name" for a button; "> " before a row that is indented under its parent
+  local function rowsOf(page)
     local out = {}
-    for i, e in ipairs(panel) do
-      out[i] = e.kind == "header" and ("# "..e.name) or e.kind == "button" and ("["..e.text.."] "..e.name)
-        or (e.variable..(e.kind == "dropdown" and ":" or "=")..e.name)
+    for i, e in ipairs(page) do
+      out[i] = (indented(e) and "> " or "")..(e.kind == "header" and ("# "..e.name) or e.kind == "button" and ("["..e.text.."] "..e.name)
+        or (e.variable..(e.kind == "dropdown" and ":" or "=")..e.name))
     end
     return out
   end
-  local function same(expected, what)
-    local got = rows()
+  local function sameOn(page, expected, what)
+    local got = rowsOf(page)
     for i = 1, math.max(#got, #expected) do
       assert(got[i] == expected[i], what..": row "..i.." is "..tostring(got[i])..", expected "..tostring(expected[i]))
     end
   end
-  local function rebuild() panel = {} ns.settingsCategory = nil ns:InitSettings() end
+  local function same(expected, what) sameOn(panel, expected, what) end
+  local function sameSub(expected, what) sameOn(subpanel, expected, what.." (the sub-page)") end
+  local function rebuild() panel, subpanel, subName = {}, {}, nil ns.settingsCategory, ns.settingsSubcategory = nil, nil ns:InitSettings() end
+  -- every checkbox and dropdown is on a page, once
+  local VARIABLES = { "LittleTurtle_Layout_enabled", "LittleTurtle_Keybinds_enabled", "LittleTurtle_GameSettings_enabled", "LittleTurtle_OneForAllSetup_enabled",
+    "LittleTurtle_MapMarks_enabled", "LittleTurtle_OtherAddons_enabled", "LittleTurtle_MinimapButtons_enabled", "LittleTurtle_MinimapButtons_button",
+    "LittleTurtle_PartyQuests_enabled", "LittleTurtle_PartyQuests_active", "LittleTurtle_PartyQuests_minimap" }
+  local DROPDOWNS = { "LittleTurtle_Keybinds_bar1", "LittleTurtle_Keybinds_bar2", "LittleTurtle_Keybinds_bar3", "LittleTurtle_Keybinds_extra" }
+  local function allThere(what, withDropdowns)
+    local count, total = {}, 0
+    for _, page in ipairs({ panel, subpanel }) do
+      for _, e in ipairs(page) do if e.variable then count[e.variable] = (count[e.variable] or 0) + 1; total = total + 1 end end
+    end
+    for _, v in ipairs(VARIABLES) do assert(count[v] == 1, what..": "..v.." is there "..tostring(count[v]).." times") end
+    local wanted = 1
+    if withDropdowns == false then wanted = nil end
+    for _, v in ipairs(DROPDOWNS) do assert(count[v] == wanted, what..": "..v.." is there "..tostring(count[v]).." times") end
+    assert(total == #VARIABLES + (withDropdowns == false and 0 or #DROPDOWNS), what..": "..total.." settings in all")
+  end
 
-  local help = "[Show] What LittleTurtle has set up"
+  local help = "[Show] What LittleTurtle set up"
   local layout, keybinds = "LittleTurtle_Layout_enabled=Interface layout", "LittleTurtle_Keybinds_enabled=Keybindings"
-  local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=OneForAll settings"
-  local marks, addons = "LittleTurtle_MapMarks_enabled=Map marks", "LittleTurtle_OtherAddons_enabled=Other addons"
-  local setup = { "# Setup", layout, keybinds, game, oneforall, marks, addons }
-  local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2 (bottom left)",
-    "LittleTurtle_Keybinds_bar3:Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Pet, stance or totem bar" }
-  local mods = list("# Keybinding modifiers", dropdowns)
-  local buttons = { "# Minimap buttons", "LittleTurtle_MinimapButtons_enabled=Enable", "LittleTurtle_MinimapButtons_button=Turtle button on the minimap" }
-  local party = { "# Party quest sharing", "LittleTurtle_PartyQuests_enabled=Enable",
-    "LittleTurtle_PartyQuests_active=Share button when you accept a quest", "LittleTurtle_PartyQuests_minimap=Minimap button" }
-  local advanced = { "# Advanced", "LittleTurtle_debug=Debug messages" }
-  local sectioned = list(help, setup, mods, buttons, party, advanced)
+  local game, oneforall = "LittleTurtle_GameSettings_enabled=Game settings", "LittleTurtle_OneForAllSetup_enabled=Quest and vendor helpers"
+  local marks, addons = "LittleTurtle_MapMarks_enabled=Map marks", "LittleTurtle_OtherAddons_enabled=Other addons' setup"
+  local change = "[Change] Modifier keys"
+  local turtleBox, keep = "LittleTurtle_MinimapButtons_button=Turtle button", "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind it"
+  local share, shareButton, mark = "LittleTurtle_PartyQuests_enabled=Share quests with my party", "LittleTurtle_PartyQuests_active=Share button on new quests", "LittleTurtle_PartyQuests_minimap=Question mark button"
+  local dropdowns = { "LittleTurtle_Keybinds_bar1:Action bar 1", "LittleTurtle_Keybinds_bar2:Action bar 2",
+    "LittleTurtle_Keybinds_bar3:Action bar 3", "LittleTurtle_Keybinds_extra:Pet/Stance/Totem bar" }
+  local function under(list_) local out = {} for i, s in ipairs(list_) do out[i] = "> "..s end return out end
+  local afterKeys = { game, oneforall, marks, addons }
+  local buttons = { "# Minimap buttons", turtleBox, "> "..keep }
+  local party = { "# Party quest sharing", share, "> "..shareButton, mark }
+  -- the tree the owner approved (2026-12-01): a main page of switches and two buttons, and the
+  -- modifier dropdowns on a page of their own
+  local main = list(help, "# Set up for you", layout, keybinds, "> "..change, afterKeys, buttons, party)
+  local sub = list("# Key held for each bar", dropdowns)
+  -- without the sub-page: the dropdowns under the Keybindings switch
+  local onOnePage = list(help, "# Set up for you", layout, keybinds, under(dropdowns), afterKeys, buttons, party)
 
   -- as built at load
-  same(sectioned, "the panel built at load")
-  local headers = {}
-  for _, e in ipairs(panel) do if e.kind == "header" then headers[#headers+1] = e.name end end
-  assert(table.concat(headers, " > ") == "Setup > Keybinding modifiers > Minimap buttons > Party quest sharing > Advanced", "section headers in order, got "..table.concat(headers, " > "))
+  same(main, "the main page built at load"); sameSub(sub, "built at load"); allThere("at load")
+  assert(subName == "Keybindings" and ns.settingsCategory:GetID() == 7 and ns.settingsSubcategory:GetID() == 8, "the sub-page is LittleTurtle > Keybindings")
+  -- nothing but switches and buttons on the main page; nothing but the dropdowns on the other
+  for _, e in ipairs(panel) do assert(e.kind ~= "dropdown", e.name.." is a dropdown on the main page") end
+  for _, e in ipairs(subpanel) do assert(e.kind == "dropdown" or e.kind == "header") end
+  -- the Debug row is gone from the page, and its header with it; /lt debug still switches it
+  assert(not box("LittleTurtle_debug"))
+  for _, e in ipairs(panel) do assert(e.name ~= "Advanced" and not e.name:find("Debug", 1, true)) end
+  assert(not ns.db.debug); lt("debug"); assert(ns.db.debug == true and said("debug messages on.")); lt("debug"); assert(ns.db.debug == false)
 
-  -- every module's checkbox, and each of its options, is on the panel once, under the right header
-  local under, header, boxes = {}, nil, {}
-  for _, e in ipairs(panel) do
-    if e.kind == "header" then header = e.name elseif e.kind ~= "button" then
-      assert(not boxes[e.variable], e.variable.." is on the panel twice")
-      boxes[e.variable] = e; under[e.variable] = header or "(no header)"
+  -- every text on the two pages, as the owner approved it: label and tooltip, row by row
+  local function texts(page)
+    local out = {}
+    for i, e in ipairs(page) do out[i] = { e.kind == "button" and (e.name.." ["..e.text.."]") or e.name, e.tooltip } end
+    return out
+  end
+  identical(texts(panel), {
+    { "What LittleTurtle set up [Show]", "Opens the help window: what was set up on this character, one page per part. Also /lt help." },
+    { "Set up for you", "Each part is set up once per character. Switch one off to get back what you had." },
+    { "Interface layout", "Arranges the action bars and frames on your screen. Off: back to the layout you had before." },
+    { "Keybindings", "The same keys on every action bar: 1 2 3 4, Q E R F, Z X C V. Off: the keys LittleTurtle changed go back to what you had before." },
+    { "Modifier keys [Change]", "Pick the key you hold for each action bar: none, Ctrl, Shift or Alt." },
+    { "Game settings", "Shows action bars 2 and 3 and turns on handy options such as auto-loot. Off: the values you had before come back." },
+    { "Quest and vendor helpers", "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before." },
+    { "Map marks", "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before." },
+    -- (the one switch that makes an addon send something to other players says so where it is flipped)
+    { "Other addons' setup", "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before." },
+    { "Minimap buttons" },
+    { "Turtle button", "Shows the turtle button on the minimap. Right-click it to open this page." },
+    { "Keep other buttons behind it", "Tidies the other addons' minimap buttons away behind the turtle. Left-click the turtle to see them. Off: every button goes back to where it was." },
+    { "Party quest sharing" },
+    { "Share quests with my party", "Offers the quests you accept to your party with one click. Right-clicking its question mark button switches it on or off too." },
+    { "Share button on new quests", "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests." },
+    { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
+  }, "the main page's texts")
+  local swaps = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two."
+  identical(texts(subpanel), {
+    { "Key held for each bar", "Every bar uses the same keys. Hold this bar's key to use it." },
+    { "Action bar 1", swaps }, { "Action bar 2", swaps }, { "Action bar 3", swaps }, { "Pet/Stance/Totem bar", swaps },
+  }, "the sub-page's texts")
+  -- short and plain: no tooltip is long, none has a long dash
+  for _, page in ipairs({ panel, subpanel }) do
+    for _, e in ipairs(page) do
+      assert(not e.tooltip or (#e.tooltip <= 170 and not e.tooltip:find("\226\128\148")), e.name.."'s tooltip is short")
+      assert(#e.name <= 30 and not e.name:find("\226\128\148"), e.name.." is a short label")
     end
   end
-  local expectedSection = { Layout = "Setup", Keybinds = "Setup", GameSettings = "Setup", OneForAllSetup = "Setup", MapMarks = "Setup", OtherAddons = "Setup", MinimapButtons = "Minimap buttons", PartyQuests = "Party quest sharing" }
+  -- the README's Options section lists every row of the main page by its label, in order, and
+  -- names each dropdown; no label of the page there was before is left in it
+  local optionsText = readme:match("\n## Options\n(.-)\n## ")
+  local at = 1
+  for _, e in ipairs(panel) do
+    local cell = e.kind == "header" and ("| **"..e.name.."** |") or e.kind == "button" and ("| "..e.name.." ["..e.text.."] |") or ("| "..e.name.." |")
+    local found = optionsText:find(cell, at, true)
+    assert(found, "the README's Options section does not list, in the page's order: "..cell)
+    at = found + 1
+  end
+  for _, e in ipairs(subpanel) do if e.kind == "dropdown" then assert(optionsText:find((e.name:gsub(" bar$", "")), 1, true), "the README does not name the dropdown "..e.name) end end
+  for _, gone in ipairs({ '"Enable"', "Minimap button\"", "| Minimap button |", "Share button when you accept a quest", "Turtle button on the minimap", "Keybinding modifiers", "| Advanced |", "| Setup |", "under Setup" }) do
+    assert(not readme:find(gone, 1, true), "the README still has a label of the old page: "..gone)
+  end
+  assert(readme:find('"Keep other buttons behind it" in the options', 1, true) and readme:find('"Question mark button" in the options', 1, true)
+    and readme:find('"Share button on new quests" in the options', 1, true) and readme:find('"Share quests with my party" in the options', 1, true) and readme:find('"Turtle button" in\n  the options', 1, true))
+  -- the dropdown labels are the help window's names, not the sections' own: those are inside the
+  -- keybindings' signature, and are as they were
+  local KD = ns.keybindData
+  identical({ KD.sections[1].label, KD.sections[2].label, KD.sections[3].label, KD.sections[4].label },
+    { "Action bar 1", "Action bar 2 (bottom left)", "Action bar 3 (bottom right)", "Pet, stance or totem bar" }, "the sections' labels are untouched")
+  for i, section in ipairs(KD.sections) do
+    assert(box("LittleTurtle_Keybinds_"..section.key).name == KD.help.sections[section.key]..(section.extra and " bar" or ""), "a dropdown reads as the help data names its bar")
+  end
+
+  -- where each setting is kept: the same tables and keys as ever (no saved setting moved)
+  local boxes = {}
+  for _, v in ipairs(VARIABLES) do boxes[v] = box(v) end
+  for _, v in ipairs(DROPDOWNS) do boxes[v] = box(v) end
   for _, module in ipairs(ns.moduleOrder) do
-    assert(module.section == expectedSection[module.name], module.name.." names section "..tostring(module.section))
-    local variable = "LittleTurtle_"..module.name.."_enabled"
-    assert(under[variable] == module.section, variable.." is under "..tostring(under[variable]))
-    assert(boxes[variable].kind == "checkbox" and boxes[variable].setting.tbl == ns.db.enabled and boxes[variable].setting.key == module.name and boxes[variable].tooltip == module.desc)
+    local e = boxes["LittleTurtle_"..module.name.."_enabled"]
+    assert(e.kind == "checkbox" and e.page == panel and e.setting.tbl == ns.db.enabled and e.setting.key == module.name and e.tooltip == module.desc and e.setting.default == true)
     for _, option in ipairs(module.options) do
-      variable = "LittleTurtle_"..module.name.."_"..option.key
-      assert(under[variable] == (module.optionsSection or module.section), variable.." is under "..tostring(under[variable]))
-      assert(boxes[variable].tooltip == option.tooltip)
+      e = boxes["LittleTurtle_"..module.name.."_"..option.key]
+      assert(e.tooltip == option.tooltip)
       if option.choices then
-        assert(boxes[variable].kind == "dropdown" and boxes[variable].setting.kind == "string" and boxes[variable].setting.default == option.default)
+        assert(e.kind == "dropdown" and e.page == subpanel and e.setting.kind == "string" and e.setting.default == option.default)
         assert(module.db[option.key] == nil, "a dropdown the module keeps itself puts nothing in its settings")
       else
-        assert(boxes[variable].kind == "checkbox" and boxes[variable].setting.tbl == module.db and boxes[variable].setting.key == option.key)
+        assert(e.kind == "checkbox" and e.page == panel and e.setting.tbl == module.db and e.setting.key == option.key)
       end
     end
   end
-  assert(under.LittleTurtle_debug == "Advanced" and boxes.LittleTurtle_debug.setting.tbl == ns.db)
 
   -- the setup switches say in two short sentences what they do and what switching them off
   -- brings back; how it all works is in the README, not in a tooltip
   assert(#ns.featureOrder == 6 and ns.featureOrder[5].key == "mapmarks" and ns.featureOrder[6].key == "addons", "Map marks is the fifth setup feature, after OneForAll's, and Other addons the sixth")
   for _, feature in ipairs(ns.featureOrder) do
     local module = feature.module
-    assert(module.section == "Setup" and module.desc:find(" Off: ", 1, true) and (module.desc:find("before%.$") or module.desc:find("before come back%.$")), module.name.."'s tooltip says what switching it off brings back: "..module.desc)
-    assert(#module.desc <= 170 and not module.desc:find("\226\128\148"), module.name.."'s tooltip is short: "..#module.desc.." characters")
+    assert(module.desc:find(" Off: ", 1, true) and (module.desc:find("before%.$") or module.desc:find("before come back%.$")), module.name.."'s tooltip says what switching it off brings back: "..module.desc)
   end
-  identical({ ns.modules.Layout.desc, ns.modules.Keybinds.desc, ns.modules.GameSettings.desc, ns.modules.OneForAllSetup.desc, ns.modules.MapMarks.desc, ns.modules.OtherAddons.desc }, {
-    'Switches this character to the "LittleTurtle" layout in Edit Mode. Off: back to the layout you had before.',
-    "The same keys on every action bar, with a modifier per bar. Keys bound elsewhere are left alone. Off: the keys LittleTurtle changed go back to what you had before.",
-    "Shows action bars 2 and 3 and sets the LittleTurtle game options. Off: the values you had before come back.",
-    'Switches OneForAll on this character to the "LittleTurtle" profile. Off: back to the profile you had before.',
-    "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
-    -- (the one switch that makes an addon send something to other players says so where it is flipped)
-    "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before.",
-  }, "the six tooltips")
-  for _, option in ipairs(ns.modules.Keybinds.options) do
-    assert(option.tooltip == "The modifier held with this bar's keys. Picking one that another bar uses swaps the two.", "a modifier's tooltip: "..option.tooltip)
-  end
-  -- party quest sharing: its tooltips name the right-click, and what stays while it is off
-  local sharing = ns.modules.PartyQuests
-  assert(sharing.desc:find("Right-clicking its question mark button switches it on or off too", 1, true) and sharing.options[2].tooltip == "Show the yellow question mark button. It stays, dimmed, while sharing is off.")
-  -- minimap buttons: the switch says what it does and what switching it off brings back; its one
-  -- option says what the turtle's right-click does and what hiding it means
+  -- the renamed two keep saying what they are about: the first names the addon it sets up, the
+  -- second that OpenMap then shares where the player is
+  assert(ns.modules.OneForAllSetup.desc:find("the OneForAll addon", 1, true) and ns.modules.OtherAddons.desc:find("OpenMap then shares where you are with guild and friends.", 1, true))
   local collector = ns.modules.MinimapButtons
-  assert(collector.desc == "Keeps the other addons' minimap buttons behind the turtle button. Left-click it to see them. Off: every button goes back to where it was.", collector.desc)
-  assert(collector.options[1].tooltip == "Show the turtle button. Right-click it for these options. Hidden: the other buttons stay on the minimap.", collector.options[1].tooltip)
   assert(collector.defaultEnabled and collector.options[1].default == true and collector.db.button == true and ns.db.enabled.MinimapButtons == true, "on by default, with its button")
   -- the keybinding modifiers: one dropdown per section, the four modifiers to choose from
-  assert(ns.modules.Keybinds.optionsSection == "Keybinding modifiers")
   for i, section in ipairs({ "bar1", "bar2", "bar3", "extra" }) do
     local e = boxes["LittleTurtle_Keybinds_"..section]
     local choices = e.options()
@@ -1246,83 +1380,240 @@ do
     end
     assert(e.setting:GetValue() == ({ "NONE", "CTRL", "SHIFT", "ALT" })[i] and e.setting.shown == e.setting:GetValue(), section.." shows its modifier")
   end
-  -- the help button, first on the panel, opens the help window
+  -- the help button, first on the page, opens the help window
   assert(panel[1].kind == "button" and panel[1].tooltip:find("/lt help", 1, true))
   intro().close:Click(); assert(not intro()._shown)
   panel[1].click(); assert(intro()._shown, "the button opens the help window")
   intro().close:Click()
 
-  -- the checkboxes still do what they did in the flat list
-  local P, K = ns.modules.PartyQuests, ns.modules.Keybinds
-  tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "Enable switches the module off")
-  tick("LittleTurtle_PartyQuests_enabled", true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again")
+  -- which page opens: /lt, /lt options and the help window's Options button the main page; the
+  -- Change button under Keybindings the sub-page (the turtle's right-click: BUTTONS)
+  assert(opened == 0 and openedSub == 0)
+  lt(""); lt("options"); assert(opened == 2 and openedSub == 0, "/lt and /lt options open the main page")
+  lt("help"); intro().options:Click(); assert(opened == 3 and openedSub == 0, "the help window's Options button too")
+  assert(pageButton("Modifier keys") == panel[5])
+  pageButton("Modifier keys").click(); assert(openedSub == 1 and opened == 3, "Change opens the page with the dropdowns")
+  -- should the sub-page be gone, the button still opens the options
+  local keptSub = ns.settingsSubcategory; ns.settingsSubcategory = nil
+  ns:OpenModifierPage(); assert(opened == 4 and openedSub == 1); ns.settingsSubcategory = keptSub
+  -- and without the game's function for it, nothing is opened and a line says so
+  local realOpen = Settings.OpenToCategory; Settings.OpenToCategory = nil
+  chat = {}; lt(""); pageButton("Modifier keys").click(); assert(opened == 4 and openedSub == 1 and #chat == 2 and said("Options panel is not available."))
+  Settings.OpenToCategory = realOpen; opened, openedSub = 0, 0
+
+  -- Parents and children. Each child is under the row it depends on, and nothing else is.
+  local P, K, C = ns.modules.PartyQuests, ns.modules.Keybinds, ns.modules.MinimapButtons
+  local keysBox, turtleRow, shareRow = box("LittleTurtle_Keybinds_enabled"), box("LittleTurtle_MinimapButtons_button"), box("LittleTurtle_PartyQuests_enabled")
+  local changeRow, keepRow, shareButtonRow = pageButton("Modifier keys"), box("LittleTurtle_MinimapButtons_enabled"), box("LittleTurtle_PartyQuests_active")
+  local function parents(what, expected)
+    local children = 0
+    for _, page in ipairs({ panel, subpanel }) do
+      for _, e in ipairs(page) do
+        if e.parent then
+          children = children + 1
+          assert(#e.predicates == 1, what..": "..e.name.." has one thing that greys it")
+        else
+          assert(#e.predicates == 0 and not e.grey, what..": "..e.name.." stands by itself")
+        end
+      end
+    end
+    assert(children == expected, what..": "..children.." rows under another, expected "..expected)
+  end
+  parents("at load", 7)
+  assert(changeRow.parent == keysBox and keepRow.parent == turtleRow and shareButtonRow.parent == shareRow)
+  -- the dropdowns hang on the Keybindings switch from their own page: not indented there (the
+  -- game indents a row only while its parent is on the page shown), grey with it all the same
+  for _, v in ipairs(DROPDOWNS) do assert(box(v).parent == keysBox and not indented(box(v))) end
+  assert(indented(changeRow) and indented(keepRow) and indented(shareButtonRow))
+  -- what is grey: nothing while everything is on
+  local function grey(what, expected)
+    local got = {}
+    for _, page in ipairs({ panel, subpanel }) do
+      for _, e in ipairs(page) do
+        -- what the row shows is what its predicate says now: a row that was not told is out of date
+        assert((e.grey or false) == not e:EvaluateModifyPredicates(), what..": "..e.name.." was not told that its parent changed")
+        if e.grey then got[#got+1] = e.variable or e.name end
+      end
+    end
+    assert(table.concat(got, " ") == table.concat(expected, " "), what..": grey are ["..table.concat(got, " ").."], expected ["..table.concat(expected, " ").."]")
+  end
+  local keyRows = list("Modifier keys", DROPDOWNS)
+  grey("everything on", {})
+  -- the checkboxes on the page: the rows under one go grey with it and come back
+  tick("LittleTurtle_Keybinds_enabled", false); assert(not K.enabled); grey("Keybindings unticked", keyRows)
+  tick("LittleTurtle_Keybinds_enabled", true); assert(K.enabled); grey("Keybindings ticked", {})
+  tick("LittleTurtle_MinimapButtons_button", false); grey("the turtle hidden", { "LittleTurtle_MinimapButtons_enabled" })
+  assert(C.enabled and ns.db.enabled.MinimapButtons == true, "its switch keeps its value while it is grey")
+  tick("LittleTurtle_MinimapButtons_button", true); grey("the turtle shown", {})
+  tick("LittleTurtle_MinimapButtons_enabled", false); grey("the collector off: nothing hangs on it", {}); tick("LittleTurtle_MinimapButtons_enabled", true)
+  tick("LittleTurtle_PartyQuests_enabled", false); assert(not P.enabled and ns.db.enabled.PartyQuests == false, "the switch switches the module off")
+  grey("sharing off: the question mark's row stays, as the button does", { "LittleTurtle_PartyQuests_active" })
+  tick("LittleTurtle_PartyQuests_enabled", true); assert(P.enabled and ns.db.enabled.PartyQuests == true, "and on again"); grey("sharing on", {})
+  tick("LittleTurtle_PartyQuests_minimap", false); grey("the question mark hidden: nothing hangs on it", {}); tick("LittleTurtle_PartyQuests_minimap", true)
   local changed
   local realChanged = P.OnOptionChanged
   P.OnOptionChanged = function(_, key, value) changed = key.."="..tostring(value) end
-  boxes.LittleTurtle_PartyQuests_minimap.setting.changed(nil, false); assert(changed == "minimap=false", "an option tells its module")
+  tick("LittleTurtle_PartyQuests_minimap", false); assert(changed == "minimap=false", "an option tells its module"); tick("LittleTurtle_PartyQuests_minimap", true)
   P.OnOptionChanged = realChanged
 
-  -- a client without the game's dropdown, or a piece of it: the modifiers are not on the panel
-  -- (their header neither), everything else is, and /lt keybinds still sets them
+  -- A switch flipped from outside the page: an open page follows, the checkbox and the rows under
+  -- it. Each way is one flip: the module is told once, by whoever flipped it, and the page's
+  -- being told does not flip or apply anything a second time.
+  local flips, syncs = 0, 0
+  local realSet, realSync = ns.SetModuleEnabled, ns.SyncFeature
+  ns.SetModuleEnabled = function(...) flips = flips + 1 return realSet(...) end
+  ns.SyncFeature = function(...) syncs = syncs + 1 return realSync(...) end
+  local function outside(what, how, variable, value, greyed, flipsWanted, syncsWanted)
+    flips, syncs = 0, 0
+    how()
+    local e = box(variable)
+    assert(e.setting.tbl[e.setting.key] == value and e.setting.shown == value, what..": the checkbox shows "..tostring(e.setting.shown))
+    grey(what, greyed)
+    assert(flips == flipsWanted and syncs == syncsWanted, what..": "..flips.." flips and "..syncs.." applies, expected "..flipsWanted.." and "..syncsWanted)
+  end
+  outside("/lt disable keybinds", function() lt("disable keybinds") end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
+  outside("/lt enable keybinds", function() lt("enable keybinds") end, "LittleTurtle_Keybinds_enabled", true, {}, 1, 1)
+  outside("/lt toggle Keybinds", function() lt("toggle Keybinds") end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
+  outside("/lt keybinds switches it on", function() lt("keybinds") end, "LittleTurtle_Keybinds_enabled", true, {}, 0, 1)
+  outside("/lt restore keybinds", function() lt("restore keybinds") end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
+  outside("/lt keybinds again", function() lt("keybinds bar1=none") end, "LittleTurtle_Keybinds_enabled", true, {}, 0, 1)
+  outside("the question mark's right-click", function() P:Toggle() end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  outside("and again", function() P:Toggle() end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
+  outside("/lt disable PartyQuests", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  outside("/lt enable PartyQuests", function() lt("enable partyquests") end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
+  -- a tick on the page is one flip too
+  outside("a tick on the page", function() tick("LittleTurtle_Keybinds_enabled", false) end, "LittleTurtle_Keybinds_enabled", false, keyRows, 1, 1)
+  outside("and back", function() tick("LittleTurtle_Keybinds_enabled", true) end, "LittleTurtle_Keybinds_enabled", true, {}, 1, 1)
+  -- a module that raises an error when it is switched leaves the page able to follow the next flip
+  local realEnable = P.OnEnable
+  P.OnEnable = function() error("boom") end
+  lt("disable partyquests")
+  assert(not pcall(tick, "LittleTurtle_PartyQuests_enabled", true), "the error is not swallowed")
+  P.OnEnable = realEnable; P.enabled = false
+  outside("after an error", function() lt("enable partyquests") end, "LittleTurtle_PartyQuests_enabled", true, {}, 1, 0)
+  outside("and off", function() lt("disable partyquests") end, "LittleTurtle_PartyQuests_enabled", false, { "LittleTurtle_PartyQuests_active" }, 1, 0)
+  lt("enable partyquests")
+  -- a client whose settings cannot be told: nothing is raised, and a page opened later is right
+  for _, v in ipairs(VARIABLES) do box(v).setting.NotifyUpdate = nil end
+  lt("disable keybinds"); assert(not K.enabled and not keysBox.setting.tbl.Keybinds); lt("enable keybinds"); assert(K.enabled)
+  ns.SetModuleEnabled, ns.SyncFeature = realSet, realSync
+  rebuild(); same(main, "built again"); sameSub(sub, "built again"); grey("built again", {})
+  -- a page that is built while a switch is off starts with its rows grey
+  lt("disable keybinds"); rebuild(); grey("built while Keybindings is off", keyRows); lt("enable keybinds"); grey("and on", {})
+
+  -- Fallbacks. A client without the sub-page function: the dropdowns sit under the Keybindings
+  -- switch on the main page, grey with it, and there is no Change button.
+  local function fallback(what, expected, expectedSub, children, greyed)
+    rebuild(); same(expected, what); sameSub(expectedSub or {}, what)
+    assert(ns.settingsCategory, what..": the main page is still registered")
+    assert((ns.settingsSubcategory ~= nil) == (expectedSub ~= nil), what..": the sub-page")
+    parents(what, children)
+    tick("LittleTurtle_Keybinds_enabled", false); grey(what..", Keybindings off", greyed); tick("LittleTurtle_Keybinds_enabled", true); grey(what, {})
+    lt(""); assert(opened == 1 and openedSub == 0, what..": /lt opens the main page"); opened = 0
+  end
+  local realSub = Settings.RegisterVerticalLayoutSubcategory
+  Settings.RegisterVerticalLayoutSubcategory = nil
+  fallback("without the sub-page function", onOnePage, nil, 6, DROPDOWNS); allThere("without the sub-page function")
+  for _, v in ipairs(DROPDOWNS) do assert(box(v).parent == box("LittleTurtle_Keybinds_enabled") and box(v).page == panel) end
+  assert(not pageButton("Modifier keys"))
+  ns:OpenModifierPage(); assert(opened == 1 and openedSub == 0, "with no sub-page, the main page"); opened = 0
+  box("LittleTurtle_Keybinds_bar2").setting:SetValue("ALT"); assert(K:Modifiers().bar2 == "ALT" and box("LittleTurtle_Keybinds_extra").setting.shown == "CTRL", "the dropdowns work there")
+  box("LittleTurtle_Keybinds_bar2").setting:SetValue("CTRL")
+  -- one that has the function and gets nothing back from it
+  Settings.RegisterVerticalLayoutSubcategory = function() end
+  fallback("with a sub-page function that returns nothing", onOnePage, nil, 6, DROPDOWNS)
+  Settings.RegisterVerticalLayoutSubcategory = realSub
+
+  -- A client without parent and child rows: every row is there, flat, and a label that leaned
+  -- on the row above it stands by itself.
+  local keepFlat = "LittleTurtle_MinimapButtons_enabled=Keep other buttons behind the turtle"
+  local flatTail = { game, oneforall, marks, addons, "# Minimap buttons", turtleBox, keepFlat, "# Party quest sharing", share, shareButton, mark }
+  noNesting = true
+  fallback("without parent and child rows", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {}); allThere("without parent and child rows")
+  local flatDropdowns = { "LittleTurtle_Keybinds_bar1:Keybindings: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybindings: Action bar 2",
+    "LittleTurtle_Keybinds_bar3:Keybindings: Action bar 3", "LittleTurtle_Keybinds_extra:Keybindings: Pet/Stance/Totem bar" }
+  Settings.RegisterVerticalLayoutSubcategory = nil
+  fallback("with neither", list(help, "# Set up for you", layout, keybinds, flatDropdowns, flatTail), nil, 0, {}); allThere("with neither")
+  Settings.RegisterVerticalLayoutSubcategory = realSub
+  noNesting = false
+  -- a client whose CreateCheckbox and CreateDropdown hand back no row: the same flat pages
+  local realCheckbox, realDropdown = Settings.CreateCheckbox, Settings.CreateDropdown
+  Settings.CreateCheckbox = function(...) realCheckbox(...) end
+  Settings.CreateDropdown = function(...) realDropdown(...) end
+  fallback("with controls that return no row", list(help, "# Set up for you", layout, keybinds, change, flatTail), sub, 0, {})
+  Settings.CreateCheckbox, Settings.CreateDropdown = realCheckbox, realDropdown
+
+  -- a client without the game's dropdown, or a piece of it: no modifiers anywhere (no sub-page,
+  -- no Change button), everything else is there, and /lt keybinds still sets them
+  local noModifiers = list(help, "# Set up for you", layout, keybinds, afterKeys, buttons, party)
   for _, name in ipairs({ "CreateDropdown", "RegisterProxySetting", "CreateControlTextContainer" }) do
     local real = Settings[name]; Settings[name] = nil
-    rebuild(); same(list(help, setup, buttons, party, advanced), "without Settings."..name); assert(ns.settingsCategory, "the panel is still registered")
+    fallback("without Settings."..name, noModifiers, nil, 2, {}); allThere("without Settings."..name, false)
     lt("keybinds bar2=alt"); assert(K:Modifiers().bar2 == "ALT" and K:Modifiers().extra == "CTRL" and bound["ALT-Q"] == "MULTIACTIONBAR1BUTTON5", "/lt keybinds works without the dropdowns")
     lt("keybinds bar2=ctrl"); assert(K:Modifiers().bar2 == "CTRL" and K:Modifiers().extra == "ALT")
     Settings[name] = real
   end
-  -- a client without the button initializer: no help button, the rest as it was; /lt help still opens the window
+  local realString = Settings.VarType.String; Settings.VarType.String = nil
+  fallback("without the text setting type", noModifiers, nil, 2, {}); Settings.VarType.String = realString
+  -- a client without the button initializer: no help button and no Change button, so the
+  -- dropdowns sit on the main page; /lt help still opens the window
+  local noButton = list("# Set up for you", layout, keybinds, under(dropdowns), afterKeys, buttons, party)
   local realButton = CreateSettingsButtonInitializer
   CreateSettingsButtonInitializer = nil
-  rebuild(); same(list(setup, mods, buttons, party, advanced), "without the button initializer"); assert(ns.settingsCategory)
+  fallback("without the button initializer", noButton, nil, 6, DROPDOWNS); allThere("without the button initializer")
   lt("help"); assert(intro()._shown); intro().close:Click()
-  local realDropdown = Settings.CreateDropdown
   Settings.CreateDropdown = nil
-  rebuild(); same(list(setup, buttons, party, advanced), "without the button and the dropdown"); assert(ns.settingsCategory)
+  fallback("without the button and the dropdown", list("# Set up for you", layout, keybinds, afterKeys, buttons, party), nil, 2, {})
   CreateSettingsButtonInitializer, Settings.CreateDropdown = realButton, realDropdown
-  rebuild(); same(sectioned, "with both again")
+  rebuild(); same(main, "with both again"); sameSub(sub, "with both again")
 
-  -- a client without the game's header: one flat list, every label naming its module or its options' header
-  local flat = list(layout, keybinds, game, oneforall, marks, addons,
-    "LittleTurtle_Keybinds_bar1:Keybinding modifiers: Action bar 1", "LittleTurtle_Keybinds_bar2:Keybinding modifiers: Action bar 2 (bottom left)",
-    "LittleTurtle_Keybinds_bar3:Keybinding modifiers: Action bar 3 (bottom right)", "LittleTurtle_Keybinds_extra:Keybinding modifiers: Pet, stance or totem bar",
-    "LittleTurtle_MinimapButtons_enabled=Minimap buttons", "LittleTurtle_MinimapButtons_button=Minimap buttons: Turtle button on the minimap",
-    "LittleTurtle_PartyQuests_enabled=Party quest sharing",
-    "LittleTurtle_PartyQuests_active=Party quest sharing: Share button when you accept a quest",
-    "LittleTurtle_PartyQuests_minimap=Party quest sharing: Minimap button", "LittleTurtle_debug=Debug messages")
+  -- a client without the game's header: the same rows in the same order, on both pages
   local realHeader = CreateSettingsListSectionHeaderInitializer
   CreateSettingsListSectionHeaderInitializer = nil
-  rebuild(); same(list(help, flat), "without the header function"); assert(ns.settingsCategory, "the panel is still registered")
+  local noHeaders = list(help, layout, keybinds, "> "..change, afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark)
+  fallback("without the header function", noHeaders, dropdowns, 7, keyRows); allThere("without the header function")
   CreateSettingsListSectionHeaderInitializer = realHeader
-  -- when the category comes back without a layout there is nothing to add headers or the button to
+  -- when the category comes back without a layout there is nothing to add headers or a button
+  -- to: the dropdowns sit on the main page
   local realRegister = Settings.RegisterVerticalLayoutCategory
   Settings.RegisterVerticalLayoutCategory = function(n) return (realRegister(n)) end
-  rebuild(); same(flat, "without a layout"); assert(ns.settingsCategory)
+  fallback("without a layout", list(layout, keybinds, under(dropdowns), afterKeys, turtleBox, "> "..keep, share, "> "..shareButton, mark), nil, 6, DROPDOWNS); allThere("without a layout")
   Settings.RegisterVerticalLayoutCategory = realRegister
+  -- and with nothing but the checkboxes: one flat list of the eleven, nothing raised
+  noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = true, nil, nil, nil, nil
+  fallback("with nothing but checkboxes", list(layout, keybinds, afterKeys, turtleBox, keepFlat, share, shareButton, mark), nil, 0, {}); allThere("with nothing but checkboxes", false)
+  noNesting, CreateSettingsButtonInitializer, CreateSettingsListSectionHeaderInitializer, Settings.RegisterVerticalLayoutSubcategory, Settings.CreateDropdown = false, realButton, realHeader, realSub, realDropdown
+  -- without the Settings functions the page is skipped, and nothing is raised
+  local realAddOn = Settings.RegisterAddOnSetting
+  Settings.RegisterAddOnSetting = nil
+  rebuild(); assert(#panel == 0 and #subpanel == 0 and not ns.settingsCategory)
+  chat = {}; lt(""); assert(said("Options panel is not available.") and opened == 0)
+  lt("disable keybinds"); lt("enable keybinds"); assert(K.enabled, "the switches still work by command")
+  Settings.RegisterAddOnSetting = realAddOn
 
-  -- the order is each module's `order`, not the .toc: a section sits where its first row does
-  P.order, K.order = 5, 48
-  rebuild(); same(list(help, party, "# Setup", layout, game, oneforall, marks, addons, keybinds, buttons, mods, advanced), "party sharing first, keybinds last in Setup, its dropdowns after the minimap buttons")
-  local orders = {}
-  for _, module in ipairs(ns.moduleOrder) do orders[module] = module.order; module.order = 1 end
-  rebuild(); same(sectioned, "equal numbers keep the .toc order")
-  for module, order in pairs(orders) do module.order = order end
-  P.order, K.order = 50, 20
-
-  -- modules added later: one naming neither field gets a section of its own after the rest; one
-  -- joining Setup is slotted in by its number, and its option carries its title there
+  -- modules the page does not list come last: each under a header that is its title, its switch
+  -- reading "Enable" and its options under it. The order is the .toc's.
   local own = ns:NewModule("Scratch", { title = "Scratch feature" })
-  local shared = ns:NewModule("Joiner", { title = "Joiner", section = "Setup", order = 15, options = { { key = "loud", name = "Be loud" } } })
-  shared.db = {}
-  assert(own.section == "Scratch feature" and own.order == math.huge)
+  local loud = ns:NewModule("Joiner", { title = "Joiner", label = "not used here", options = { { key = "loud", name = "Be loud", tooltip = "Louder." }, { key = "pick", name = "Pick", default = "A", choices = { { "A", "a" } } } } })
+  loud.db = { pick = "A" }
+  assert(own.label == nil and own.title == "Scratch feature" and own.section == nil and own.order == nil)
   rebuild()
-  same(list(help, "# Setup", layout, "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", keybinds, game, oneforall, marks, addons,
-    mods, buttons, party, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", advanced), "with two more modules")
+  same(list(main, "# Scratch feature", "LittleTurtle_Scratch_enabled=Enable", "# Joiner", "LittleTurtle_Joiner_enabled=Enable", "> LittleTurtle_Joiner_loud=Be loud", "> LittleTurtle_Joiner_pick:Pick"), "with two more modules")
+  sameSub(sub, "with two more modules")
+  assert(box("LittleTurtle_Joiner_loud").parent == box("LittleTurtle_Joiner_enabled") and box("LittleTurtle_Joiner_loud").tooltip == "Louder.")
+  ns.db.enabled.Joiner = true; tick("LittleTurtle_Joiner_enabled", false); grey("a module of its own, off", { "LittleTurtle_Joiner_loud", "LittleTurtle_Joiner_pick" })
+  -- flat, an option names its module; without headers the switch reads as the module's title
+  noNesting, CreateSettingsListSectionHeaderInitializer = true, nil
+  rebuild()
+  same(list(help, layout, keybinds, change, game, oneforall, marks, addons, turtleBox, keepFlat, share, shareButton, mark,
+    "LittleTurtle_Scratch_enabled=Scratch feature", "LittleTurtle_Joiner_enabled=Joiner", "LittleTurtle_Joiner_loud=Joiner: Be loud", "LittleTurtle_Joiner_pick:Joiner: Pick"), "two more modules, flat")
+  noNesting, CreateSettingsListSectionHeaderInitializer = false, realHeader
   ns.modules.Scratch, ns.modules.Joiner = nil, nil
   ns.moduleOrder[#ns.moduleOrder] = nil; ns.moduleOrder[#ns.moduleOrder] = nil
+  ns.db.enabled.Joiner, ns.db.enabled.Scratch = nil, nil
   assert(#ns.moduleOrder == 8)
 
-  rebuild(); same(sectioned, "the same panel every time it is built")
+  rebuild(); same(main, "the same page every time it is built"); sameSub(sub, "every time"); allThere("every time"); parents("every time", 7); grey("every time", {})
   say("OPTIONS OK")
 end
 ''')
@@ -2562,9 +2853,9 @@ do
     "- Interface layout: "..applied,
     "- Keybindings: "..applied,
     "- Game settings: "..applied,
-    "- OneForAll settings: "..applied,
+    "- Quest and vendor helpers: "..applied,
     "- Map marks: |cffffd100Needs Shortest Path and QuestieDB|r",   -- what it can't do without, when that is missing
-    "- Other addons: "..applied,
+    "- Other addons' setup: "..applied,
     "- Minimap buttons: |cff40ff40On|r",
     "- Party quest sharing: |cff40ff40On|r",
   }, "the first page")
@@ -2624,12 +2915,12 @@ do
     "- quest levels in the quest log",
   }, "Game settings")
   w.next:Click()
-  assert(w.heading._text == "OneForAll settings")
+  assert(w.heading._text == "Quest and vendor helpers")
   reads(w.body._text, {
     'Switched OneForAll to the "LittleTurtle" profile:',
     "- Auto accept and turn in quests", "- Sell junk and repair", "- Loot feed", "- Quest progress on nameplates",
     "Your old profile is still in OneForAll.",
-  }, "OneForAll settings")
+  }, "Quest and vendor helpers")
   -- Map marks, in a world without Shortest Path Forever: its page says what it needs, then what it would do
   w.next:Click()
   assert(w.heading._text == "Map marks" and w.progress._text == "Page 6 of 9")
@@ -2648,7 +2939,7 @@ do
   -- OneForAll without the two functions it works through): what was set, and what was not found.
   -- The page with every addon there is in the block for that feature.
   w.next:Click()
-  assert(w.heading._text == "Other addons" and w.progress._text == "Page 7 of 9")
+  assert(w.heading._text == "Other addons' setup" and w.progress._text == "Page 7 of 9")
   reads(w.body._text, {
     "Set for you in the other addons, so they don't ask:",
     "- Nothing was waiting for an answer.",
@@ -2656,7 +2947,7 @@ do
     "Not set:",
     "- OneForAll's setup window: not in this version of it.",
     "- OneForAll's news popup: not in this version of it.",
-  }, "Other addons")
+  }, "Other addons' setup")
   w.next:Click()
   assert(w.heading._text == "Minimap buttons" and w.progress._text == "Page 8 of 9")
   reads(w.body._text, {
@@ -2769,7 +3060,7 @@ do
   login("Aly", { layout = 2 }); assert(untouched(2) and not intro() and #chat == 0)
   -- opened by hand there, the first page does not claim a setup that was not made
   assert(begins(helpPage("LittleTurtle"), "LittleTurtle has set up nothing on this character. Switch its parts on or off in Options > AddOns > LittleTurtle.\n- Interface layout: |cff999999Off|r\n"), helpPage("LittleTurtle"))
-  assert(begins(helpPage("OneForAll settings"), '|cff999999Off. Switch it on in the options.|r\n\nSwitches OneForAll to the "LittleTurtle" profile:\n'))
+  assert(begins(helpPage("Quest and vendor helpers"), '|cff999999Off. Switch it on in the options.|r\n\nSwitches OneForAll to the "LittleTurtle" profile:\n'))
   -- a step switched on later, from another character, is applied here at the next login: the
   -- window does not open by itself a second time for that
   newWorld(); LittleTurtleDB = { enabled = { Layout = false } }
@@ -3088,7 +3379,7 @@ do
   assert(world.ofa.qol.lmDungeons == nil, "and OneForAll's entrances alone: without OpenMap they are the profile's")
   identical(store().oneforall, { LittleTurtle = { lmFlight = true, lmTransport = true } }, "and their backup alone")
   assert(st("mapmarks").parts.oneforall[1] == "applied" and st("oneforall").status == "applied" and #errors == 0)
-  -- OneForAll settings switched off: back on the earlier profile, where the landmarks go off as
+  -- Quest and vendor helpers switched off: back on the earlier profile, where the landmarks go off as
   -- well; only the one that was on there is saved
   lt("restore oneforall")
   assert(me.ofa.profile == "Default" and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == false)
@@ -3726,7 +4017,7 @@ do
   lt("oneforall")
   assert(world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.lmTransport == false and world.ofa.qol.autoAccept == true and ofaRefreshes == 3, "/lt oneforall leaves the entrances off")
   identical(plain(store()), backups, "and the backups alone"); assert(iconsSet() and st("mapmarks").parts.oneforall[1] == "applied" and #errors == 0)
-  -- OneForAll settings switched off: back on the earlier profile, where the three go off as well
+  -- Quest and vendor helpers switched off: back on the earlier profile, where the three go off as well
   lt("restore oneforall")
   assert(me.ofa.profile == "Default" and world.ofa.qol.lmDungeons == false and world.ofa.qol.lmFlight == false and world.ofa.qol.autoAccept == false)
   identical(store().oneforall, { LittleTurtle = landmarksBackup, Default = landmarksBackup })
@@ -4139,7 +4430,7 @@ do
   login("Aly"); assert(st("layout").status == "applied" and me.activeLayout == 3 and said("installed and activated") and not intro(), "applied by itself once they are there")
 
 
-  -- OneForAll settings ----------------------------------------------------------------------------
+  -- Quest and vendor helpers ----------------------------------------------------------------------------
   -- A later version bundles another profile: two values changed, one new, two gone, another
   -- window alpha. The stored LittleTurtle profile is brought up to date value by value.
   local function profileV2(ns)
@@ -4170,7 +4461,7 @@ do
   assert(stored().qol.sellJunk == false and stored().qol.brandNew == true and stored().qol.duelOn == nil and stored().windowAlpha == 0.8 and stored().qol.lootFeedQuality == 3, "the stored profile is the same as the settings in use")
   assert(me.ofa.profile == "LittleTurtle" and st("oneforall").backup.profile == "Default")
   identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.lootFeedQuality"] = true, ["qol.bagsIgnore"] = true } }, "what is the player's own; the value that is gone is nobody's any more")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: OneForAll settings. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Quest and vendor helpers. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   assert(not intro() and ns.reloadNeeded == true)
   t = page(5)
   assert(t:find("\n\nLeft as you have it:\n- 2 settings you changed in OneForAll.", 1, true), t)
@@ -4720,7 +5011,7 @@ do
   assert(table.concat(ns.order, " ") == "layout keybinds settings oneforall mapmarks", "each feature once, in order, and not forced: "..table.concat(ns.order, " "))
   assert(world.layouts[1].length == #ns.layoutString and bound.H == "INTERACTTARGET" and world.cvars.statusTextDisplay == "NUMERIC" and world.ofa.qol.brandNew == true
     and world.spf.townServices == "important" and icons().unexplored == "dim", "all five are brought up to date")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings, OneForAll settings and Map marks. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings, Quest and vendor helpers and Map marks. /lt help shows the details.", line())
   assert(not intro() and #errors == 0 and ns.reloadNeeded == true, "the help window does not open for an update")
   for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks" }) do assert(status(key) == "applied", key) end
   logout(); login("Aly"); assert(#ns.order == 0 and line() == "" and not intro(), "and the login after it looks at nothing")
@@ -4742,14 +5033,14 @@ do
   newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 }); lt("restore keybinds"); lt("restore mapmarks"); logout()
   newVersion = everythingV2
   login("Aly")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and OneForAll settings. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Quest and vendor helpers. /lt help shows the details.", line())
   assert(equal(bound, defaultBindings) and saves == 0 and equal(world.spf, spfDefaults) and equal(icons(), openMapDefaults) and #painted == 0 and st("keybinds") == nil and st("mapmarks") == nil, "what is switched off is not touched")
   -- one update, one failure and something left as the player has it: still one line
   newVersion = nil; newWorld(); world.addons = copy(withOpenMap); login("Aly", { layout = 2 })
   world.cvars.statusTextDisplay = "PERCENT"; logout()
   newVersion = everythingV2
   login("Aly", { wait = false }); bindingError = "binding exploded"; runTimers(); bindingError = nil
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings, OneForAll settings and Map marks. Keybindings couldn't be brought up to date (binding exploded). What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings, Quest and vendor helpers and Map marks. Keybindings couldn't be brought up to date (binding exploded). What you had changed by hand was left as you have it. /lt help shows the details.", line())
   assert(not intro() and world.spf.townServices == "important" and world.cvars.statusTextDisplay == "PERCENT", "the failure of one does not stop the others")
   -- a character new to LittleTurtle on that version gets its first setup as ever: every line of it, and the window
   login("Bo", { layout = 1 }); assert(intro()._shown and said("this character is set up") and #chat > 1 and me.cvars.lootUnderMouse == "1" and not said("brought up to date"))
@@ -4766,7 +5057,7 @@ do
   OneForAllDB.qol = setmetatable({}, { __index = function(_, key) reads = reads + 1 if reads == 20 then error("oneforall exploded") end return realQol[key] end, __newindex = realQol })
   runTimers(); OneForAllDB.qol = realQol
   assert(#errors == 1 and (status("oneforall")) == "stale" and LittleTurtleDB.account.ours == nil and LittleTurtleDB.account.theirs == nil and st("oneforall").ours == nil, "no half ledger is kept")
-  assert(line():find("OneForAll settings couldn't be brought up to date (oneforall exploded)", 1, true))
+  assert(line():find("Quest and vendor helpers couldn't be brought up to date (oneforall exploded)", 1, true))
   logout(); login("Aly"); assert(line() == "" and #errors == 0 and LittleTurtleDB.account.ours == nil, "not tried again by itself")
   logout(); newVersion = function(ns) ns.oneForAllProfile.qol.brandNew = true end
   login("Aly")
@@ -4917,7 +5208,7 @@ do
     return everything()
   end
   local function later(ns) layoutV2(ns) keysV2(ns) settingsV2(ns) profileV2(ns) marksV2(ns) end
-  local allFive = "brought up to date: Interface layout, Keybindings, Game settings, OneForAll settings and Map marks."
+  local allFive = "brought up to date: Interface layout, Keybindings, Game settings, Quest and vendor helpers and Map marks."
   -- Untouched since the setup: the two end in exactly the same place, ledgers and backups included
   local ledgered = meets(false, later)
   assert(line() == "|cff4fc37aLittleTurtle|r: "..allFive.." /lt help shows the details.", line())
@@ -4959,11 +5250,11 @@ do
     world.ofa.qol.lmTransport = true; world.ofa.qol.lmFlight = true                   -- OneForAll's landmarks
   end
   ledgered = meets(false, later, byHand)
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, OneForAll settings and Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. What you had changed by hand was left as you have it. /lt help shows the details.", line())
   adopted = meets(true, later, byHand)
   identical(adopted, ledgered, "with hand changes, a v2 record ends where a record with a ledger does")
   -- one line, and nothing about what is the player's: v2 never said these were LittleTurtle's
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, OneForAll settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings, Quest and vendor helpers and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   assert(world.cvars.statusTextDisplay == "PERCENT" and world.cvars.xpBarText == "2" and world.cvars.nameplateShowClassColor == "0" and me.cvars.autoLootDefault == "0" and me.cvars.enableMultiActionBars == "1", "the settings changed by hand")
   assert(bound.Z == "MACRO Mine" and bound.G == "MACRO Other" and bound.SPACE == "MACRO Hop" and turtle().tweaked and turtle().length ~= #ns.layoutString and layoutSaves == 0, "the keys, and the edited layout")
   assert(world.ofa.qol.lootFeedQuality == 3 and world.ofa.qol.guildGames == false and world.ofa.qol.tipMouse == false, "the profile's values")
@@ -5314,7 +5605,7 @@ do
   assert(seen["Game settings"]:find("\n\nLeft as you have it:\n- auto-loot\n- enemy nameplates\n- class colours on enemy nameplates\n- and 14 more", 1, true), seen["Game settings"])
   assert(seen["Keybindings"]:find("\n\nLeft as you have it:\n- 1, 2, 3, 4, C, CTRL-Z, E, F, Q, R and 4 more", 1, true), seen["Keybindings"])
   assert(seen["Interface layout"]:find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.\n- This character is on another layout.", 1, true), seen["Interface layout"])
-  assert(seen["OneForAll settings"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["OneForAll settings"])
+  assert(seen["Quest and vendor helpers"]:find("\n\nLeft as you have it:\n- This character is on another profile.\n- 1 setting you changed in OneForAll.", 1, true), seen["Quest and vendor helpers"])
   -- (OneForAll is not among them: the landmark the player switched back on is in the profile the character has left)
   assert(seen["Map marks"]:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie and OpenMap.", 1, true), seen["Map marks"])
   assert(ns.Some({ "a", "b", "c" }, 100) == "a, b, c" and ns.Some({ "a", "b", "c" }, 4) == "a and 2 more" and ns.Some({ "long word" }, 1) == "long word")
@@ -5335,14 +5626,14 @@ do
   tick("LittleTurtle_PartyQuests_enabled", false)
   lt("help"); pagesFit("everything gone wrong at once")
   seen = {}; eachPage(function(heading, text, w) seen[heading] = text; seen[heading.." lines"] = w.body:GetStringHeight() / 15 end)
-  for _, heading in ipairs({ "Interface layout", "Keybindings", "Game settings", "OneForAll settings", "Map marks" }) do
+  for _, heading in ipairs({ "Interface layout", "Keybindings", "Game settings", "Quest and vendor helpers", "Map marks" }) do
     assert(begins(seen[heading], "|cffffd100Couldn't be brought up to date: after the game's default keybindings were looked up") and seen[heading]:find("...|r\n- /lt ", 1, true), heading..": "..seen[heading])
     assert(seen[heading]:find("\n\nLeft as you have it:\n- ", 1, true), heading.." still says what was left")
   end
   assert(seen["LittleTurtle"]:find("\n- Keybindings: |cffffd100Applied, not up to date|r\n", 1, true) and seen["LittleTurtle"]:find("\n- Party quest sharing: |cff999999Off|r", 1, true))
   assert(seen["Keybindings"]:find("\n- Pet/Stance/Totem: Shift + 1 2 3 4 Q E R F\n", 1, true) and seen["Keybindings"]:find("\n- Shift-G: last target\n", 1, true)
     and seen["Keybindings"]:find("\n\nNot bound:\n- 12 keys could not be bound. /lt keybinds tries again.\n\nLeft as you have it:\n- ", 1, true), seen["Keybindings"])
-  assert(seen["OneForAll settings"]:find("\n- The profile: you removed it in OneForAll. /lt oneforall puts it back.\n", 1, true))
+  assert(seen["Quest and vendor helpers"]:find("\n- The profile: you removed it in OneForAll. /lt oneforall puts it back.\n", 1, true))
   assert(seen["Keybindings lines"] >= 29 and seen["Keybindings lines"] <= 31, "the longest page there can be: "..seen["Keybindings lines"].." lines of 31")
   tick("LittleTurtle_PartyQuests_enabled", true)
 
@@ -5471,7 +5762,7 @@ do
   assert(theirs() == nil and st("addons").theirs == nil and st("addons").status == "applied" and status("addons") == "applied")
   identical(LittleTurtleDB, plain(LittleTurtleDB), "all of it plain data")
   -- one line in chat, which says that OpenMap shares the player's place; then the help window
-  assert(#chat == 2 and chat[1]:find("Other addons|r - set up for you: OneForAll, Questie, QuestieTrace, OpenMap, Spoken, Shortest Path and Forever Fishing. "
+  assert(#chat == 2 and chat[1]:find("Other addons' setup|r - set up for you: OneForAll, Questie, QuestieTrace, OpenMap, Spoken, Shortest Path and Forever Fishing. "
     .."OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off.", 1, true) and chat[2]:find("this character is set up", 1, true), table.concat(chat, " | "))
   assert(intro()._shown and ns.reloadNeeded == false, "the help window opens; nothing here wants a reload")
   -- its page: what was set, addon by addon; the sharing said in full, with the way out; what is left
@@ -5491,8 +5782,8 @@ do
     "Left to you:",
     "- Baganator asks once which bag view you want.",
   }
-  reads(helpPage("Other addons"), fullPage, "the page after a new install's first login")
-  assert(helpPage("LittleTurtle"):find("\n- Other addons: |cff40ff40Applied|r\n", 1, true)); pagesFit("Other addons, everything answered")
+  reads(helpPage("Other addons' setup"), fullPage, "the page after a new install's first login")
+  assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff40ff40Applied|r\n", 1, true)); pagesFit("Other addons, everything answered")
   local firstRun = plain({ saved = saved(), db = LittleTurtleDB })
 
   -- The same whichever PLAYER_LOGIN handler the game runs first, LittleTurtle's or the others':
@@ -5534,7 +5825,7 @@ do
   login("Bo")
   identical(shown, { traceLine = 1 }, "the second character"); identical(LittleTurtleDB.account, accountBefore, "the account's backup and ledger as they were")
   assert(me.spoken.Contribute.HideFeedback == true); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } }); identical(st("addons").ours, { ["spoken.HideFeedback"] = true })
-  assert(#chat == 2 and chat[1]:find("Other addons|r - set up for you: Spoken.", 1, true) and not chat[1]:find("OpenMap", 1, true), table.concat(chat, " | "))
+  assert(#chat == 2 and chat[1]:find("Other addons' setup|r - set up for you: Spoken.", 1, true) and not chat[1]:find("OpenMap", 1, true), table.concat(chat, " | "))
   -- a character whose Spoken profile already hides the invitation (a profile shared with a
   -- character that is set up, or the player's own doing): nothing to set, nothing saved
   fresh(); LittleTurtleDB = copy(only)
@@ -5578,9 +5869,9 @@ do
   identical(mine(), { ["sp.whatsNew"] = false, ["ff.Sound_AmbienceVolume"] = 0.2, ["ff.Sound_DialogVolume"] = 0.2, ["om.newsSeen"] = "v0.8.16",
     ["qtk.trackerFontSizeQuest"] = 12, ["qtk.trackerFontSizeObjective"] = 12, ["qtk.trackerFontSizeHeader"] = 14, ["qtk.trackerQuestPadding"] = 8, ["qtk.trackerShowPlayButtons"] = false, ["qtk.trackerWidthRatio"] = 0.16, ["qtk.trackerHeightRatio"] = 0.66 })
   identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false } })
-  assert(chat[1]:find("Other addons|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
+  assert(chat[1]:find("Other addons' setup|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true) and not chat[1]:find("shares", 1, true), chat[1])
   -- its page lists what LittleTurtle did, and says nothing of a sharing that is off
-  reads(helpPage("Other addons"), {
+  reads(helpPage("Other addons' setup"), {
     "Set for you in the other addons, so they don't ask:",
     "- OneForAll: news popup off",
     "- Questie: tracker text sized like the game's, no play buttons",
@@ -5617,7 +5908,7 @@ do
   openTheMap(); assert(shown.openMapShare == nil, "OpenMap does not ask again: the question is answered")
   -- (a level is only looked at in the pass, which runs when something has changed: here it has not)
   assert(mine()["ff.Sound_MusicVolume"] == 0.2 and theirs()["ff.Sound_MusicVolume"] == nil)
-  local page = helpPage("Other addons")
+  local page = helpPage("Other addons' setup")
   assert(page:find("\n- OpenMap: its own map style, what's new quiet\n", 1, true) and not page:find("shares your position", 1, true) and not page:find("Shortest Path: what's new off", 1, true), page)
   assert(page:find("\n\nLeft as you have it:\n- Your changes in OpenMap, Spoken, Shortest Path and Forever Fishing.", 1, true), page)
   assert(page:find("\n- Spoken: welcome skipped\n", 1, true), page)
@@ -5639,7 +5930,7 @@ do
   assert(world.spoken.global.Welcomed == nil and me.spoken.Contribute.HideFeedback == false and world.spf.whatsNew == true and levels() == nil, "Spoken, Shortest Path and Forever Fishing as they were")
   assert(questieResets == 1 and questieThemes == 0 and ns.reloadNeeded == false, "Questie drew again, once, with its own function")
   identical(LittleTurtleDB.account, {}, "no backup and no ledger left"); assert(st("addons") == nil and status("addons") == "off")
-  assert(#chat == 2 and chat[1]:find("Other addons|r - the other addons have back what LittleTurtle had answered for you.", 1, true), table.concat(chat, " | "))
+  assert(#chat == 2 and chat[1]:find("Other addons' setup|r - the other addons have back what LittleTurtle had answered for you.", 1, true), table.concat(chat, " | "))
   -- the next login is a new player's again
   login("Aly"); identical(shown, { ofaWelcome = 1, questieChooser = 1, traceConsent = 1, spokenWelcome = 1, spokenInvite = 1 }, "and they ask again")
   openTheMap(); assert(shown.openMapPreset == 1, "OpenMap too, on its map")
@@ -5713,15 +6004,15 @@ do
   assert(Questie.started == false); lt("enable addons")
   assert(world.questieGlobal.tutorialObjectiveTypeChosen == false and world.questie.iconTheme == "questie" and world.questie.enableObjectives == true and questieThemes == 0, "Questie is left alone while it starts")
   assert(world.ofa.welcomeSeen == "6.0.0" and map().friendsShare == true and world.spoken.global.Welcomed == true, "the others are answered")
-  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Questie's objective question", 1, true) and not helpPage("Other addons"):find("Blizzard objectives", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons' setup"):find("\n\nFollows at your next login:\n- Questie's objective question", 1, true) and not helpPage("Other addons' setup"):find("Blizzard objectives", 1, true), helpPage("Other addons' setup"))
   -- Its tracker is another matter: the values are only read when the tracker is drawn, so they
   -- are written at once, and Questie is not called while it starts. It draws with them when it gets there.
   identical(tracker(), trackerSet, "the tracker's values are written while Questie starts"); assert(trackerUpdates == 0 and trackerShows == nil and ns.reloadNeeded == false, "and Questie is not called")
-  assert(helpPage("Other addons"):find("\n- Questie: tracker text sized like the game's, no play buttons\n", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons' setup"):find("\n- Questie: tracker text sized like the game's, no play buttons\n", 1, true), helpPage("Other addons' setup"))
   intro().close:Click(); runTimers(); assert(shown.questieChooser == 1, "its chooser comes up, this once")
   identical(trackerShows, trackerSet, "the tracker's first draw has them"); assert(trackerUpdates == 0 and not trackerEarly)
   login("Aly"); assert(shown.questieChooser == nil and world.questie.iconTheme == "blizzard" and world.questie.enableObjectives == false and account()["q.iconTheme"].was == "questie", "the next login answers it")
-  assert(helpPage("Other addons"):find("\n- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons\n", 1, true) and not helpPage("Other addons"):find("Follows", 1, true))
+  assert(helpPage("Other addons' setup"):find("\n- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons\n", 1, true) and not helpPage("Other addons' setup"):find("Follows", 1, true))
   -- A login in combat with the game's own objectives switched off: that setting is not changed
   -- in combat, and an answer is not given by half. Questie asks; the other answers are tables
   -- only, and are given.
@@ -5742,7 +6033,7 @@ do
   identical(levels(), { Sound_MusicVolume = 0.1, Sound_AmbienceVolume = 0.15, Sound_DialogVolume = 0.2 }, "the lower of the two, in whole percent")
   assert(levels().Sound_MasterVolume == nil and levels().Sound_SFXVolume == nil, "the master volume and the effects are not written")
   ffOpenBar(); assert(world.cvars.Sound_MusicVolume == "0.1" and world.cvars.Sound_AmbienceVolume == "0.15000000596046" and world.cvars.Sound_DialogVolume == "0.2", "nothing is louder while fishing"); ffCloseBar()
-  assert(helpPage("Other addons"):find("\n- Forever Fishing: music 10%, ambience 15%, dialogue 20% while fishing\n", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons' setup"):find("\n- Forever Fishing: music 10%, ambience 15%, dialogue 20% while fishing\n", 1, true), helpPage("Other addons' setup"))
   -- music switched off altogether stays off; a level between two percent is rounded down, never up
   fresh(); LittleTurtleDB = copy(only); world.cvars.Sound_MusicVolume, world.cvars.Sound_AmbienceVolume = "0", "0.146"; login("Aly")
   assert(levels().Sound_MusicVolume == 0 and levels().Sound_AmbienceVolume == 0.14 and levels().Sound_DialogVolume == 0.2)
@@ -5762,24 +6053,24 @@ do
   end
   login("Aly", { fishing = true })
   identical(levels(), { Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "the channel whose level can't be told is not written"); assert(account()["ff.Sound_MusicVolume"] == nil)
-  assert(helpPage("Other addons"):find("\n\nFollows at your next login:\n- Forever Fishing's sound levels", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons' setup"):find("\n\nFollows at your next login:\n- Forever Fishing's sound levels", 1, true), helpPage("Other addons' setup"))
   intro().close:Click(); logout(); login("Aly", { fishing = true }); assert(levels().Sound_MusicVolume == nil and #chat == 0, "still fishing at the next login: still waiting, and not a word")
   ffOpenBar = realOpen
-  logout(); login("Aly"); assert(levels().Sound_MusicVolume == 0.2 and line():find("brought up to date: Other addons.", 1, true), "the first login that finds the mix released writes it: "..line())
+  logout(); login("Aly"); assert(levels().Sound_MusicVolume == 0.2 and line():find("brought up to date: Other addons' setup.", 1, true), "the first login that finds the mix released writes it: "..line())
   logout(); login("Aly"); assert(#chat == 0)
   -- Its author changes the format of its settings, and its reset drops the levels: LittleTurtle
   -- set them, now they are gone, so they are written again, with one line in chat
   fresh(); LittleTurtleDB = copy(only); login("Aly"); logout(); ffSchema = 7
   login("Aly", { wait = false }); assert(ForeverFishing.db.soundFocusVolumes == nil and ForeverFishing.db.uiSchemaVersion == 7, "its reset")
   runTimers(); identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "written again")
-  assert(line():find("brought up to date: Other addons.", 1, true) and not intro(), line()); identical(account(), backup, "the first backup stands")
+  assert(line():find("brought up to date: Other addons' setup.", 1, true) and not intro(), line()); identical(account(), backup, "the first backup stands")
   logout(); login("Aly"); assert(#chat == 0, "once")
   -- a level the player chose is not a reset: left, at whatever login looks at it
   levels().Sound_DialogVolume = 0.9; logout(); ffSchema = 8; login("Aly")
   identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.2 }, "(its reset took the player's level too: nothing is saved, so 20% again)")
   levels().Sound_DialogVolume = 0.9; levels().Sound_MusicVolume = nil; logout(); login("Aly")
   identical(levels(), { Sound_MusicVolume = 0.2, Sound_AmbienceVolume = 0.2, Sound_DialogVolume = 0.9 }, "one level gone, one chosen: the first is written, the second left")
-  assert(theirs()["ff.Sound_DialogVolume"] == true and line():find("brought up to date: Other addons.", 1, true))
+  assert(theirs()["ff.Sound_DialogVolume"] == true and line():find("brought up to date: Other addons' setup.", 1, true))
   -- once the levels are there, a login with the fishing bar open is like any other: the feature
   -- is not looked at again for it
   fresh(); LittleTurtleDB = copy(only); login("Aly"); local around = st("addons").around; logout()
@@ -5794,7 +6085,7 @@ do
   promptsLogin = function(o) local ff = ForeverFishing ForeverFishing = nil realPrompts(o) ForeverFishing = ff end
   login("Aly"); promptsLogin = realPrompts
   assert(ForeverFishingDB == nil and account()["ff.Sound_MusicVolume"] == nil and #errors == 0)
-  assert(helpPage("Other addons"):find("\n\nNot set:\n- Forever Fishing's sound levels: not in this version of it.", 1, true), helpPage("Other addons"))
+  assert(helpPage("Other addons' setup"):find("\n\nNot set:\n- Forever Fishing's sound levels: not in this version of it.", 1, true), helpPage("Other addons' setup"))
 
   -- Questie's tracker ---------------------------------------------------------------------------
   -- The owner (2026-12-01): "can we make the sizing more like the default tracker?", and of the
@@ -5803,7 +6094,7 @@ do
   -- answers of their own and Questie still starting are above.)
   identical(ns.otherAddons.questieTracker, { trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerShowPlayButtons = false, trackerWidthRatio = 0.16, trackerHeightRatio = 0.66 }, "the seven values, and no other")
   local function qtk(short) return "qtk."..trackerKeys[short] end
-  local function trackerLine() return helpPage("Other addons"):match("\n(%- Questie:[^\n]*)\n") end
+  local function trackerLine() return helpPage("Other addons' setup"):match("\n(%- Questie:[^\n]*)\n") end
   -- An install of the beta (v3-beta1 had the feature, without this): its record exists. The
   -- next login writes the values at PLAYER_LOGIN, Questie draws its tracker with them, and the
   -- pass says its one line. No command, no help window, once.
@@ -5814,7 +6105,7 @@ do
   newVersion = nil; login("Aly", { wait = false })
   identical(tracker(), trackerSet, "a beta record: written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
   runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with them"); assert(trackerUpdates == 0 and #errors == 0)
-  assert(line():find("brought up to date: Other addons. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
+  assert(line():find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
   for short in pairs(trackerKeys) do assert(account()[qtk(short)].was == trackerOwn[short] and mine()[qtk(short)] == trackerSet[short], short.." saved first, and in the ledger") end
   assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
   logout(); login("Aly"); assert(#chat == 0 and trackerUpdates == 0, "once")
@@ -5841,7 +6132,7 @@ do
   logout(); login("Aly")
   identical(tracker(), { quest = 10, objective = 12, header = 20, padding = 8, play = true, width = 0.16, height = 0.66 }, "left as the player has it"); assert(#chat == 0 and trackerUpdates == 0)
   assert(theirs()[qtk("quest")] == true and theirs()[qtk("header")] == true and theirs()[qtk("play")] == true and mine()[qtk("quest")] == nil and mine()[qtk("objective")] == 12 and account()[qtk("quest")].was == 10)
-  assert(trackerLine() == "- Questie: Blizzard objectives" and helpPage("Other addons"):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true), helpPage("Other addons"))
+  assert(trackerLine() == "- Questie: Blizzard objectives" and helpPage("Other addons' setup"):find("\n\nLeft as you have it:\n- Your changes in Questie.", 1, true), helpPage("Other addons' setup"))
   logout(); login("Aly"); assert(world.questie.trackerFontSizeQuest == 10 and #chat == 0, "and at every later login")
   -- /lt addons sets them again, over the player's; the first backup stays; Questie has started,
   -- so it is told through its own function and draws
@@ -5876,7 +6167,7 @@ do
     lt("enable addons")
     identical(tracker(), trackerSet, "Questie's tracker function "..broken..": written"); identical(trackerShows, trackerOwn, "(not drawn yet)")
     assert(#errors == 0 and ns.reloadNeeded == false and trackerUpdates == (broken == "error" and 2 or 0), "no error, no reload: "..broken)
-    assert(trackerLine():find("tracker text sized like the game's, no play buttons", 1, true) and not helpPage("Other addons"):find("Not set", 1, true), helpPage("Other addons"))
+    assert(trackerLine():find("tracker text sized like the game's, no play buttons", 1, true) and not helpPage("Other addons' setup"):find("Not set", 1, true), helpPage("Other addons' setup"))
     lt("disable addons"); identical(tracker(), trackerOwn, "and put back: "..broken); assert(#errors == 0 and ns.reloadNeeded == false and account() == nil)
     questieTracker.Update = kept
   end
@@ -5893,9 +6184,9 @@ do
   -- Questie not there: nothing of it, no error. Arriving later, its tracker is set at that login.
   local noQuestie = copy(everyAddon); noQuestie.Questie = nil
   fresh(noQuestie); LittleTurtleDB = copy(only); login("Aly"); intro().close:Click()
-  assert(world.questie == nil and account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and #errors == 0 and trackerLine() == nil and not helpPage("Other addons"):find("Questie's", 1, true))
+  assert(world.questie == nil and account()[qtk("quest")] == nil and mine()[qtk("quest")] == nil and #errors == 0 and trackerLine() == nil and not helpPage("Other addons' setup"):find("Questie's", 1, true))
   logout(); world.addons.Questie = true; login("Aly")
-  identical(trackerShows, trackerSet, "Questie installed later: its tracker at the next login"); assert(line():find("brought up to date: Other addons.", 1, true), line())
+  identical(trackerShows, trackerSet, "Questie installed later: its tracker at the next login"); assert(line():find("brought up to date: Other addons' setup.", 1, true), line())
   -- gone when the feature is switched off: its values wait for it
   world.addons.Questie = nil; login("Aly"); chat = {}; lt("disable addons")
   assert(said("Questie's tracker text (it is not loaded)") and said("Questie's play buttons (it is not loaded)") and account()[qtk("quest")].was == 10 and world.questie.trackerFontSizeQuest == 12, table.concat(chat, " | "))
@@ -5915,7 +6206,7 @@ do
   fresh(); LittleTurtleDB = copy(only); login("Aly"); world.questie.trackerFontSizeObjective = 11; logout(); newVersion = resized; login("Aly")
   identical(trackerShows, { quest = 12, objective = 11, header = 13, padding = 8, play = true, width = 0.16, height = 0.66 }, "a later version: followed, given back, and the player's left")
   assert(account()[qtk("play")] == nil and mine()[qtk("play")] == nil and mine()[qtk("header")] == 13 and account()[qtk("header")].was == 12 and theirs()[qtk("objective")] == true and trackerUpdates == 0)
-  assert(line():find("brought up to date: Other addons.", 1, true), line()); newVersion = nil
+  assert(line():find("brought up to date: Other addons' setup.", 1, true), line()); newVersion = nil
 
   -- The width, added after v3-beta2 (which set the four sizes and the play buttons): a setting
   -- added to a group that an install already has. Its id is new, so nothing has claimed it: the
@@ -5930,7 +6221,7 @@ do
   newVersion = nil; login("Aly", { wait = false })
   identical(tracker(), trackerSet, "a v3-beta2 record: the width written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
   runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with it"); assert(trackerUpdates == 0 and #errors == 0)
-  assert(line():find("brought up to date: Other addons. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
+  assert(line():find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
   assert(account()[qtk("width")].was == 0.20 and mine()[qtk("width")] == 0.16 and account()[qtk("quest")].was == 10 and theirs() == nil, "saved first, in the ledger, the sizes' backups as they were")
   assert(world.questie.TrackerWidth == 0 and world.questie.TrackerHeight == 0 and account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.66, "the manual size is left; the height, which v3-beta2 did not have either, came with it")
   assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
@@ -5964,7 +6255,7 @@ do
   newVersion = nil; login("Aly", { wait = false })
   identical(tracker(), trackerSet, "a v3-beta3 record: the height written at PLAYER_LOGIN"); assert(trackerShows == nil and #chat == 0)
   runTimers(); identical(trackerShows, trackerSet, "and the tracker is first drawn with it"); assert(trackerUpdates == 0 and #errors == 0)
-  assert(line():find("brought up to date: Other addons. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
+  assert(line():find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true) and not intro(), "one line, the help window shut: "..line())
   assert(account()[qtk("height")].was == 0.50 and mine()[qtk("height")] == 0.66 and account()[qtk("width")].was == 0.20 and mine()[qtk("width")] == 0.16 and account()[qtk("quest")].was == 10 and theirs() == nil, "saved first, in the ledger, the other backups as they were")
   assert(world.questie.TrackerWidth == 0 and world.questie.TrackerHeight == 0, "the manual size is left")
   assert(trackerLine() == "- Questie: Blizzard objectives, tracker text sized like the game's, no play buttons", trackerLine())
@@ -5997,12 +6288,12 @@ do
   -- its one line that the feature was brought up to date. The page then tells of the sharing.
   local noMap = copy(everyAddon); noMap.OpenMap = nil
   fresh(noMap); LittleTurtleDB = copy(only); login("Aly"); intro().close:Click()
-  assert(not helpPage("Other addons"):find("OpenMap", 1, true), "no word of an addon that is not there"); intro().close:Click()
+  assert(not helpPage("Other addons' setup"):find("OpenMap", 1, true), "no word of an addon that is not there"); intro().close:Click()
   logout(); world.addons.OpenMap = true; login("Aly")
   assert(map().presetAsked == true and map().friendsShare == true and account()["om.friendsShare"].was == false and mine()["om.shareAsked"] == true, "answered at the next login")
   openTheMap(); assert(shown.openMapPreset == nil and shown.openMapShare == nil)
-  assert(line():find("brought up to date: Other addons.", 1, true) and not intro(), line())
-  assert(helpPage("Other addons"):find("\n\nOpenMap shares your position, class and level with your guild and with friends who use OpenMap.\n- Switch it off: ", 1, true))
+  assert(line():find("brought up to date: Other addons' setup.", 1, true) and not intro(), line())
+  assert(helpPage("Other addons' setup"):find("\n\nOpenMap shares your position, class and level with your guild and with friends who use OpenMap.\n- Switch it off: ", 1, true))
   logout(); login("Aly"); assert(#chat == 0, "once")
   -- OpenMap is updated: its "what's new" is marked as seen at the load, so it neither says so in
   -- chat nor pulses its button. Not a word from LittleTurtle either. The switch gives it back.
@@ -6029,7 +6320,7 @@ do
   assert(map().friendsShare == false and map().shareAsked == nil and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == nil and not openMapSends(), "the sharing answer is taken back")
   assert(me.spoken.Contribute.HideFeedback == false and st("addons").backup["spoken.HideFeedback"] == nil and st("addons").ours["spoken.HideFeedback"] == nil, "and so is Spoken's setting")
   assert(map().presetAsked == true and world.ofa.welcomeSeen == "6.0.0", "the rest stays")
-  assert(line():find("brought up to date: Other addons. What you had changed by hand was left as you have it.", 1, true), line())
+  assert(line():find("brought up to date: Other addons' setup. What you had changed by hand was left as you have it.", 1, true), line())
   openTheMap(); assert(shown.openMapShare == 1, "OpenMap asks the question LittleTurtle no longer answers")
   logout(); login("Aly"); assert(#chat == 0, "once")
   -- the player had switched the sharing off: a line taken out leaves that alone
@@ -6053,7 +6344,7 @@ do
   identical(trackerShows, trackerSet, "a v2 account: Questie's tracker drawn in the game's sizes at the first login with this version"); assert(trackerUpdates == 0 and account()["qtk.trackerFontSizeHeader"].was == 12)
   now = saved(); for _, part in ipairs({ "ofa", "questie", "questieGlobal", "trace", "openmap", "poi" }) do identical(now[part], chose[part], "a v2 player's own "..part) end
   assert(not openMapSends() and me.spoken.Contribute.HideFeedback == true and world.spf.whatsNew == false and levels().Sound_MusicVolume == 0.2)
-  assert(line():find("Other addons|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true), line())
+  assert(line():find("Other addons' setup|r - set up for you: Questie, Spoken, Shortest Path and Forever Fishing.", 1, true), line())
   logout(); login("Aly"); assert(#chat == 0 and not intro())
 
   -- Never breaks another addon, and never raises an error because one changed --------------------
@@ -6066,7 +6357,7 @@ do
     assert(#errors == 0, what..": an error reached the game: "..tostring(errors[1]))
     assert(world.spf.whatsNew == false or what:find("Shortest Path"), what..": the other prompts are still answered")
     check()
-    local page = helpPage("Other addons")
+    local page = helpPage("Other addons' setup")
     if notSet then assert(page:find("\nNot set:\n", 1, true) and page:find("\n- "..notSet..": not in this version of it.", 1, true), what..": "..page) end
     pagesFit(what); intro().close:Click()
     -- and switching off is as safe
@@ -6113,7 +6404,7 @@ do
   -- none of the addons there, and OneForAll itself gone: nothing happens, and nothing is raised
   fresh({}); LittleTurtleDB = copy(only); login("Aly", { noOneForAll = true })
   assert(#errors == 0 and account() == nil and st("addons").status == "applied")
-  reads(helpPage("Other addons"), { "Set for you in the other addons, so they don't ask:", "- Nothing was waiting for an answer." }, "with no addon at all")
+  reads(helpPage("Other addons' setup"), { "Set for you in the other addons, so they don't ask:", "- Nothing was waiting for an answer." }, "with no addon at all")
   -- a client without the game's timers (gone by LittleTurtle's PLAYER_LOGIN here): OneForAll's
   -- function is put back at once, not held back for good, and nothing errors
   fresh(); LittleTurtleDB = copy(only)
@@ -6125,7 +6416,7 @@ do
   -- The page in its other states ----------------------------------------------------------------
   -- switched off: what it would set, and that the sharing comes with it
   fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly", { wait = false })
-  reads(helpPage("Other addons"), {
+  reads(helpPage("Other addons' setup"), {
     "|cff999999Off. Switch it on in the options.|r",
     "",
     "Sets these in the other addons, so they don't ask:",
@@ -6143,7 +6434,7 @@ do
     "Left to you:",
     "- Baganator asks once which bag view you want.",
   }, "the page while it is switched off")
-  assert(helpPage("LittleTurtle"):find("\n- Other addons: |cff999999Off|r\n", 1, true))
+  assert(helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff999999Off|r\n", 1, true))
   -- The worst there is for its room: every addon there, its page under a status with a long
   -- reason, things of four addons not found, one waiting, and the player's own changes in two.
   fresh(); LittleTurtleDB = copy(only)
@@ -6154,13 +6445,13 @@ do
   login("Aly"); questieChoose("questie"); map().friendsShare = false
   ffOpenBar(); ForeverFishing.db.soundRestore.Sound_MusicVolume = {}; levels().Sound_MusicVolume = nil   -- (a level is gone, and can't be worked out while its bar is open)
   st("addons").updateError = ("an addon said this and that about its settings "):rep(8)
-  local worst = helpPage("Other addons")
+  local worst = helpPage("Other addons' setup")
   assert(worst:find("^|cffffd100Couldn't be brought up to date: ") and worst:find("\n- /lt addons tries again.\n\n", 1, true), worst)
   assert(worst:find("\n\nNot set:\n- OneForAll's setup window: not in this version of it.\n- OneForAll's news popup: not in this version of it.\n- OpenMap's what's new: not in this version of it.\n- and 2 more\n", 1, true), worst)
   assert(worst:find("\n\nFollows at your next login:\n- Forever Fishing's sound levels\n\nLeft as you have it:\n- Your changes in Questie and OpenMap.", 1, true), worst)
   pagesFit("Other addons at its worst")
   eachPage(function(heading, text)
-    if heading ~= "Other addons" then return end
+    if heading ~= "Other addons' setup" then return end
     local lines = intro().body:GetStringHeight() / 15
     assert(lines >= 24 and lines <= 31, "the longest Other addons page: "..lines.." lines of 31")
   end)
@@ -6174,8 +6465,8 @@ do
   -- All six are applied, in order, with Other addons last; its line is one of the six.
   fresh(); login("Aly")
   for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks", "addons" }) do assert(st(key).status == "applied", key.." is "..tostring(st(key).status)) end
-  identical(shown, { traceLine = 1 }); assert(#errors == 0 and #chat == 7 and chat[6]:find("Other addons|r - set up for you: ", 1, true) and intro()._shown, table.concat(chat, " | "))
-  reads(helpPage("Other addons"), fullPage, "the same page with everything on"); pagesFit("a new install, every feature and every addon")
+  identical(shown, { traceLine = 1 }); assert(#errors == 0 and #chat == 7 and chat[6]:find("Other addons' setup|r - set up for you: ", 1, true) and intro()._shown, table.concat(chat, " | "))
+  reads(helpPage("Other addons' setup"), fullPage, "the same page with everything on"); pagesFit("a new install, every feature and every addon")
   identical(mine(), written, "the same answers")
   -- Map marks' page follows what really draws the quests. LittleTurtle's answer to Questie's
   -- chooser: quest givers and turn-ins from Questie, the objectives from the game.
@@ -6218,7 +6509,7 @@ do
   -- and what the switch does; the CurseForge description says what is answered, that OpenMap
   -- shares the player's place and where to stop that, that Baganator still asks, and the sizes.
   for _, words in ipairs({
-    "## Other addons", "`/lt addons`", "marked as seen, and nothing in it is switched on", "\"Blizzard Objectives\"", "data collection: no", "\"OpenMap\", which changes nothing",
+    "## Other addons' setup", "`/lt addons`", "marked as seen, and nothing in it is switched on", "\"Blizzard Objectives\"", "data collection: no", "\"OpenMap\", which changes nothing",
     "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
     "Baganator's welcome is left alone", "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
     "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
@@ -6231,6 +6522,73 @@ do
     "sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
+
+  -- The rename of 2026-12-01: "OneForAll settings" became "Quest and vendor helpers" and "Other
+  -- addons" became "Other addons' setup". Only the name the player reads changed. A character
+  -- that was set up under the old names is not set up again and is told nothing: a title is in no
+  -- signature, no revision, no ledger and no saved setting.
+  local oldTitles = { oneforall = "OneForAll settings", addons = "Other addons" }
+  local newTitles = { oneforall = "Quest and vendor helpers", addons = "Other addons' setup" }
+  local function oldNames(ns) for key, title in pairs(oldTitles) do ns.features[key].title = title; ns.features[key].module.title = title end end
+  fresh(); newVersion = oldNames; login("Aly")
+  assert(helpPage("LittleTurtle"):find("\n- OneForAll settings: |cff40ff40Applied|r\n- Map marks: ", 1, true) and helpPage("LittleTurtle"):find("\n- Other addons: |cff40ff40Applied|r\n", 1, true), "set up under the old names")
+  intro().close:Click()
+  for _, feature in ipairs(ns.featureOrder) do assert(st(feature.key).status == "applied", feature.key) end
+  logout()
+  local savedBefore, ofaBefore, questieBefore = plain(copy(LittleTurtleDB)), plain(copy(world.ofa)), plain(copy(world.questie))
+  -- the version with the new names
+  newVersion = nil
+  local applies, realApply = {}, {}
+  login("Aly", { wait = false })
+  for _, feature in ipairs(ns.featureOrder) do
+    realApply[feature] = feature.apply
+    feature.apply = function(...) applies[#applies+1] = feature.key return realApply[feature](...) end
+  end
+  chat = {}; runTimers()
+  for _, feature in ipairs(ns.featureOrder) do feature.apply = realApply[feature] end
+  assert(#applies == 0, "nothing is applied again for a new name: "..table.concat(applies, " "))
+  assert(#chat == 0 and not intro() and #errors == 0, "and nothing is said: "..table.concat(chat, " | "))
+  for key, title in pairs(newTitles) do assert(ns.features[key].title == title and ns.features[key].module.title == title) end
+  for _, feature in ipairs(ns.featureOrder) do
+    local was = savedBefore.chars["Aly-Realm"].features[feature.key]
+    assert(st(feature.key).sig == was.sig and st(feature.key).rev == was.rev and st(feature.key).around == was.around and st(feature.key).status == "applied", feature.key.." is the same record")
+  end
+  logout()
+  identical(plain(copy(LittleTurtleDB)), savedBefore, "the saved data is what it was")
+  identical(plain(copy(world.ofa)), ofaBefore, "OneForAll's too"); identical(plain(copy(world.questie)), questieBefore, "and Questie's")
+  -- neither name is anywhere in what is saved, so there is nothing to carry over
+  local function holds(value, text)
+    if type(value) == "string" then return value:find(text, 1, true) ~= nil end
+    if type(value) ~= "table" then return false end
+    for k, v in pairs(value) do if holds(k, text) or holds(v, text) then return true end end
+    return false
+  end
+  for _, title in ipairs({ "OneForAll settings", "Other addons", "Quest and vendor helpers", "Other addons' setup" }) do
+    assert(not holds(LittleTurtleDB, title), "a title is saved: "..title)
+  end
+  -- what does not change with the name: the keys, the modules, the commands
+  identical({ ns.features.oneforall.module.name, ns.features.addons.module.name, ns.features.oneforall.key, ns.features.addons.key }, { "OneForAllSetup", "OtherAddons", "oneforall", "addons" })
+  assert(ns.commands.oneforall and ns.commands.addons and LittleTurtleDB.enabled.OneForAllSetup == true and LittleTurtleDB.enabled.OtherAddons == true)
+  -- where the new names show: the help window's first page and page titles, the chat lines, /lt list
+  login("Aly")
+  assert(helpPage("LittleTurtle"):find("\n- Quest and vendor helpers: |cff40ff40Applied|r\n- Map marks: ", 1, true) and helpPage("LittleTurtle"):find("\n- Other addons' setup: |cff40ff40Applied|r\n", 1, true))
+  helpPage("Quest and vendor helpers"); helpPage("Other addons' setup"); intro().close:Click()
+  chat = {}; lt("disable oneforall"); assert(said("Quest and vendor helpers switched off.")); lt("enable OneForAllSetup"); assert(said("Quest and vendor helpers switched on."))
+  chat = {}; lt("list")
+  assert(said("   OneForAllSetup [|cff40ff40on|r] - Quest and vendor helpers: Sets up the OneForAll addon") and said("   OtherAddons [|cff40ff40on|r] - Other addons' setup: Answers the other addons' first-time questions"), table.concat(chat, " | "))
+  assert(said("   MinimapButtons [|cff40ff40on|r] - Minimap buttons: Tidies") and said("   Layout [|cff40ff40on|r] - Interface layout: Arranges"))
+  for _, text in ipairs(chat) do assert(not text:find("OneForAll settings", 1, true) and not text:find("Other addons:", 1, true), text) end
+  -- and a later version of one of the two is said under its new name
+  newVersion = function(ns) ns.otherAddons.questieTracker.trackerFontSizeHeader = 13 end
+  logout(); chat = {}; login("Aly"); assert(#chat == 1 and chat[1]:find("brought up to date: Other addons' setup. /lt help shows the details.", 1, true), table.concat(chat, " | "))
+  newVersion = nil
+  -- the docs carry the new names and none of the old
+  for _, doc in ipairs({ readme, curseforge }) do
+    assert(doc:find("Quest and vendor helpers", 1, true) and doc:find("Other addons' setup", 1, true))
+    assert(not doc:find("OneForAll settings", 1, true) and not doc:find("Other addons[^']"), "an old name is left in the docs")
+  end
+  assert(readme:find("\n## Quest and vendor helpers\n", 1, true) and readme:find("| Modifier keys [Change] | Opens the Keybindings page |", 1, true) and readme:find("`/lt debug` switches them", 1, true))
+  assert(curseforge:find("\n## About this addon\n[^#]*$"), "About this addon stays the last section")
 
   say("ADDONS OK")
 end

@@ -24,7 +24,8 @@ ns.keybindData = {
     modifiers = { "NONE", "CTRL", "SHIFT", "ALT" },
     modifierNames = { NONE = "None", CTRL = "Ctrl", SHIFT = "Shift", ALT = "Alt" },
 
-    -- The sections, in the order the options panel shows them. `command` is the binding command
+    -- The sections, in the order the options show them (their dropdowns read as `help.sections`
+    -- names them, not as `label` here: a label is inside the signature and stays as it is). `command` is the binding command
     -- with %d for the button number, and `keys` the key for each button (see the two lists above).
     -- The `extra` section has no command of its own: it follows the character's class (see
     -- extraBars below). Its keys are the bar's buttons; the rest of its layer carries the

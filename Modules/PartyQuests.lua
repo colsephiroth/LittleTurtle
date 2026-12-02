@@ -5,7 +5,7 @@
 -- directly from a mouse click, never from an event or a timer, and never in combat. So accepted
 -- quests are queued and a small "Share" button appears; each click shares one quest.
 --
--- Sharing is the module's own switch: "Enable" under Party quest sharing in the options, and the
+-- Sharing is the module's own switch: "Share quests with my party" in the options, and the
 -- right-click on its minimap button (the owner, 2026-12-01: "the minimap button for party quest
 -- sharing should toggle whether it's active on right click"). Both write the same saved value,
 -- which is one for the account like every module's.
@@ -21,12 +21,12 @@ local _, ns = ...
 
 local M = ns:NewModule("PartyQuests", {
     title = "Party quest sharing",
+    label = "Share quests with my party",
     desc = "Offers the quests you accept to your party with one click. Right-clicking its question mark button switches it on or off too.",
     defaultEnabled = true,
-    order = 50, -- a section of its own on the options panel, after Setup
     options = {
-        { key = "active", name = "Share button when you accept a quest", tooltip = "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests.", default = true },
-        { key = "minimap", name = "Minimap button", tooltip = "Show the yellow question mark button. It stays, dimmed, while sharing is off.", default = true },
+        { key = "active", name = "Share button on new quests", tooltip = "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests.", default = true },
+        { key = "minimap", name = "Question mark button", tooltip = "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off.", default = true },
     },
 })
 
@@ -240,11 +240,11 @@ local function SayOff()
         or "sharing is off. Switch it on in the options (/lt).")
 end
 
--- The right-click: the module's switch, the same one as "Enable" in the options. One line in
--- chat says where it stands now.
+-- The right-click: the module's switch, the same one as "Share quests with my party" in the
+-- options (an open options page follows: ns:SetModuleEnabled). One line in chat says where it
+-- stands now.
 function M:Toggle()
     ns:SetModuleEnabled(self, not self.enabled)
-    ns:RefreshSwitch(self) -- the checkbox on an open options panel follows
     self:Print(self.enabled and "switched on." or "switched off.")
 end
 

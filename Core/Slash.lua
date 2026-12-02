@@ -5,7 +5,7 @@ local function ListModules()
     ns:Print("modules:")
     for _, module in ipairs(ns.moduleOrder) do
         local state = module.enabled and "|cff40ff40on|r" or "|cffff4040off|r"
-        print(("   %s [%s] - %s"):format(module.name, state, module.desc))
+        print(("   %s [%s] - %s: %s"):format(module.name, state, module.title, module.desc))
     end
 end
 

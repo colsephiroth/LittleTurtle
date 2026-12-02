@@ -31,11 +31,13 @@ local D = ns.minimapButtons
 
 local M = ns:NewModule("MinimapButtons", {
     title = "Minimap buttons",
-    desc = "Keeps the other addons' minimap buttons behind the turtle button. Left-click it to see them. Off: every button goes back to where it was.",
+    -- On the options page its switch sits under the turtle's checkbox: without the turtle
+    -- nothing is collected.
+    label = "Keep other buttons behind it",
+    desc = "Tidies the other addons' minimap buttons away behind the turtle. Left-click the turtle to see them. Off: every button goes back to where it was.",
     defaultEnabled = true,
-    order = 45, -- a section of its own on the options panel, before Party quest sharing
     options = {
-        { key = "button", name = "Turtle button on the minimap", tooltip = "Show the turtle button. Right-click it for these options. Hidden: the other buttons stay on the minimap.", default = true },
+        { key = "button", name = "Turtle button", tooltip = "Shows the turtle button on the minimap. Right-click it to open this page.", default = true },
     },
 })
 

@@ -87,8 +87,6 @@ local M = ns:NewModule("MapMarks", {
     title = "Map marks",
     desc = "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 45,
 })
 
 local function InCombat()

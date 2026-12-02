@@ -14,10 +14,8 @@ local KEY = "settings"
 
 local M = ns:NewModule("GameSettings", {
     title = "Game settings",
-    desc = "Shows action bars 2 and 3 and sets the LittleTurtle game options. Off: the values you had before come back.",
+    desc = "Shows action bars 2 and 3 and turns on handy options such as auto-loot. Off: the values you had before come back.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 30,
 })
 
 local function SetVar(name, value)

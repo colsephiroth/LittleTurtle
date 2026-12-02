@@ -7,7 +7,6 @@
 --       title = "Example",
 --       desc = "What it does, shown as the tooltip in settings.",
 --       defaultEnabled = true,
---       order = 60,                       -- optional: its place on the options panel, see below
 --       options = {
 --           { key = "loud", name = "Be loud", tooltip = "...", default = false },
 --       },
@@ -22,19 +21,11 @@
 --   get, set functions that read and write the value, for an option the module keeps itself
 --            (get() returns it, set(value) takes the new one). Then nothing is put in self.db.
 --
--- Where the module sits on the options panel (Core\Settings.lua), which is split into sections
--- under headers:
---   section  (for example section = "Setup") the header the module's on/off checkbox and its
---            options go under. Modules that name the same section share it. Left out, the module
---            gets a section of its own, headed by its title: its checkbox there reads "Enable"
---            and its options go by their own names. In a shared section the checkbox reads as the
---            title and each option as "Title: option", so a module with options is clearest in a
---            section of its own.
---   optionsSection  a header of their own for the module's options, when its checkbox sits in a
---            shared section. It comes right after the section the checkbox is in.
---   order    a number; modules are placed lowest first, and a section sits where its first
---            module does. Modules that share a number, or have none (they come last), keep the
---            order the .toc lists them in.
+-- Where the module sits on the options page is written down in Core\Settings.lua (PAGE). A
+-- module that is not listed there comes last, under a header that is its title: its checkbox
+-- reads "Enable" and its options sit under it, by their own names. One more field for a module
+-- that is listed:
+--   label    what its on/off checkbox reads on the options page, when that is not its title.
 --
 -- A module that changes something the game keeps (layout, bindings, settings) is a setup feature:
 -- it also calls ns:RegisterFeature, and its on/off switch then applies it or puts back what was
@@ -62,9 +53,7 @@ function ns:NewModule(name, info)
         title = info.title or name,
         desc = info.desc or "",
         defaultEnabled = info.defaultEnabled ~= false,
-        section = info.section or info.title or name,
-        optionsSection = info.optionsSection,
-        order = info.order or math.huge,
+        label = info.label,
         options = info.options or {},
         enabled = false,
     }, ModuleProto)
@@ -133,6 +122,8 @@ function ns:SetModuleEnabled(module, enabled)
     if module.feature then
         self:SyncFeature(module.feature, "switch")
     end
+    -- An open options page follows: the checkbox, and the rows that are grey while it is off.
+    if self.RefreshSwitch then self:RefreshSwitch(module) end
 end
 
 function ns:EnableSavedModules()

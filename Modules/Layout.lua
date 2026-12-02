@@ -20,10 +20,8 @@ local LAYOUT_NAME = "LittleTurtle"
 
 local M = ns:NewModule("Layout", {
     title = "Interface layout",
-    desc = "Switches this character to the \"LittleTurtle\" layout in Edit Mode. Off: back to the layout you had before.",
+    desc = "Arranges the action bars and frames on your screen. Off: back to the layout you had before.",
     defaultEnabled = true,
-    section = "Setup",
-    order = 10,
 })
 
 -- Edit Mode's layouts arrive from the server during login, and the game announces them with an
