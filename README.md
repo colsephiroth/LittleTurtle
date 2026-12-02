@@ -463,12 +463,6 @@ Good to know:
 
 ## Map marks
 
-OpenMap sends each new pin and its note to your party or raid and adds pins they share.
-To turn either off, open OpenMap's menu and choose **Pins and quill**. The game and OpenMap
-coordinate displays are off. Shortest Path's arrow shows both time and distance, and its
-journey tracker starts locked at the top left.
-
-
 Several of the addons draw the same marks. The Map marks step gives each kind one source:
 
 | Mark | Drawn by |
@@ -476,7 +470,7 @@ Several of the addons draw the same marks. The Map marks step gives each kind on
 | Town services: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
 | Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
 | Quest givers and turn-ins, on the map and the minimap | Questie |
-| Quest objectives on the map | The game, after the "Blizzard Objectives" answer that the Other addons' setup step gives to Questie's first question. Questie, where you picked its own |
+| Quest objectives on the map | The game's objective areas and Questie's objective icons, both (see Quest objectives below) |
 | Quest progress on nameplates | OneForAll |
 | Dungeon and raid entrances | OpenMap when it is installed, otherwise OneForAll |
 | Zone transitions, library books, guild members | OneForAll |
@@ -500,8 +494,9 @@ What the step sets for that, addon by addon:
   - its quest icons on nameplates off, while OneForAll draws its own quest marks there
   - low-level quests shown ("Show all low level quests" in its General options). Their "!" is
     grey
-  - nothing else of Questie's is touched. Its other quest marks on the map stay as they are, and
-    so does its icon on the target frame
+  - these go into Questie's "LittleTurtle" profile while the Other addons' setup step is on (see
+    there), and into the profile in use while it is off
+  - its icon on the target frame is not touched
   - its quest icons on the map are drawn on top of the other marks (no setting: see below)
 - **OneForAll**
   - its flight master landmarks off
@@ -511,6 +506,13 @@ What the step sets for that, addon by addon:
   - its icons for flight masters, boats, zeppelins and guild members off
   - its dungeon and raid entrances on
   - unexplored areas hidden
+  - and thirteen of its menu's own choices (see OpenMap's own settings below)
+- **The game's coordinates**
+  - on the map for you and for the cursor, and at the minimap: off (see Coordinates below)
+- **Shortest Path Forever's guidance**
+  - the arrow's label: "both", the time left and the distance
+  - the journey tracker loose at the top left of the screen, and locked (see The journey
+    tracker below)
 
 Why it is split this way:
 
@@ -523,7 +525,7 @@ Why it is split this way:
   the game's, and so do Questie's and OneForAll's.
 - OpenMap's own townsfolk icons are off unless you switch them on in its menu.
 - What stays OpenMap's, because nothing else draws it: friends on the map, your party across the
-  whole map, your own arrow, the coordinates, the zone levels in its hover text and its map pins.
+  whole map, your own arrow, the zone levels in its hover text and its map pins.
 - OpenMap's entrances show a level range and open its own map of the dungeon when clicked. So with
   OpenMap its entrances are on and OneForAll's are off. Without OpenMap, OneForAll draws them as
   before and its setting is not touched.
@@ -596,9 +598,76 @@ Quest icons on top:
 
 Quest objectives:
 
+- Both draw them: the game its objective areas, Questie its objective icons, in a colour per
+  quest. The owner uses both.
+- Until 2026-12-02 LittleTurtle gave Questie's "Blizzard Objectives" answer, which switched
+  Questie's icons off. An install from then gets Questie's icons back at its next login, where
+  they are still as LittleTurtle had set them.
 - The help window's Map marks page reads who draws them, from Questie's settings and the game's:
   the game, Questie, both or neither.
-- You can change it at any time under Icons in Questie's options.
+- You can change it at any time under Icons in Questie's options ("Objectives"), and the game's
+  areas under Options > Interface.
+
+OpenMap's own settings:
+
+| In OpenMap's menu | Set to |
+| --- | --- |
+| Your arrow over everything | on |
+| Quests from every zone | off |
+| Say when OpenMap has an update | off |
+| Send new pins to group | on. See Pins shared with your group |
+| Auto-add group's pins | on. See Pins shared with your group |
+| Coordinates | off |
+| Other addons' icons rest while zooming | on |
+| Fade while moving | 80% |
+| Soften and add paper grain | on |
+| When reopening the map | Center on player, keep zoom |
+| Show places to explore | on |
+| OpenMap's minimap button | on. The turtle button collects it like any other |
+| Responsive ocean & border | on |
+
+- They are the owner's own choices in OpenMap's menu. Each is saved first and goes back when
+  Map marks is switched off. One you change in OpenMap's menu is yours and is left.
+- "Show places to explore" draws a gold outline and a pin for each part of a zone you have not
+  found yet. Unexplored areas themselves stay hidden.
+- With "Say when OpenMap has an update" off, OpenMap also stops adding its version number to
+  what it sends to your group, guild and friends.
+
+Pins shared with your group:
+
+- "Send new pins to group" is on. When you drop a pin on OpenMap's map and close its card, OpenMap
+  sends it to everyone in your party or raid: where it is, its colour and the note you typed. It
+  tells you in chat each time.
+- "Auto-add group's pins" is on. Pins that members of your party or raid send are added to your
+  pins without asking.
+- Nothing is sent outside a party or raid, and only pins you drop from then on.
+- To switch either off: OpenMap's menu > More > Sharing. OpenMap's menu is its button on the map,
+  or `/openmap`. LittleTurtle leaves it off after that.
+
+Coordinates:
+
+- The owner wants none anywhere. Off: OpenMap's coordinate bar, the game's own coordinates on
+  the map (yours and the cursor's) and at the minimap, and Questie's on the map (in its
+  profile, see Other addons' setup).
+- OpenMap holds the game's two map coordinates off by itself while its own bar shows, and keeps
+  your values aside. LittleTurtle switches the game's off only after OpenMap has let go, so what
+  it saves is your value.
+- If OpenMap has not let go yet (its map is not built), the two wait for your next login.
+  LittleTurtle says so in chat.
+- To have them back and keep the rest: Options > Interface > Map Coordinates, or "Coordinates"
+  in OpenMap's menu. LittleTurtle leaves a setting that you changed.
+
+The journey tracker:
+
+- Shortest Path Forever lists your journey in a column that the Forever addons share. It
+  normally hangs under the quest tracker.
+- The step puts it at the top left of the screen and locks it, so a drag on its header no
+  longer moves it. It is done through the tracker's own functions.
+- To move it: Shortest Path's settings > Guidance > Tracker > "Lock the tracker" off, then drag
+  a header. LittleTurtle leaves a place you chose.
+- Switching Map marks off puts it back under the quest tracker, or where you had dragged it,
+  and unlocks it if it was unlocked.
+- "Only my professions" is not set.
 
 OpenMap's first question ("Choose your map"):
 
@@ -620,35 +689,30 @@ you switch them on in Questie's own menu:
 
 ## Other addons' setup
 
-Questie uses an account profile named **LittleTurtle**. Setup keeps a profile you already
-created under that name and remembers each character's previous selection. Turn off
-Other addons' setup or use Questie's Profiles tab to go back. The bundled profile shows both
-Blizzard and Questie objectives, hides map coordinates, and keeps the tracker on the right
-with quests from your current zone on versions that support that filter.
-
-
 The addons LittleTurtle installs each greet a new player with a window, a question or a line in
-chat. The Other addons' setup step answers them before they are asked. It also sets two things nobody
-asks about: Forever Fishing's sound levels and the look of Questie's quest tracker:
+chat. The Other addons' setup step answers them before they are asked. It also sets things nobody
+asks about: Forever Fishing's sound levels, a few of Spoken's settings, and a profile each for
+Questie and Baganator:
 
 | Addon | What it would show or do | What LittleTurtle sets |
 | --- | --- | --- |
 | OneForAll | Its setup window, a few seconds after login | The window is marked as seen, and nothing in it is switched on. Its "Recommended settings" button would undo parts of LittleTurtle's setup. `/ofa setup` opens it |
 | OneForAll | "Noteworthy changes", after an update | It does not open by itself. `/ofa news` opens it |
-| Questie | "Welcome to Questie": how to show quest objectives | Blizzard objective areas and Questie objective icons. Without the profile API, the "Blizzard Objectives" preset |
+| Questie | "Welcome to Questie": how to show quest objectives | Marked as answered. The game keeps drawing its objective areas, and Questie draws its objective icons too (Blizzard objectives and Questie's, both) |
 | QuestieTrace, which comes with Questie | A question: may it collect gameplay data? | data collection: no. `/qlt consent` asks again |
 | OpenMap | "Choose your map", the first time the map opens | "OpenMap", which changes nothing |
 | OpenMap | "Share where you are", the next time | Yes. See below |
 | OpenMap | "What's new" in chat and a pulsing button, after an update | Marked as seen |
 | Spoken | "Welcome to Spoken" | Marked as seen |
 | Spoken | An invitation in chat to rate voices, at every login | Hidden |
-| Spoken | Narration and subtitle layout | Read quest lines once per account, hide map stories and previously found places, stop books on close, and lock subtitles above the cast bar |
+| Spoken | Reads a quest's lines again on every character | "Read Quest Lines Once per Account" on |
+| Spoken | A story panel beside the map, and places you found before read out again | "Show Story Beside Map" off, "Include Places Found Before" off |
+| Spoken | Keeps reading a book after you close it | "Stop When Book Closes" on |
+| Spoken | Its subtitles sit over the party frames of LittleTurtle's layout, and can be dragged by accident | Moved up, above the cast bar, and "Lock Position" on |
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
-| Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |
-| Questie | Its tracker may get as wide as 20% of the screen before a line wraps | 15% in the named profile, with the focus buttons hidden to give objective text more room |
-| Questie | Its tracker may get as tall as 50% of the screen before it scrolls | 60%: it ends with a gap above the bars at the bottom of the screen |
-| Questie | A play button before each quest in its tracker, while Spoken is loaded | No play buttons |
+| Questie | Everything on its own defaults | A profile called "LittleTurtle". See Questie's profile |
+| Baganator | One grid of bags, on its own defaults | A profile called "LittleTurtle". See Baganator |
 
 Location sharing:
 
@@ -658,6 +722,67 @@ Location sharing:
   from inside a dungeon, raid or battleground.
 - To switch it off: OpenMap's menu > More > Sharing > "Share where you are". OpenMap's menu is its
   button on the map, or `/openmap`. LittleTurtle leaves it off after that.
+
+Questie's profile:
+
+- LittleTurtle makes a Questie profile called "LittleTurtle", once for the account, and switches
+  each character to it. Your old profile stays in Questie's list, as it was.
+- What the profile sets, in the words of Questie's options:
+
+  | Questie's option | Set to |
+  | --- | --- |
+  | Show Map Coordinates | off |
+  | Objectives (under "Show icons for...") | on |
+  | Unique Map Icon Colors, Unique Minimap Icon Colors | on |
+  | Hide Icons on Continent Map | on |
+  | Hide Icons in Unexplored Areas | on |
+  | Party members' quest objectives | off |
+  | Follow Blizzard Super Tracking | on |
+  | Only Show Quests In Current Zone | on (Questie 12.17.0 and later; an older one has no such option) |
+  | Hide Completed Quest Objectives | on |
+  | Objective Color | White and Green |
+  | Objective Sorting | By Proximity |
+  | Hide Tracker Sizer | on |
+  | Show Quest Focus Buttons | off |
+  | Show Play Buttons | off |
+  | Fade the tracker's minimise and maximise buttons | on |
+  | Text sizes | quest titles and objectives 12 (Questie's own 10), the header 14 (12), 8 between quests (4): the sizes of the game's tracker |
+  | Tracker Width Ratio | 15% (Questie's own 20%) |
+  | Tracker Height Ratio | 60% (Questie's own 50%) |
+
+- Map marks adds its own to the same profile: the low-level quests, three kinds of townsfolk
+  pins off, and Questie's nameplate icons off (see Map marks).
+- Not in the profile: where the tracker is, a size you dragged it to, Questie's minimap button
+  and its text on the data bar. They start on Questie's own defaults: the tracker on the right.
+- The switch happens a few seconds after login, once Questie has finished starting. On a new
+  install that can take a minute, while Questie builds its database. Until then Questie shows
+  its own defaults.
+- It needs no reload. Questie redraws by itself.
+- A profile called "LittleTurtle" that you made yourself is joined as it is. Nothing is written
+  into it.
+- A later LittleTurtle with another value changes it in the profile where the value is still
+  as LittleTurtle wrote it. What you changed in the profile stays.
+- A character you move to another profile in Questie's Profiles tab stays there. LittleTurtle,
+  Map marks included, then writes nothing of Questie's on that character.
+- `/lt addons` sets every value of the profile again and puts the character back on it.
+- To get back: switch Other addons' setup off. A character that is still on the profile goes back
+  to the one it was on. The "LittleTurtle" profile stays in Questie's list as your own: switched
+  on again, LittleTurtle joins it and no longer changes it.
+- Coming from a v3 beta or from v2: those wrote into the profile you were using (the tracker's
+  sizes, the play buttons, "Blizzard Objectives", the townsfolk pins). Each of those goes back to
+  what it was when the character moves to the new profile, where it still holds what LittleTurtle
+  wrote. What you changed there yourself stays.
+
+Spoken:
+
+- "Read Quest Lines Once per Account" is one setting for the account. The story panel, the places
+  found before, the books and the lock are kept per Spoken profile, which by default is the
+  character's own: each character gets them at its first login.
+- The subtitles are moved to just above the cast bar, so they no longer cover the party frames
+  of LittleTurtle's layout. That is one place for the account. It is only set while you have
+  not dragged them yourself, and a place you drag them to later is left.
+- To move them: Spoken's options > "Lock Position" off, then drag.
+- Spoken's other narrator styles (the small and the large window) are not touched.
 
 Baganator:
 
@@ -678,9 +803,10 @@ Baganator:
 - A later character is pointed at the profile that is there. That shows after a reload, and the
   help window offers one.
 - A profile called "LittleTurtle" that you made yourself is used as it is. Nothing is written
-  into it.
+  into it, also not by `/lt addons`.
 - The profile is yours once it is made. An update of LittleTurtle does not change it.
-- `/lt addons` makes the profile again from LittleTurtle's values, over your changes in it.
+- `/lt addons` makes the profile again from LittleTurtle's values, over your changes in it, where
+  LittleTurtle made it.
 - To get back: switch Other addons' setup off. A character that is still on the profile goes back
   to the one it was on, after a reload. Or pick a profile yourself in Baganator's settings, under
   "Profiles". The "LittleTurtle" profile stays in that list.
@@ -693,7 +819,8 @@ Baganator:
 Left alone:
 
 - The "a newer version is available" notices of OneForAll and OpenMap.
-- Questie's font family, tracker background, and position stay on its own defaults in the named profile.
+- The rest of Questie's tracker: its fonts, colours, background, place, and a size you dragged it
+  to yourself.
 - The round buttons before each quest in Questie's tracker. They are smaller than the game's (15
   against 20) and follow the title's text size. Questie has no setting for them alone.
 - QuestieTrace says in chat at every login that data collection is disabled. It has no setting
@@ -706,18 +833,18 @@ Good to know:
 - The other addons decide while the game logs you in, so these answers are given earlier than
   LittleTurtle's other steps: when the game loads LittleTurtle, and at login. Forever Fishing's
   levels are set with the other steps, a few seconds after the world has loaded.
-- Questie switches profiles after it finishes starting. Without the profile API, a tracker value is
-  only set while it is on Questie's own default.
+- Spoken's settings are written at login too. Questie's profile follows once Questie has started,
+  and Baganator's with the other steps.
 - To get the play buttons back: Questie's options > Tracker > "Show Play Buttons". The sizes are
   on the same page, and so are the width ("Tracker Width Ratio") and the height ("Tracker Height
   Ratio").
 - The width is a share of the screen, so it is not the same on every screen:
-  - Questie takes 76 off it for its buttons and margins. The rest is the room for an objective.
-    The game's tracker has about 230 there.
-  - 16:9 (a UI 1920 wide, as at 1920 x 1080 without a UI scale): 307, so 231 for an objective.
-    Questie's own 20% gave 308.
-  - 16:10 at the same height: 276, so 200. A little narrower than the game's.
-  - 21:9 at the same height: 410, so 334. Still wider than the game's, and Questie's slider
+  - 15% is as narrow as Questie's slider goes. Until 2026-12-02 LittleTurtle set 16%.
+  - Questie takes 76 off it for its buttons and margins, and 17 less with the focus buttons
+    off: 59. The rest is the room for an objective. The game's tracker has about 230 there.
+  - 16:9 (a UI 1920 wide, as at 1920 x 1080 without a UI scale): 288, so 229 for an objective.
+  - 16:10 at the same height: 259, so 200. A little narrower than the game's.
+  - 21:9 at the same height: 384, so 325. Still wider than the game's, and Questie's slider
     stops at 15%.
   - A larger UI scale makes it narrower in the same way, a smaller one wider.
   - A tracker you sized by dragging keeps that size. The width is not used for it.
@@ -743,10 +870,12 @@ Good to know:
 - An answer you change later is yours. LittleTurtle leaves it, and the help window names the addon
   under "Left as you have it".
 - `/lt addons` answers what is still open and sets the settings again, also where you changed
-  them: Forever Fishing's levels, Spoken's invitation, Shortest Path's notice, and the sizes and
-  play buttons of Questie's tracker, with its width and height. A question you answered yourself is never answered again.
-- The answers are for the whole account. Spoken's invitation is the exception: Spoken keeps it per
-  profile, so each character gets it at its first login.
+  them: Forever Fishing's levels, Spoken's invitation and its four settings, Shortest Path's
+  notice, and every value of Questie's profile. Spoken's subtitles stay where you dragged them.
+  A question you answered yourself is never answered again.
+- The answers are for the whole account. Spoken's invitation, its story panel, places, books and
+  lock are the exception: Spoken keeps them per profile, so each character gets them at its
+  first login. Which Questie and Baganator profile a character is on is the character's too.
 - Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your
   own level. Its boost of the sound effects and the master volume are not touched. A level you
   choose in Forever Fishing is left alone.
@@ -754,8 +883,8 @@ Good to know:
   LittleTurtle writes them again at your next login.
 - If an addon changes so that LittleTurtle no longer finds what it needs, that one answer is
   skipped. The help window lists it under "Not set", and nothing else is affected.
-- Which answers are given is a list in `Modules\OtherAddonsData.lua`. The Baganator profile is in
-  `Modules\OtherAddonsBaganatorData.lua`.
+- Which answers are given is a list in `Modules\OtherAddonsData.lua`, with the values of Questie's
+  profile in it. The Baganator profile is in `Modules\OtherAddonsBaganatorData.lua`.
 
 ## Minimap buttons
 

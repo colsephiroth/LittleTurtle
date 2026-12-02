@@ -10,12 +10,12 @@ Once per character, on first login:
 
 | Step | What it does |
 | --- | --- |
-| **Interface layout** | Adds a "LittleTurtle" layout to Edit Mode and switches to it. |
+| **Interface layout** | Adds a "LittleTurtle" layout to Edit Mode and switches to it. Loot rolls come up above your player frame, not over the action bars. |
 | **Keybindings** | The same twelve keys on every action bar (1 2 3 4, Q E R F, Z X C V), with Ctrl, Shift and Alt for the other bars. Your keybindings are saved first. Keys the game binds by default go back to their defaults; keys you or other addons have bound elsewhere are left alone. |
-| **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, power bars on party frames, combined bags and more. |
+| **Game settings** | Extra action bars, auto-loot, class-coloured nameplates, health and mana text, power bars on party frames, combined bags, the interact key, relaxed ping and more. |
 | **Quest and vendor helpers** | Switches OneForAll to a tuned profile: it accepts and turns in quests, sells junk and repairs. |
 | **Map marks** | Each kind of mark from one addon: town marks from Shortest Path Forever, quest marks on the map from Questie, quest progress on nameplates from OneForAll, nothing twice, on OpenMap's seamless map. |
-| **Other addons' setup** | Answers the other addons' first-time questions for you, so you are not met by a row of windows. |
+| **Other addons' setup** | Answers the other addons' first-time questions for you, so you are not met by a row of windows, and puts Questie and Baganator on a profile of their own. |
 
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had. For keybindings that is every key LittleTurtle changed.
 - **Help window:** `/lt help` shows what was applied and what each step does.
@@ -33,7 +33,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
-- **Questie** (with QuestieDB): quest givers and turn-ins on the map. The LittleTurtle profile shows Questie icons and Blizzard objectives. It also sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it.
+- **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map. LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons.
 - **Baganator:** one bag window with search. LittleTurtle sets it up with categories, sorted when opened.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
@@ -45,6 +45,8 @@ Use the CurseForge app so these are installed automatically.
 
 - **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie uses the LittleTurtle profile, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator's welcome window still opens once: close it.
 - **Location sharing:** one of those answers switches OpenMap's sharing on. OpenMap shares your position, class and level with your guild and with friends who use OpenMap. To switch it off: OpenMap's menu > More > Sharing > "Share where you are".
+- **Pins shared with your group:** Map marks switches on two of OpenMap's pin settings. A pin you drop on OpenMap's map is sent, with the note you typed, to your party or raid, and the pins they send are added to yours. To switch either off: OpenMap's menu > More > Sharing.
+- **No coordinates:** the coordinates on the map and the minimap are off, in the game, OpenMap and Questie.
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
 - **Tooltip:** at your mouse it goes away as soon as you point elsewhere, where the game would fade it slowly. The health bar under it is hidden. A switch for each in the options.
 - **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is.
@@ -65,9 +67,6 @@ Use the CurseForge app so these are installed automatically.
 | `/lt share` | Offer your quests for this area to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
-
-OpenMap sends new pins and their notes to your party or raid and automatically adds pins they
-share. Turn either off under **Pins and quill** in OpenMap's menu.
 
 ## About this addon
 
