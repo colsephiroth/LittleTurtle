@@ -5223,6 +5223,23 @@ do
     assert(tracker.x == 0 and tracker.locked == true and marksLines() <= 1 and #errors == 0, "v2: the tracker too: "..table.concat(chat, " | "))
     ForeverCore, ForeverTrackerHost = nil, nil
   end
+  -- The docs on what Map marks sends to other players and on the rest of the December settings:
+  -- the README in full, the CurseForge description in a line each, with the way out. OpenMap's
+  -- menu has the two pin settings under More > Sharing (its Map/Panel.lua, 0.8.15).
+  for _, words in ipairs({
+    "\"Send new pins to group\" is on", "sends it to everyone in your party or raid: where it is, its colour and the note you typed", "\"Auto-add group's pins\" is on",
+    "are added to your pins without asking", "To switch either off: OpenMap's menu > More > Sharing", "| Fade while moving | 80% |", "| When reopening the map | Center on player, keep zoom |",
+    "LittleTurtle switches the game's off only after OpenMap has let go", "The step puts it at the top left of the screen and locks it", "\"Only my professions\" is not set",
+    "the arrow's label: \"both\"", "The game's objective areas and Questie's objective icons, both",
+  }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
+  for _, words in ipairs({ "**Pins shared with your group:**", "is sent, with the note you typed, to your party or raid, and the pins they send are added to yours",
+    "To switch either off: OpenMap's menu > More > Sharing.", "**No coordinates:**" }) do
+    assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words)
+  end
+  for name, text in pairs({ ["the README"] = readme, ["the CurseForge description"] = curseforge }) do
+    assert(not text:find("Pins and quill", 1, true), name.." names a menu OpenMap does not have")
+  end
+  assert(curseforge:match("\n## ([^\n]+)\n[^#]*$") == "About this addon", "About this addon stays last")
   say("MARKS OK")
 end
 ''')
@@ -7829,13 +7846,24 @@ do
     "OpenMap then sends your position, class and level to your guild and to friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
     "20%, or your own level where that is lower", "only where it still holds what LittleTurtle wrote", "A question you answered yourself is never answered again",
     "`/ofa news`", "`/qlt consent`", "restore <layout\\|keybinds\\|settings\\|oneforall\\|mapmarks\\|addons\\|all>",
-    "Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4)", "| No play buttons |",
-    "Questie's options > Tracker > \"Show Play Buttons\"", "the sizes and play buttons of Questie's tracker", "only set while it is on Questie's own default",
+    "Questie's options > Tracker > \"Show Play Buttons\"",
+    -- Questie's profile (2026-12-02): what it sets, when it is switched, and the ways back
+    "LittleTurtle makes a Questie profile called \"LittleTurtle\", once for the account, and switches each character to it", "Your old profile stays in Questie's list",
+    "quest titles and objectives 12 (Questie's own 10), the header 14 (12), 8 between quests (4)", "| Show Play Buttons | off |", "| Show Quest Focus Buttons | off |",
+    "| Tracker Width Ratio | 15% (Questie's own 20%) |", "| Tracker Height Ratio | 60% (Questie's own 50%) |", "| Objective Sorting | By Proximity |", "| Show Map Coordinates | off |",
+    "Blizzard objectives and Questie's, both", "once Questie has finished starting", "It needs no reload",
+    "A profile called \"LittleTurtle\" that you made yourself is joined as it is", "A character you move to another profile in Questie's Profiles tab stays there",
+    "`/lt addons` sets every value of the profile again", "A character that is still on the profile goes back to the one it was on",
+    "Each of those goes back to what it was when the character moves to the new profile", "Not in the profile: where the tracker is",
+    -- Spoken's settings
+    "\"Read Quest Lines Once per Account\" on", "\"Show Story Beside Map\" off, \"Include Places Found Before\" off", "\"Stop When Book Closes\" on", "above the cast bar, and \"Lock Position\" on",
+    "It is only set while you have not dragged them yourself",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
-    "about 3.1 GB", "about 230 MB", "Blizzard objectives", "20%",
-    "sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it",
+    "about 3.1 GB", "about 230 MB", "20%",
+    "LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons",
+    "puts Questie and Baganator on a profile of their own",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
 
