@@ -432,13 +432,16 @@ What the step sets for that, addon by addon:
   - a choice on its map filter menu that says the opposite is cleared
 - **The game's minimap tracking** (per character)
   - flight masters on
+  - low-level quests on (the game calls them trivial quests)
   - innkeepers, repair, bankers, mailboxes, auctioneers, class trainers and profession trainers off
-  - stable masters, battlemasters, low-level quests and tracking spells are not touched
+  - stable masters, battlemasters and tracking spells are not touched
 - **Questie**
   - its flight master, innkeeper and mailbox pins off
   - its quest icons on nameplates off, while OneForAll draws its own quest marks there
-  - nothing else of Questie's is touched. Its quest marks on the map stay, and so does its icon on
-    the target frame
+  - low-level quests shown ("Show all low level quests" in its General options). Their "!" is
+    grey
+  - nothing else of Questie's is touched. Its other quest marks on the map stay as they are, and
+    so does its icon on the target frame
   - its quest icons on the map are drawn on top of the other marks (no setting: see below)
 - **OneForAll**
   - its flight master landmarks off
@@ -497,6 +500,15 @@ Good to know:
 - Switching Map marks off puts every setting back on what it was before. `/lt mapmarks` sets them
   all again.
 - Which kinds are on is a list in `Modules\MapMarksData.lua`.
+
+Low-level quests:
+
+- Questie and the game both leave out quests far below your level. The step shows them, so a
+  zone you outlevelled still shows what is left to do there. Expect a grey "!" in every lower
+  zone.
+- If you had picked a level range in Questie, switching Map marks off gives it back.
+- To hide them again and keep the rest: untick "Trivial Quest" in Questie's menu and "Trivial
+  Quests" in the game's tracking menu. LittleTurtle leaves a setting that you changed.
 
 Quest icons on top:
 

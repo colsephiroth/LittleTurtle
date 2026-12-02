@@ -64,9 +64,12 @@
     - `mapFlightMasters` and `minimapPins` are not set: both are on by default, and a player who has
       switched one off in Shortest Path keeps that.
   - The game's minimap tracking: off for Repair, Innkeeper, TrainerClass, TrainerProfession,
-    Auctioneer, Banker and Mailbox (the kinds Shortest Path now draws), on for TaxiNode.
-    Stablemaster, Battlemaster, TrivialQuests and the tracking spells are not touched.
+    Auctioneer, Banker and Mailbox (the kinds Shortest Path now draws), on for TaxiNode, and
+    since 2026-12-01 on for TrivialQuests ("Low-level quests" below).
+    Stablemaster, Battlemaster and the tracking spells are not touched.
   - Questie: `townsfolkConfig["Flight Master"]`, `["Innkeeper"]`, `["Mailbox"]` = false.
+    - Since 2026-12-01 also `lowLevelStyle = 2` (the `questieSettings` list; "Low-level quests"
+      below).
     - No other Questie setting; `global.tutorialObjectiveTypeChosen` in particular is left alone (an
       earlier note here feared the chooser could undo the three keys; it does not write
       `townsfolkConfig`).
@@ -88,6 +91,46 @@
     - A character with its own choice keeps it, and where that is in force and is not "hide" the
       part's remark says so ("this character's own choice keeps unexplored areas shown" or
       "darkened"), which puts it in the status, the chat line and the help page.
+
+## Low-level quests
+
+- The owner, 2026-12-01: "low level quests should be shown as well". Built the same day,
+  harness only. The facts about Questie's side are in `questie.md` ("Low-level quests").
+- Two settings, both new keys in parts that existed:
+  - Questie, the `questie` part: `Questie.db.profile.lowLevelStyle = 2` (the `questieSettings`
+    list in the data file; ledger id `qs.lowLevelStyle`). Its backup is apart from the pins':
+    `account.mapmarks.questie.settings = { lowLevelStyle = 1 }`, and `RestoreQuestie` passes
+    over a table when it puts the pins back.
+  - The game, the `tracking` part: `{ "TrivialQuests", true, "low-level quests" }`, through
+    the existing path (ledger id `t.TrivialQuests`, backup in the character's record).
+- Telling Questie: after the write, `AvailableQuests.ResetLevelRequirementCache()` and
+  `AvailableQuests.CalculateAndDrawAll()`, as its options and its "Trivial Quest" menu entry do.
+  Each is checked and runs in `pcall`; when Questie cannot be told, a reload is asked for
+  (`ns.reloadNeeded`), and it is never LittleTurtle's error.
+  - The moment: `ApplyQuestie` and `RestoreQuestie` call `M:QuestieChanged()` when the value
+    was really written; that sets a flag and `M:FollowQuestie()` acts on it. Apply and restore
+    never run in combat, and Questie has usually started by the pass after login, so this is
+    normally at once.
+  - Questie still starting: nothing is called and no reload is asked for. It reads the setting
+    when it draws its quests for the first time. The same timer that waits for the draw-order
+    hook (two seconds, thirty times) tells it once when it has started, in case it had read
+    the setting just before the write.
+  - Questie finishing its start during a fight: told at `PLAYER_REGEN_ENABLED`.
+  - A Questie that never starts: nothing is called; the setting is written.
+- A Questie without the setting (it reads nil; AceDB gives every setting it has a value) is not
+  given it, and the part's remark says "not in this version of it: low-level quests".
+- Existing installs: both keys reach them at the next login, without a command.
+  - A record with a ledger (the v3 betas): an id the ledger does not know is new to
+    LittleTurtle, so `Judge` answers "set": saved first, then set.
+  - A record of v1 or v2 (`How` answers "adopt"): `Modules/BaselineData.lua`, which is frozen,
+    has neither key, and a thing v2 did not set is new: saved first, then set. That holds also
+    where the player had picked another `lowLevelStyle`: v2 never set it, so there is no telling
+    a choice from a default, and the value from before is in the backup.
+  - Nothing else is needed: the data file changed, so the signature did. No revision bump.
+  - One line in chat ("brought up to date: Map marks"), also for a v2 player who had heard
+    nothing before.
+- Downside, said in the README: a grey "!" in every lower zone.
+- The help page has one fixed line, "- Low-level quests are shown too".
 
 ## Quest icons on top
 
@@ -192,8 +235,11 @@
   - Forever's optional filters (the ones on the tracking menu): Repair, Innkeeper, TaxiNode,
     Stablemaster, Battlemaster, TrainerClass, TrainerProfession, Auctioneer, Banker, TrivialQuests,
     Mailbox.
-  - TrivialQuests and AccountCompletedQuests have game Settings of their own and are not ours to
-    set.
+  - TrivialQuests and AccountCompletedQuests have game Settings of their own. This note used to
+    say they "are not ours to set". For TrivialQuests the owner decided otherwise on 2026-12-01
+    ("low level quests should be shown as well"): it is in the `tracking` list, on, set through
+    `C_Minimap.SetTracking` like the others and backed up per character. The game's own Setting
+    for it reads the same filter, so it follows. AccountCompletedQuests is still not touched.
   - The values are unavailable until one of `VARIABLES_LOADED`, `SPELLS_CHANGED`,
     `MINIMAP_UPDATE_TRACKING` has fired (the game's tracking button listens to those and to
     `CVAR_UPDATE` for `minimapTrackedInfov4`); the state is saved per character.

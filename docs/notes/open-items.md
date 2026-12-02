@@ -92,6 +92,12 @@
   player's choice then.
 - Decisions left with the owner for OpenMap: whether its guild badges should stay; and what to do if
   OneForAll and OpenMap fight over the map window's place.
+- Low-level quests (new 2026-12-01, harness only). To check in game: on a character above
+  level 10, grey "!" in a starting zone on the map and the minimap after the first login with
+  this version, "Trivial Quest" ticked in Questie's menu and "Trivial Quests" in the game's
+  tracking menu; the switch off takes them away without a reload.
+  - Left with the owner: whether every lower zone full of grey "!" is what was meant, or a
+    level range (Questie's 3 or 4) would be better.
 - Quest icons on top (new 2026-12-01, harness only). To check in game, with and without OpenMap:
   a quest giver standing on a town's service marks or under a OneForAll landmark shows its "!"
   on top; the player's arrow is still over the icons; the first map opening after a login already
