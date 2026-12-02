@@ -1,10 +1,11 @@
 # Testing
 
-- What is here: how to run the harness, what its mock holds, what each of the ten blocks
+- What is here: how to run the harness, what its mock holds, what each of the eleven blocks
   covers, the mutation checks that were run, and CI.
 - Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
-- The ten lines, in order: `OPTIONS OK`, `KEYS OK`, `SNAPSHOT OK`, `AUTO OK`, `RESTORE OK`,
-  `INTRO OK`, `MARKS OK`, `UPDATE OK`, `ADDONS OK`, `PARTY OK`.
+- The eleven lines, in order: `OPTIONS OK`, `KEYS OK`, `SNAPSHOT OK`, `AUTO OK`, `RESTORE OK`,
+  `INTRO OK`, `MARKS OK`, `UPDATE OK`, `ADDONS OK`, `BUTTONS OK`, `PARTY OK`. `BUTTONS OK` is new
+  on 2026-12-01.
 
 ```
 pip install lupa
@@ -38,6 +39,20 @@ python3 tests/harness.py .
 - `helpPage(title)` opens the help window on a page, `reads(text, lines)` compares a page line by
   line, `pagesFit(what)` checks that every page fits the window.
 - `readme` and `curseforge` hold `README.md` and the CurseForge description.
+- Frames (since 2026-12-01, for the Minimap buttons module): a mock frame keeps its parent and
+  children, its anchors (`SetPoint` read the way the game reads it, `GetPoint`), scale, alpha,
+  strata and level with the two fixed flags (`SetParent` passes strata and level on unless they
+  are fixed), its scripts (`GetScript`, `HookScript`; `Show` and `Hide` run `OnShow` and
+  `OnHide`), and whether it is protected.
+  - In combat the mock refuses to move, size, show or hide a protected frame, or one with a
+    protected child, and lists it in `blocked`. `secure = true` stands for the frame's own
+    secure code, which may.
+  - `hooksecurefunc(object, method, hook)` works on a frame's method.
+  - `minimapSetup(o)`, when a test sets it, runs at every login once the game has made the
+    `Minimap` and before LittleTurtle loads. `minimapButton(name, parent, o)` makes a button as an
+    addon does by hand, `iconLibrary()` makes LibDBIcon behind `LibStub`.
+  - Without `minimapSetup` the minimap has no children but LittleTurtle's own two buttons, so in
+    every other block the collector holds the party quest button and nothing else.
 - The mock has two settings LittleTurtle does not set (`chatBubbles`, `lootUnderMouse`) for a later
   version to pick up, its `ConvertStringToLayoutInfo` gives a layout that depends on the text
   (`length`), and its OneForAll loads and saves the window's alpha with a profile.
@@ -235,7 +250,40 @@ python3 tests/harness.py .
       `/lt addons` and at the switch; a height of the player's own left, set by `/lt addons`,
       given back by the switch; changed back to 0.50 afterwards; a Questie without the key. A
       v3-beta2 record gets the width and the height together.
+- `BUTTONS OK`: the Minimap buttons module (2026-12-01).
+  - The mock world (`standard()`): Questie, Spoken and Forever Fishing through LibDBIcon,
+    OpenMap's and OneForAll's own buttons, eight of the game's minimap parts, five pins and
+    arrows, an unnamed frame, frames that are no buttons by kind or size, a button on `UIParent`.
+    `home` holds every one as it was before LittleTurtle loaded; `asBefore()` compares.
+  - What is collected and what is not, with each skip rule and each size limit by itself.
+  - Layout and order: one row of six, a second row, capitals ignored, another scale, another
+    anchor, hooks made once.
+  - Open and close: the click, the tooltip in both states, Escape, the four directions, a
+    scaled minimap, the five seconds with the mouse over the bar or the turtle, `autoClose = 0`.
+  - The right-click opening the options.
+  - Switched off: everything as before, the turtle staying, nothing collected by a timer, an
+    addon's load or a new LibDBIcon button; on again; the next login; the turtle unticked.
+  - Pull-backs: LibDBIcon's refresh, a re-parent with a second anchor, another part of the
+    minimap, strata, level and scale, fixed again, a pull-back two seconds after login, drag
+    scripts, a button moved to another frame or to none, and back.
+  - Fixed strata and level; a "show on mouseover" button; buttons that come later (the
+    callback, an addon's load, the bar opening, the tooltip, the three timers); hidden buttons.
+  - Protected buttons and combat: never collected, a login in combat, a held button that
+    becomes protected (nothing in `blocked`, let go after combat, the bar not opened or closed
+    meanwhile, the switch in combat).
+  - Another collector: OneForAll's setting and its button, the profile switching it off, five
+    addons, Leatrix Plus's setting; the tooltip, the page, `/lt buttons`.
+  - Misbehaving buttons (a method that raises an error, one at a time), a broken or missing
+    LibDBIcon in ten ways, a client without `hooksecurefunc`, `C_Timer`, the tooltip,
+    `UISpecialFrames`, the backdrop template or the `Minimap`.
+  - The turtle's drag and what is saved; existing players' saved angle and switches; the party
+    quest button's icon, clicks, dimming and hiding in the bar and on the rim.
+  - The options, `/lt buttons`, the help page in each state, the data file, the README, the
+    CurseForge description (its About section last), the `.toc`.
 - `PARTY OK`: party quest sharing.
+  - Since 2026-12-01 its button is `LittleTurtlePartyQuestButton`, and by default it is in the
+    turtle's bar: everything below runs with it there, and the block then repeats the clicks with
+    it on the rim.
   - The Share button and the left-click as before.
   - The right-click (2026-12-01): sharing off and on through the module's saved switch, the options
     checkbox agreeing, one chat line each way, the button staying and dimmed, the tooltip in both
@@ -349,6 +397,31 @@ python3 tests/harness.py .
   `TrackerWidth`): all 5 failed.
   - Two can't be seen: the check that `Update` is a function (the error trap repeats it), and
     a thing in the code with no line in the data file (it does nothing).
+
+- And for the Minimap buttons module (2026-12-01) with 276 (something not written down or not
+  given back, a step into the bar left out, a hook that does not note or does not put back, a
+  button let go or taken wrongly, each skip rule and size limit, a look left out, a timer or
+  an event left out, the combat guards, the bar's direction, scale and closing, the turtle's
+  clicks and tooltip, each way of standing back, the old angle, each error trap, the question
+  mark's art, name and place, each value of the data file, ...): 243 failed at the first run.
+  - Of the 33 that passed, 20 got tests and fail now: a release without clearing the anchors, a
+    button not made solid when it is taken, capitals in the order, the bar sized in combat, a
+    button given no parent on a client without `MinimapBackdrop`, a cleared anchor not
+    forgotten or not put back, hooks made twice, the gap left after a protected button was let
+    go at a look, a fixed flag set meanwhile not remembered, an anchor not checked at a look,
+    LibDBIcon's word not taken for a button, width and height limits apart, a broken old
+    angle saved, the open help window not following the switch, `/lt buttons` not looking
+    first, the two traps around the game's addon list and `hooksecurefunc`, and a button that
+    was let go still made solid when shown.
+  - 9 showed code that did nothing, which was taken out: three checks that an error trap
+    repeats, two "is the module on" checks in timers (a scan then only lets go), a second
+    "close the bar" after everything is released, a second "is it collecting" on opening, a
+    "not already held" check on children of the minimap, and the skip word "Ping" (covered by
+    "Pin").
+  - 4 can't be seen: the strata set by hand that `SetParent` also passes on, an anchor
+    replaced or added under the same point name, an extra scan, and the turtle made in
+    `OnEnable` (it matters only when the game runs the module's switch-on before its login
+    handler, an order the mock does not fix).
 
 ## CI
 

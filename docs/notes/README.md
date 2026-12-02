@@ -20,12 +20,15 @@
   what is written, and Forever Fishing's sound mix.
 - `help-window-and-options.md`: the rule for player-facing text, the options panel, the limits that
   keep a help page in its window.
-- `party-quest-sharing.md`: the minimap button's right-click.
+- `party-quest-sharing.md`: its button's right-click, and the yellow question mark.
+- `minimap-buttons.md`: the turtle button and the collector of the other addons' minimap buttons:
+  the research, what was built, each pitfall, existing players.
 - `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from.
 
 ## The dependencies
 
-- `oneforall.md`: its namespace and profiles, its look left alone, its landmarks and welcome setup.
+- `oneforall.md`: its namespace and profiles, its look left alone, its collector not used, its
+  landmarks and welcome setup.
 - `questie.md`: Questie and QuestieDB: what is written, the townsfolk pins, quest marks on
   nameplates.
 - `shortest-path.md`: Shortest Path Forever: weight, settings, risks, the town-services layer, how
@@ -44,7 +47,7 @@
 
 ## Working here
 
-- `testing.md`: the harness, its mock, the ten `OK` lines, the mutation checks, CI.
+- `testing.md`: the harness, its mock, the eleven `OK` lines, the mutation checks, CI.
 - `releases.md`: the pipeline, versioning, the history of v1, v2 and the v3 betas, the CurseForge page
   text.
 - `unverified.md`: everything that only the live client can confirm, by source file.
