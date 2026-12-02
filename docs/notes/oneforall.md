@@ -69,6 +69,8 @@
   version set up it is taken as it is, as before. `setup-framework.md`.
 - Its welcome window: marked as seen only while it is due. An id of another window the player
   saw is OneForAll's own note and is not written over.
+- A character on a profile of its own is told once when the bundled profile changes, and
+  `/lt reconcile` puts it on LittleTurtle's.
 
 ## Landmarks, and the welcome setup
 

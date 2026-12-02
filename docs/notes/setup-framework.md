@@ -1,8 +1,9 @@
 # The setup framework (`Core/Setup.lua`)
 
-- What is here: the on-by-default rule in full, a feature's record, the pass after login,
-  keeping up to date (signature, revision, surroundings), the ledgers, records of v1 and v2
-  with the frozen v2 baseline, the early phase, what is saved, and what is easy to break.
+- What is here: the on-by-default rule in full, the first run (2026-12-02), a feature's record,
+  the pass after login, keeping up to date (signature, revision, surroundings), the ledgers,
+  updates that are waiting with `/lt reconcile`, `/lt defaults`, records of v1 and v2 with the
+  frozen v2 baseline, the early phase, what is saved, and what is easy to break.
 - Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
 - All of it is harness only. What only the game can confirm is in `unverified.md`.
 - Per feature: `keybindings.md`, `map-marks.md`, `other-addons.md`, `bundled-data.md`.
@@ -299,7 +300,14 @@
   changed since, and the ledgers go (`ns:Forget(key)` for the account's, the character's with its
   record).
 
+### Updates that are waiting, and `/lt reconcile` (2026-12-02)
 
+- The owner: "for updates do we do change detection e.g. user has manually changed a setting
+  which is both a part of what we manage with littleturtle and that section has been updated?
+  we should if not", and then: "this should actually be a different command called reconcile
+  which only applies littleturtles settings for the part that both the user changed and we've
+  updated ... tell the user that this is the case and prompt them to reconcile if they want
+  littleturtle's update".
 - **What the ledger knew.** That a thing is the player's (`theirs[id] = true`), but not what
   LittleTurtle had wanted for it: `ours[id]` goes when the thing becomes theirs. So it could not
   tell "you changed this, and nothing new came" from "you changed this, and this update has
@@ -332,6 +340,41 @@
   - Not counted: a character on another Edit Mode layout (it uses nothing of LittleTurtle's
     there), and Forever Fishing's levels, whose target follows the player's own sound levels
     (`derived`).
+- **The chat line.** `Report` adds one sentence for the features with something `"new"`, and
+  marks it told: "brought up to date: Game settings. Game settings has an update waiting for
+  what you changed. /lt reconcile takes LittleTurtle's version." With nothing else to say it
+  is the whole line. More than three features: two names and "N more". The earlier sentence
+  ("What you had changed by hand was left as you have it.") is still said where a hand change
+  is found and nothing is waiting.
+  - Once per update: `"told"` things are not said again. A later update with another value
+    makes the thing `"new"` again.
+  - Wherever it is found (the early phase, a first apply on another character, the look after
+    Questie has started), it is said by the next line that is due; where the session has said
+    its line already, at the next login.
+  - A feature that is switched off is not looked at and not named.
+- **The help window.** `ns:FeatureStatus` gives the kind `update`, "Update waiting" in yellow
+  on page 1, and two lines at the top of the feature's page: "An update is waiting for
+  something you changed." and "- /lt reconcile <what it does>." The feature says what it does
+  where that is more than setting a value (`reconciles` in `RegisterFeature`): the layout
+  ("replaces your LittleTurtle layout with the new one; your edits to it go"), a character on
+  its own profile ("puts this character on LittleTurtle's profile, with its new values").
+- **`/lt reconcile`** (`ns:Reconcile`): every feature that has something in `missed` is looked
+  over as the pass does it (`apply(state, false)`), with one difference in `Ledger:Judge`: a
+  thing of the player's that is in `missed` is set. What it held is saved where nothing is
+  saved yet, it is LittleTurtle's again, and its notes go. Every other hand change stays.
+  - The layout: the installed LittleTurtle layout is replaced in place, as `/lt layout` does.
+    The edits are gone; no copy is kept.
+  - A profile: the character is put on LittleTurtle's profile and the profile is brought up to
+    date; Baganator's is imported again, as `/lt addons` does.
+  - Nothing waiting: "nothing to reconcile: no update is waiting for something you changed."
+  - In combat it waits, like the other commands. One line: "took LittleTurtle's version: A and
+    B. Type /reload to finish." (the reload only where one is wanted).
+  - The sharing exception needs nothing here: its things only wait when their target changes.
+- **What clears it:** `/lt reconcile`, `/lt defaults`, `/lt <feature>` for that feature, the
+  switch (the notes go with the ledger), and the player setting the thing to LittleTurtle's
+  value themselves.
+- Tests: "An update that is waiting, and /lt reconcile" in `UPDATE OK`, and for the profiles
+  and a prompt's value in `ADDONS OK` (`testing.md`).
 
 ### Records from before the ledgers (v1 and v2)
 

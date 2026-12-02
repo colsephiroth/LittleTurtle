@@ -30,7 +30,7 @@ Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[ke
 Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options (checkboxes, dropdowns), `label` for its switch on the options page; ns:SetModuleEnabled also tells an open options page
 Core/Settings.lua         the options (Options > AddOns > LittleTurtle): PAGE lists the main page (the help button, switches under headers, child rows that are grey while their parent is off), a sub-page "Keybindings" with the modifier dropdowns, the fallbacks, ns:RefreshSwitch
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
-Core/Setup.lua            the setup features: ns:RegisterFeature{key, order, module, title, apply, restore, describe, targets, revision, surroundings, needs, early, ...}, per-character state, the pass after login (first apply, bringing up to date, putting back), the early phase before it (ns:RunEarly, ns:EarlyState), signatures, the ledgers (ns:Ledger: what LittleTurtle set, what is the player's), waiting for combat, error trapping (ns.Trap), /lt restore
+Core/Setup.lua            the setup features: ns:RegisterFeature{key, order, module, title, apply, restore, describe, targets, revision, surroundings, needs, early, reconciles, ...}, per-character state, the first-run marks (ns:FirstRun, ns.keepEarlierNo), the pass after login (first apply, bringing up to date, putting back), the early phase before it (ns:RunEarly, ns:EarlyState), signatures, the ledgers (ns:Ledger: what LittleTurtle set, what is the player's, which updates are waiting), waiting for combat, error trapping (ns.Trap), /lt restore, /lt defaults, /lt reconcile
 Core/IntroWindow.lua      the help window (/lt help): a first page that lists every part, a page per feature (short, with - lists), ns:RegisterIntroPage for other pages; Options, Reload UI and Close buttons
 Core/RimButton.lua        ns:NewRimButton: a standard round button on the minimap's rim that can be dragged around it (the turtle, the party quest button)
 Core/Boot.lua             ADDON_LOADED: db, modules, the early phase ("loaded"), settings. PLAYER_LOGIN: enable modules, the early phase ("login"), start the setup pass
@@ -107,6 +107,12 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - `/lt defaults` ("one of our commands should apply everything as if it were a first run")
     does it again for every feature that is on.
   - Full text: "The first run" in `setup-framework.md`.
+- **An update that could not be delivered is said once, and `/lt reconcile` takes it** (the
+  owner, 2026-12-02: "tell the user that this is the case and prompt them to reconcile if they
+  want littleturtle's update").
+  - Waiting: a thing the player changed for which an update has another value. `/lt reconcile`
+    sets exactly those; every other hand change stays.
+  - Full text: "Updates that are waiting" in `setup-framework.md`.
 - **Players never run a command after an update** (the owner, 2026-12-01: "people also
   shouldn't have to do anything on new updates, the addon should just take care of that").
   - It replaces "applied once", under which a new version of LittleTurtle, or an addon that
@@ -355,7 +361,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   `/lt restore <layout|keybinds|settings|oneforall|mapmarks|addons|all>`, `/lt layout`,
   `/lt keybinds [bar1=none bar2=ctrl bar3=shift extra=alt]`, `/lt settings`, `/lt oneforall`,
   `/lt mapmarks` (each applies its feature again now and switches it on), `/lt addons` (switches it
-  on, answers what is still open and sets its settings again), `/lt share`, `/lt buttons` (lists
+  on, answers what is still open and sets its settings again), `/lt defaults` (everything that is
+  on, again, as on a first run), `/lt reconcile` (LittleTurtle's version of what an update is
+  waiting for, and nothing else), `/lt share`, `/lt buttons` (lists
   the minimap buttons the turtle holds), `/lt list`,
   `/lt enable|disable|toggle <module>`, `/lt commands`, `/lt debug`. There is no `/lt setup` any
   more. `/help` is the game's and is not registered.
@@ -410,6 +418,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Map marks: Questie's quest icons over the other marks, low-level quests shown, Shortest
     Path's Nearby services button off the map (`map-marks.md`).
 - On the branch `beta5-resume`, not merged: the settings of 2026-12-02 (the next section).
+- On the branch `first-run-overwrite` (2026-12-02), not merged, harness only: the first run
+  takes over what the player had, OneForAll's node glow notes out of the bundled profile,
+  `/lt defaults`, updates that are waiting and `/lt reconcile`. Open item 17.
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted

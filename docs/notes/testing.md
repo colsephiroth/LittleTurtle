@@ -645,6 +645,7 @@ python3 tests/harness.py .
     the coordinates written over OpenMap's hold or before its part, the tracker's place or
     lock written into its settings table, Baganator imported over a profile that is there.
 
+## The first run, `/lt defaults`, updates that are waiting, `/lt reconcile` (2026-12-02)
 
 - **Helpers.** `older(...)` marks the saved data as an account an earlier version set up (the
   first-run marks false), for a test whose world stands for such an account; `legacy()` does
@@ -658,6 +659,12 @@ python3 tests/harness.py .
   stays under `older()`, and a first-run twin was added. Two comparisons of a v2 record with a
   record of this version leave out the first-run marks and what a first run writes down of the
   other addons' answers.
+- **What the chat line changed.** Where an update comes across a hand change and has another
+  value for it, the expected line is now the one that prompts `/lt reconcile`; eleven
+  expectations moved, for records of this version and of v2 alike. The case "a v2 install with
+  hand changes" used to expect no line: it expects one, for the layout only, because the
+  bundled layout is no longer v2's. The values a v2 player changed that today's data sets as
+  v2 did claim nothing, which the same case asserts.
 - **New, at the end of `ADDONS OK` ("The first run")**: a player who had every addon set their
   own way and every question answered: after the first login everything is LittleTurtle's,
   each previous value is in the backup, the ledger has what was written and what was found in
@@ -676,7 +683,34 @@ python3 tests/harness.py .
   after everything is switched off; a new character on an earlier version's account.
 - **`/lt defaults`**: after hand changes in every feature and each addon; a feature that is
   off; combat; the one line; the backups; a second character; everything off afterwards.
+- **In `UPDATE OK` ("An update that is waiting, and /lt reconcile")**: told once, not at the
+  next login, again by a later update; an update of untouched values only; combat; nothing to
+  reconcile; another hand change with an unchanged target survives; `/lt defaults` and
+  `/lt <feature>` afterwards; the switch; a beta's ledger; the layout; OneForAll's values and a
+  character on its own profile. In `ADDONS OK`: Questie's profile and a character on its own,
+  Baganator, a prompt's value, the fishing levels that must not claim.
 - **OneForAll's notes for its node glow** (`UPDATE OK`): `bundled-data.md` has the cases.
+- **The mutation run**, in a scratch copy, one rule broken at a time: 95 rules. 78 failed the
+  harness at once. Of the 17 that passed:
+  - Nine got a test and fail now: the account's mark always true; a character with records
+    marked as new; a record or the account's table not counting as a trace; the account's
+    things taken over from a new character on an earlier version's account; pin receiving held
+    like pin sending; `/lt defaults` leaving its mode on; its reload sentence; a later
+    version's value for a thing that was the player's already, in a prompt.
+  - Eight change nothing that can be seen, and stay as guards: the character's mark read
+    through the account's (they are always true together); `newsSeen`'s own `hold` (a value of
+    another kind is not written anyway); three "save only if nothing is saved yet" for the
+    profiles (a second take-over can't happen once the profile is LittleTurtle's); "not a v1
+    or v2 record" in the two take-overs (such an account is never under the rule); a feature
+    that is off named in the line (off drops the notes).
+  - With the new tests 87 of the 95 fail. Among them: the rule not applied, or applied to an earlier version's account; a thing
+    found in place not written down; each `hold`; each profile and the layout not taken over,
+    taken over where it must not be, not saved, not put back; the sharing exception removed in
+    each of its three places; `/lt defaults` not forced, not quiet, in combat, on a feature
+    that is off; nothing or everything counted as waiting; the first comparison not against
+    what LittleTurtle had set, or not against the baseline; told at every login; `/lt
+    reconcile` setting nothing, or every hand change; the notes not cleared; OneForAll's notes
+    removed from a live profile or lost when it is written anew.
 
 ## CI
 

@@ -76,6 +76,11 @@
     works with the table it has until the next load, so that shows after a reload.
   - It is put back wholesale, not value by value: what is "still as LittleTurtle wrote it" can't
     be told in a Baganator profile.
+- **An update that is waiting** (`setup-framework.md`): a character the player moved to another
+  profile is told once when the bundled profile changes, and `/lt reconcile` imports it again
+  and puts the character on it, as `/lt addons` would. The bundled profile is in the feature's
+  signature for that. A character on LittleTurtle's profile is still told nothing, and the
+  profile is still not changed by an update.
 
 ### How it gets there
 

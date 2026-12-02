@@ -132,6 +132,21 @@ If so, the step brings itself up to date, thing by thing:
 
 - One line in chat says which steps were brought up to date. The help window stays shut.
 - A step that is switched off is never touched.
+- When an update has a new value for something you changed, LittleTurtle can't give it to you
+  without taking your change away. It leaves your change, and says so once in the same line:
+  "Game settings has an update waiting for what you changed. /lt reconcile takes LittleTurtle's
+  version."
+  - The help window shows "Update waiting" for that step, and its page says what `/lt reconcile`
+    would do.
+  - `/lt reconcile` takes LittleTurtle's version of exactly those things. Everything else you
+    changed stays as you have it.
+  - Where LittleTurtle can only tell the whole apart, the whole is taken: a LittleTurtle layout
+    you edited is replaced by the new one (your edits to it go), and a character you put on
+    your own OneForAll, Questie or Baganator profile is put on LittleTurtle's.
+  - It is said once per update. A later update that has another new value for something you
+    changed says it again.
+  - An update that changes nothing you touched says nothing about your changes.
+  - `/lt <step>` and `/lt defaults` take the waiting update too, with everything else.
 - A step that could not be brought up to date says so once. It is tried again at the next change,
   or with `/lt <step>`, not at every login.
 - `/lt <step>` still means "all of it, now". It also sets what you had changed by hand in that step.
@@ -219,6 +234,7 @@ judges each thing against that:
 | `/lt mapmarks` | The same for the map marks |
 | `/lt addons` | Switch Other addons' setup on, answer what is still open, and set its settings again (see Other addons' setup) |
 | `/lt defaults` | Set everything back to LittleTurtle's setup: every step that is switched on is applied again as on a first run (see Updates) |
+| `/lt reconcile` | Take LittleTurtle's update for what you changed, and nothing else (see Updates) |
 | `/lt share` | Offer the quests for the area you are in to the party (or all of them: see Party quest sharing) |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show modules and whether they are on |

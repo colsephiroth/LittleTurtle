@@ -60,6 +60,9 @@
   (`LittleTurtleDB.account.layout.replaced`), and the switch puts it back in its place, unless
   the player has deleted the layout since.
 - On an account an earlier version set up it is compared and left, as before.
+- An edited layout and a newer bundled one: an update is waiting, said once, and
+  `/lt reconcile` replaces the layout in place as `/lt layout` does. No copy of the edits is
+  kept.
 
 ## The swing timer: only in combat (2026-12-01)
 

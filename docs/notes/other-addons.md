@@ -84,6 +84,10 @@
 - **`/lt defaults`** also answers a question whose answer the player changed after LittleTurtle
   (`redo`), and moves dragged subtitles back. `/lt addons` still does neither.
 - **An account an earlier version set up** (v1, v2, a v3 beta): everything below is unchanged.
+- **Updates that are waiting**: a thing of the player's is settled with the value it was judged
+  against, so a later version with another value for it is noticed (`ns:Passed`), also at the
+  early phase. `/lt reconcile` sets it. Not for the fishing levels, whose target follows the
+  player's own sound levels (`derived`).
 
 ## How it is built
 
