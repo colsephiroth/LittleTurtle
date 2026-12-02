@@ -150,3 +150,23 @@ LittleTurtle > Keybindings (sub-page)
   - Until 2026-12-01 the Game settings list had a sentence under it, "Tutorials are off." (the
     `off` entry of `ns.gameSettingsHelp`). It went with the two tutorial settings (the owner's
     decision, see `bundled-data.md`), and nothing else used the entry.
+
+## Changed with the settings of 2026-12-02
+
+- **Keybindings page.** One more line, "- Mouse button 5: ping". With it the longest form of
+  the page was one line over its window, so the last line went from "Change the modifiers in
+  the options. Your old keys come back when you switch this off." (two lines) to "Change the
+  modifiers in the options. Off: your old keys come back." (one). The first build had shortened
+  it further; this wording keeps the owner's. **The owner agreed the old sentence and has not
+  seen the new one.**
+- **Map marks page.** A block of its own while OpenMap's pin sharing is on: "OpenMap sends your
+  pins and their notes to your group, and adds theirs." and "- Switch it off: OpenMap's menu >
+  More > Sharing." On a page with that block the "Not set" list shows two lines, a count of the
+  rest, and "/lt mapmarks tries again" after it.
+- **Map marks' tooltip** says what the feature does and then what OpenMap sends (170 characters
+  is the limit the harness sets).
+- **Other addons' page.** Questie's line reads "Blizzard and Questie objectives, its
+  LittleTurtle profile" (with "once it has started" while the session still waits for Questie).
+  Baganator has a line; Spoken's four settings have none (the README has them).
+- **Options page.** "Hide the tooltip's health bar" under "Tooltip", a row of its own, with a
+  tooltip.

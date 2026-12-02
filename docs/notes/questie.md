@@ -1,14 +1,18 @@
 # Questie and QuestieDB
 
-- What is here: the two addons, which of Questie's settings LittleTurtle writes, the owner's
-  decision to leave the rest on its defaults, facts for a later bundled configuration, the
-  townsfolk pins, the quest marks on nameplates (Questie's and OneForAll's), and the tracker.
+- What is here: the two addons, which of Questie's settings LittleTurtle writes, its
+  "LittleTurtle" profile (2026-12-02, which ended the decision to leave Questie on its
+  defaults), the townsfolk pins, the quest marks on nameplates (Questie's and OneForAll's),
+  and the tracker.
 - Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
 - Read at Questie 12.16.0 and QuestieDB 1.1.7. Not seen in game.
 - Its chooser and QuestieTrace's consent as the Other addons feature answers them:
   `first-run-windows.md`.
 - What Map marks sets in it: `map-marks.md`.
-- The later bundled configuration is open item 7 in `open-items.md`.
+- The bundled configuration that open item 7 waited for is "The LittleTurtle profile" below.
+- The sections on the tracker further down were written while its values were set one by one
+  in the player's own profile. The values and the reasoning hold; they are the profile's now,
+  and the width is 0.15, not 0.16.
 
 ## The addons
 
@@ -29,10 +33,13 @@
   - **The Other addons feature also writes seven values of its tracker** since 2026-12-01: four
     text sizes, `trackerWidthRatio`, `trackerHeightRatio` and `trackerShowPlayButtons` ("The
     tracker" below).
+  - Since 2026-12-02 all of that goes into a profile called "LittleTurtle" that the Other
+    addons feature makes ("The LittleTurtle profile" below), with the owner's other settings.
   - Nothing else of Questie's is written.
-  - Owner's decision (2026-11-30) for everything else: Questie and Baganator stay on their own
-    defaults for now; the owner will configure them by hand in game and have the settings copied out
-    of `WTF\...\SavedVariables` later, to be bundled the way the OneForAll profile is.
+  - Owner's decision (2026-11-30) for everything else, until 2026-12-02: Questie and Baganator
+    stay on their own defaults for now; the owner will configure them by hand in game and have
+    the settings copied out of `WTF\...\SavedVariables` later, to be bundled the way the
+    OneForAll profile is.
   - Facts for that later step, from reading the source, not seen in game:
   - Settings: AceDB in `QuestieConfig`. `Questie.db.profile.*` is one "Default" profile shared by
     every character, `Questie.db.char.*` is per character, `Questie.db.global.*` is account-wide.
@@ -84,17 +91,157 @@
     settings at once, but it only starts drawing at `PLAYER_LOGIN` or through `QoL.Set`.
   - Neither draws inside instances on Forever.
 
-## Named profile
+## The LittleTurtle profile (2026-12-02)
 
-Other addons' setup creates the LittleTurtle profile once and switches each character after Questie
-has started. It copies Questie's migration version and leaves the prior profile in the list.
-Map marks owns townsfolk pins, low-level quests and nameplate marks. If an earlier beta wrote
-those or tracker settings into the old profile, still-managed values go back to their backups.
-The named profile uses both Blizzard and Questie objectives, limits the tracker to the current
-zone where available, and keeps the tracker's usual position on the right. The width is 15%;
-at 1920 pixels that is 288, with the disabled focus buttons returning 17 units to each line.
-The exported profile's screen positions and character data are excluded. Check the first switch,
-the live coordinates text, and a relog against the game client.
+- Built in `Modules/OtherAddonsQuestie.lua` (`ns.questieSetup`), as a part of the Other addons
+  feature. The values are `questieProfile` in `Modules/OtherAddonsData.lua`.
+- Read at Questie 12.16.0 and 12.17.0. Nothing seen in game. 12.17.1 came out on 2026-12-02 and
+  was not read.
+- The research, with file and line for every fact: `research/settings-questie-baganator.md`.
+
+### The owner's decisions
+
+- The list of 2026-12-02 (`research/owner-changes-2026-12-02.md`), under "questie": fourteen
+  settings and "create LittleTurtle profile and switch to it".
+- It ends the decision of 2026-11-30 that Questie stays on its own defaults. That decision said
+  the owner would set it up by hand in game and have the settings copied out; this is that.
+- On the objectives (the same day): "i like the blizzard ones + the questie ones". So the game's
+  setting `questPOI` stays "1" and Questie's `enableObjectives` is on. Until then LittleTurtle
+  gave the chooser's "Blizzard Objectives" answer, which switches Questie's icons off.
+- The tracker's width goes to 0.15, the slider's lowest, now that the focus buttons are off
+  (17 units more room in each line).
+- The tracker stays where Questie puts it, on the right. The owner's list has "questie current
+  area at top left + lock" under "layout"; the owner's own saved file had the tracker on the
+  right, and what went to the top left is Shortest Path's journey tracker (`shortest-path.md`).
+- Two values came from the owner's saved file and not from the list: `trackerFadeMinMaxButtons =
+  true` and `showPartyQuestObjectives = false`.
+- `minimapCoordinatesEnabled = false` is in the data file although it is Questie's default: the
+  owner wants no coordinates "in all applicable addons/settings", and this keeps it LittleTurtle's
+  to watch. It was not on the list by name.
+
+### The values
+
+| Questie's option | Key | Questie's own | Set to |
+| --- | --- | --- | --- |
+| Show Map Coordinates | `mapCoordinatesEnabled` | true | false |
+| (minimap coordinates) | `minimapCoordinatesEnabled` | false | false |
+| Objectives | `enableObjectives` | true | true |
+| Unique Map Icon Colors | `questObjectiveColors` | false | true |
+| Unique Minimap Icon Colors | `questMinimapObjectiveColors` | false | true |
+| (the theme dropdown's label) | `iconTheme` | "questie" | "custom" |
+| Hide Icons on Continent Map | `hideIconsOnContinents` | false | true |
+| Hide Icons in Unexplored Areas | `hideUnexploredMapIcons` | false | true |
+| (party members' objectives) | `showPartyQuestObjectives` | true | false |
+| Follow Blizzard Super Tracking | `trackerFollowSuperTracking` | false | true |
+| Only Show Quests In Current Zone | `trackerShowOnlyCurrentZoneQuests` | false (12.17.0; no such key before) | true |
+| Hide Completed Quest Objectives | `hideCompletedQuestObjectives` | false | true |
+| Objective Color | `trackerColorObjectives` | "minimal" | "whiteAndGreen" |
+| Objective Sorting | `trackerSortObjectives` | "byZone" | "byProximity" |
+| Hide Tracker Sizer | `sizerHidden` | false | true |
+| Show Quest Focus Buttons | `trackerShowQuestFocusButtons` | true | false |
+| Show Play Buttons | `trackerShowPlayButtons` | true | false |
+| (fade the min/max buttons) | `trackerFadeMinMaxButtons` | false | true |
+| the three text sizes | `trackerFontSizeQuest`, `...Objective`, `...Header` | 10, 10, 12 | 12, 12, 14 |
+| the room between quests | `trackerQuestPadding` | 4 | 8 |
+| Tracker Height Ratio | `trackerHeightRatio` | 0.50 | 0.60 |
+| Tracker Width Ratio | `trackerWidthRatio` | 0.20 | 0.15 |
+
+- `iconTheme` is only a label, except for "pfquest" on nameplate icons. "custom" is what
+  Questie's own `DetermineTheme` gives for these values.
+- Map marks adds its own to the same profile: `lowLevelStyle = 2`, `nameplateEnabled = false`
+  while OneForAll draws its own quest marks, and `townsfolkConfig` Flight Master, Innkeeper and
+  Mailbox off. Each value has one owner: the data files do not overlap.
+- Never bundled: `TrackerLocation`, `TrackerWidth`, `TrackerHeight`, `ldbDisplayText`,
+  `minimap.minimapPos`, `tutorialShowRunesDone`. The harness compares the data file with the
+  list above, key by key.
+
+### How Questie keeps profiles
+
+- AceDB: `QuestieConfig.profiles[name]`, one table per profile, and `profileKeys[character]`.
+  Every character starts on "Default". `Questie.db.sv` is the saved table.
+- The profile in use holds Questie's defaults as real values. AceDB takes them out again when
+  the profile is left and at logout: a profile that is not in use, and the saved file, hold only
+  what differs.
+- `Questie.db:GetCurrentProfile()` and `:SetProfile(name)` are what its own Profiles tab calls.
+  A switch to the profile in use does nothing. Any other switch fires its handlers, which draw
+  everything again (`Questie:RefreshConfig`, and the Profiles tab's own handler). No reload.
+- A plain table put into `sv.profiles` under a new name is adopted at the switch: AceDB fills
+  in the defaults.
+
+### The two traps
+
+- **Never switch before Questie has started.** Its handler for a changed profile finds no
+  tracker frame then and calls `QuestieTracker:Enable()`, which is `ReloadUI()`. So: only while
+  `Questie.started == true`, and never in combat. Both `Apply` and the switch itself test it; so
+  does switching the feature off.
+- **`migrationVersion`.** Questie runs its migrations once per profile at its own load, from the
+  profile's `migrationVersion` (default 0) up. On a profile made in the middle of a session
+  that would be all of them at the next login, and steps 24, 44, 46 and 47 write the width, the
+  focus buttons, the play buttons and super tracking back. So the number is copied from the
+  profile the character is leaving, which was migrated in this session.
+- Both are in the mock (`tests/harness.py`, `promptsEarly`), and a rule broken on purpose fails
+  the harness for each (`testing.md`).
+
+### What it does, in order
+
+- **At PLAYER_LOGIN** (the feature's early phase): the chooser's flag
+  (`global.tutorialObjectiveTypeChosen`) and `questPOI`, as before. The two profile values of
+  the chooser's old answer are no longer written; where a v3 beta wrote them and they are still
+  as it left them, they go back now, before Questie reads them.
+- **At the pass**, a few seconds after login, Questie is still starting on most logins. Nothing
+  is made or switched. The apply notes that it is waiting (`ns.questieSetup.Waiting()`), and
+  the feature looks every 2 seconds, for 10 minutes.
+  - On a new install Questie builds its database first, which can take a minute.
+  - The feature's surroundings say "starting" only while an apply of this session waits. So the
+    look that finds Questie started brings the feature up to date like any change around it,
+    and a login where nothing is owed does not look stale. A session that ends before Questie
+    has started is picked up by the next login.
+  - That second look says nothing in chat when the session's apply already said a line.
+- **Once Questie has started**, out of combat:
+  - The profile is made if the account has none: the values Questie has a setting for, and the
+    copied `migrationVersion`. A profile of that name that is there already is used as it is.
+  - What a v3 beta wrote into the profile the character is leaving (ids `qtk.*`, `q.iconTheme`,
+    `q.enableObjectives`) is judged, and Map marks is asked for its own
+    (`M:PrepareQuestieProfileChange`). Judged before the switch, because AceDB strips the old
+    profile; written after it.
+  - `SetProfile`. The old profile's name goes into the character's record
+    (`backup["qp.active"]`), once.
+  - Each value is one thing in the account's ledger (`qp.<key>`), only where LittleTurtle made
+    the profile (`qp.created`): still as LittleTurtle wrote it, it follows the data file;
+    changed by the player, it stays.
+  - Map marks writes its values into the profile (`M:RefreshManagedQuestie`).
+  - Questie is told of values written into the profile in use: `Questie:RefreshConfig()`,
+    `QuestieTracker:Update()` and `:UpdateFormatting()`, and its coordinates text is taken off
+    the map (`QuestieCoords:ResetMapText`, `:ResetMiniWorldMapText`), which its handlers leave.
+    None is a public function; each runs in an error trap.
+- **A character the player moved to another profile** stays there (`qp.active` in the
+  character's `theirs`). Nothing of Questie's is written on it, by Map marks either (its parts
+  read "ownprofile"). Only a character that is on the profile brings it up to date.
+- **Switched off:** a character still on the profile goes back to the one it was on, "Default"
+  when that is gone. The profile stays, and the account's ledger goes: it is the player's own
+  from then on. Switched on again, the character joins it and nothing in it is managed.
+- **`/lt addons`** sets every value again and puts the character back on the profile.
+
+### Map marks and the profile
+
+- While Other addons' setup is on, Map marks writes its Questie values only into the
+  LittleTurtle profile (`QuestieWritable` in `Modules/MapMarks.lua`). Until the character is on
+  it, its two Questie parts read "profile" and nothing is said in chat.
+- `LittleTurtleDB.account.mapmarks.questieProfile` is the profile its backup belongs to.
+- With Other addons' setup off, Map marks writes into the profile in use, as before.
+- Records of v1 and v2 have no ledger entry for Questie's values at the moment of the switch
+  (the part is not taken over while the character waits). A value with a backup that is still
+  what v2 had set (`Modules/BaselineData.lua`) counts as Map marks' and goes back.
+
+### The Questie in the harness until then
+
+- Every test written before this one runs with a Questie whose settings object has no
+  `GetCurrentProfile` and `SetProfile`. `ns.questieSetup.Available()` is false there, and the
+  feature behaves as the v3 betas did: the chooser's "Blizzard Objectives", the seven tracker
+  values as prompts.
+- No real Questie is like that. Those code paths stay for two reasons: they put back what the
+  betas wrote when the feature is switched off, and the harness makes a beta's record with them.
+- The profile's own tests use a Questie with AceDB's profiles (`world.questieProfiles`).
 
 ## Low-level quests
 

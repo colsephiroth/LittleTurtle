@@ -21,6 +21,8 @@
 
 - Spoken configuration (needs the owner's list of changed settings).
 - The Other addons feature already sets two flags of it (welcome seen, invitation hidden).
+- **Done on 2026-12-02, harness only:** the owner's list of that day names six settings, and the
+  Other addons feature sets them (`spoken.md`). What is left is in item 16.
 
 ## 4. The next release, `v3`
 
@@ -116,6 +118,8 @@
   profile.
 - Map marks already owns three of Questie's townsfolk keys, and Other addons the answer to its
   chooser (icon theme, objectives); a bundled Questie configuration has to leave those to them.
+- **Done on 2026-12-02, harness only:** both get a profile called "LittleTurtle", made by the
+  Other addons feature (`questie.md`, `baganator-auctionator.md`). What is left is in item 16.
 
 ## 8. Keybindings with only the default keys put back
 
@@ -363,3 +367,56 @@
   - (c) If the sub-page turns out not to work for an addon on Forever, taking
     `Settings.RegisterVerticalLayoutSubcategory` out of the condition in `Core/Settings.lua` gives
     the tested fallback: the dropdowns under Keybindings on the main page.
+
+## 16. The settings of 2026-12-02 in game (new 2026-12-02)
+
+- The owner's list of 2026-12-02 (`research/owner-changes-2026-12-02.md`) was built on the
+  branch `beta5-resume`: three builds, interrupted, finished by another tool, then reviewed and
+  completed. Harness only. What was found in the review is in `testing.md` ("The settings of
+  2026-12-02").
+- Not built, from the same list: the action bar recommendations ("new ideas"). Nobody has
+  specified them.
+- Still to do in game, most telling first (the full list is "The settings of 2026-12-02" in
+  `unverified.md`):
+  - A new character's first login with everything installed. Questie must not reload the UI.
+    A few seconds after login (on a new install up to a minute) Questie redraws once and its
+    tracker narrows: that is the switch to its profile. `/dump Questie.db:GetCurrentProfile()`
+    gives "LittleTurtle".
+  - Log out and in. Questie's tracker still has no play and no focus buttons, and its width is
+    still narrow: its migrations did not run on the profile.
+    `/dump Questie.db.profile.migrationVersion` is not 0.
+  - Baganator: category view, Blizzard Black, sorted on open. Its welcome window opened once.
+    A second character asks for one reload.
+  - OpenMap: soften and "icons rest while zooming" are still on after the second login. Its
+    coordinate bar is gone, and so are the game's coordinates on the map and at the minimap.
+  - Drop a pin in a party: the other player gets it. More > Sharing in OpenMap's menu has the
+    two switches.
+  - The journey tracker of Shortest Path at the top left, locked, also after a relog.
+  - Spoken's subtitles above the cast bar and clear of the party frames.
+  - A group loot roll: above the player frame, also in combat, and no "blocked" message.
+  - Mouse button 5 pings. Point at a creature: no health bar under the tooltip.
+- Left with the owner:
+  - (a) **OneForAll's node glow on another machine.** The bundled profile carries the owner's
+    `nodeGlowCVars`, so on a friend's machine OneForAll does not switch on
+    `SoftTargetIconGameObject`, and its switch would write the owner's old values there.
+    Recommended: take `nodeGlowCVars` out of the bundled profile. It replaces the stored profile
+    on untouched installs and wants a reload. "The interact key and OneForAll's node glow" in
+    `bundled-data.md`.
+  - (b) **The Keybindings page's last line** is now "Change the modifiers in the options. Off:
+    your old keys come back." The sentence the owner had agreed took two lines and the page no
+    longer fitted with the ping key's line.
+  - (c) **Loot rolls with a LittleTurtle layout the player changed** are still moved. The list
+    asked for "the bundled layout"; say so if only the untouched one should count.
+  - (d) **`/lt addons` and the Baganator profile.** It imports the bundled profile again, also
+    over a profile of that name the player made or changed. Questie's is different: its values
+    are set again, the profile is never replaced. Say so if `/lt addons` should leave an
+    existing Baganator profile alone.
+  - (e) **A character on its own Questie profile** gets nothing of Questie's from Map marks
+    either, so Questie's flight masters, innkeepers and mailboxes show beside Shortest Path's
+    there. That is the price of leaving the player's profile alone.
+  - (f) **Questie 12.17.1 and Shortest Path Forever 1.51.5** came out on 2026-12-02. This was
+    read at 12.17.0 and 1.51.4.
+  - (g) **The help page says nothing of Spoken's four new settings** (the page has no room;
+    the README has them).
+  - (h) **Sound.** Music and ambience at 100% are set for the machine, for every character and
+    every other game mode's account on it that shares those settings.

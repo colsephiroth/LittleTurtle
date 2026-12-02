@@ -53,6 +53,34 @@ python3 tests/harness.py .
     addon does by hand, `iconLibrary()` makes LibDBIcon behind `LibStub`.
   - Without `minimapSetup` the minimap has no children but LittleTurtle's own two buttons, so in
     every other block the collector holds the party quest button and nothing else.
+- Since 2026-12-02 (the settings of that day):
+  - **Questie with profiles.** With `world.questieProfiles` set, Questie's settings object is
+    AceDB's as Questie 12.17.0 carries it: `db.sv.profiles`, `db:GetCurrentProfile()`,
+    `db:SetProfile(name)`, and `Questie:RefreshConfig()`.
+    - The profile in use holds Questie's defaults (`world.questieProfileDefaults`); a profile
+      that is left, and every profile at a login, holds only what differs.
+    - A switch before `Questie.started` or in combat counts in `questieReloads` and raises an
+      error: that is the reload of the UI. `questieReloadsEver` is never reset.
+    - At every login Questie's migrations run on the profile in use, from its
+      `migrationVersion` up to `questieMigration`, and write the play buttons, the focus
+      buttons, super tracking and the width back. `questieMigrated` counts.
+    - Without `world.questieProfiles` Questie has one plain profile and no such functions, as
+      in every test before these. `questie.md`, "The Questie in the harness until then".
+  - **The journey tracker** is made by the tests that need it (`ForeverCore.TrackerHost`): its
+    `GetSettings` hands out a copy, so that only its own functions change anything.
+  - **Shortest Path's arrow label** is a game Setting (`ShortestPathForever_arrowLabel`), with
+    `arrowLabels` counting its callback. `spfDefaults` has no arrow label: a test gives
+    Shortest Path one where it needs it.
+  - **OpenMap**: `mod.RefreshLauncher()` (`openMapLaunchers`, `openMapButton`), its hold on
+    the game's two map coordinates (`openMapHolds`, `openMapLetsGo` at logout), its two
+    migration markers, and a new install without them and without `reopenView`
+    (`world.openMapFresh`).
+  - **The game's settings of 2026-12-02** start on LittleTurtle's own values in the mock world
+    (`accountDefaults`, `charDefaults`), so that the counts of the older tests hold. Their own
+    tests set the game's real defaults first.
+  - **The tooltip's health bar** (`realStatusBar`, reset at every login), **Baganator**
+    (`world.bags`, `bagsImport`, its welcome window) and **Spoken's modules** (made by a test's
+    `promptsTweak`).
 - The mock has two settings LittleTurtle does not set (`chatBubbles`, `lootUnderMouse`) for a later
   version to pick up, its `ConvertStringToLayoutInfo` gives a layout that depends on the text
   (`length`), and its OneForAll loads and saves the window's alpha with a profile.
@@ -375,6 +403,38 @@ python3 tests/harness.py .
     turtle on the eight others and after paging back, the atlas where the client has it and
     cleared on the next page, a lookup that returns nothing or raises.
   - It stays the last line.
+- Added to the blocks with the settings of 2026-12-02:
+  - `OPTIONS OK`: the health bar's row and tooltip; the bar's alpha at the load, on a tick and
+    an untick, with the tooltip switch off, unticked over a relog (not touched), on a client
+    with only `GameTooltip.StatusBar`, without the bar, and with a bar that can't be set.
+  - `KEYS OK` and `SNAPSHOT OK`: mouse button 5 in the scheme and among the touched keys. The
+    ping key's own test is in `ADDONS OK`, beside the game settings.
+  - `INTRO OK`: the Keybindings page's new lines; at its end the loot rolls: the column in the
+    data file, the hook at login, each roll by its slot (with a gap), in combat, LittleTurtle's
+    own call waiting for combat, another layout, a tweaked LittleTurtle layout, odd entries,
+    off and on, off at login, and a client without the function, the list or the hook.
+  - `MARKS OK`: OpenMap's thirteen settings in every list and backup of the older tests; at its
+    end a new OpenMap install (`reopenView`, the minimap button, the two markers over a second
+    login), the game's coordinates (OpenMap's hold, a map not built, no OpenMap, a missing
+    setting, hand changes, the switch, a second character, a v2 record), Shortest Path's
+    guidance (through the tracker's own functions only, a dragged place, each missing piece),
+    and what the README and the CurseForge description say of the pins.
+  - `ADDONS OK`, at its end:
+    - Baganator's profile: the JSON text, the first import, a second character, the player's
+      own profile, the welcome window, the switch, `/lt addons`, each failure.
+    - Questie's profile, against a Questie with profiles: a new install step by step (nothing
+      before Questie has started, one line in chat, the profile value by value, the migration
+      number), the second and third login, a second character, an update with a hand change,
+      `/lt addons`, a character moved to another profile, off and on, a profile that is gone,
+      the player's own profile of that name, 12.16.0, a slow Questie, a session that ended
+      early, combat at either moment, off while Questie is starting, a refused switch, broken
+      pieces, Map marks alone and joined later, quest icons on top and the low-level quests
+      after a switch, a v3 beta's record, v2's record with and without hand changes, and the
+      whole setup with one line in chat per feature.
+    - Spoken's six settings: scopes, the moment, hand changes, dragged subtitles, `/lt
+      addons`, the switch, missing modules, failing setters.
+    - The twelve game settings from the game's defaults, the ping key, and Forever Fishing's
+      mix at a first login, at an update and at switching off.
 
 ## What it proves, and the mutation checks
 
@@ -536,6 +596,54 @@ python3 tests/harness.py .
   itself, a stricter end of the frame walk); six got a test and fail now (off in combat, one
   icon Questie cannot draw, Questie's function not run when the map opens while off, the second
   look after the map opens, the lowest of several arrow pins, the open help page following).
+- And for the settings of 2026-12-02, after the review, with 91 (see the next section): 88
+  failed. The three that passed can't be seen from outside:
+  - Switching Map marks off writes a coordinate back although the player changed it: the
+    setting has two values, and the only other one is what was saved.
+  - The loot roll hook put in with the feature off, and its test for the feature being on
+    dropped: each covers the other, and with the feature off the ledger that says "the
+    LittleTurtle layout is LittleTurtle's" is gone as well.
+
+## The settings of 2026-12-02: the review
+
+- Three builds of the owner's list were interrupted and finished by another tool, which
+  combined them in one branch. The harness passed. The review of 2026-12-02 read the whole
+  change against the list and the sources, and found the tests thin where that tool had
+  written them: mostly one scenario per part, assertions without a message, and a mock
+  arranged so that the new code had nothing to do.
+- **What the tests had hidden:**
+  - Every older test ran with a Questie without profiles, and the new profile had some sixty
+    lines of its own. With a Questie as it really is (it is still starting at every pass):
+    the feature looked stale at every login, gave up for good after a minute, said two lines
+    on a new install, and left "Follows at your next login: Questie's objective question" on
+    the help page for ever. v2's townsfolk stayed off in the profile the character left.
+  - The mock world had each of the twelve new game settings on LittleTurtle's value already,
+    so none was ever set, saved or put back in a test.
+  - The mock's Questie did not strip a profile it left, did not migrate, and its `SetProfile`
+    only asserted, inside the `pcall` around it: a switch before Questie had started could not
+    fail the harness.
+- **What was wrong without a test noticing:** a menu of OpenMap's that does not exist ("Pins
+  and quill"), the Map marks tooltip that no longer said what the feature does, a gamepad test
+  on a function that is not in the client source (`InputUtil`), the tooltip's health bar tied
+  to another switch, the owner's sentence on the Keybindings page replaced, "BUTTON5" on a
+  help page, the try-again hint of the Map marks page folded into "and 4 more", and README
+  sentences kept only so that old assertions still matched.
+- **What was added:** the tests named in the blocks above for the profile, Spoken, the twelve
+  game settings, the coordinates, the guidance, the loot rolls and the health bar, each with
+  new installs, v2 and beta records, hand changes, the switch and missing pieces.
+- **The mutation run**, in two passes:
+  - The first, of 86 rules: 76 failed. Of the ten that passed, four got a test and fail now
+    (the switch-off while Questie is starting, `reopenView` on a new OpenMap, its minimap
+    button, the ping key's old key), one more after a second look (a key that must not be
+    bundled, now pinned by comparing the data file), two were code that did nothing and went
+    (a second "tell Questie", a second source for the coordinates' backup), and three are the
+    ones named above.
+  - The second, of 91 with the rules added in between: 88 failed.
+  - Among them, each failing the harness: the profile switched before Questie has started
+    (either of its two gates removed needs the other; both removed fails), `migrationVersion`
+    not copied, an existing profile managed or written over, OpenMap's marker not written,
+    the coordinates written over OpenMap's hold or before its part, the tracker's place or
+    lock written into its settings table, Baganator imported over a profile that is there.
 
 ## CI
 

@@ -24,20 +24,22 @@
 - `minimap-buttons.md`: the turtle button and the collector of the other addons' minimap buttons:
   the research, what was built, each pitfall, existing players.
 - `tooltip.md`: the tooltip at the mouse goes away at once: the decision, the hook, the corner
-  test.
-- `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from.
+  test. And the health bar under it, hidden.
+- `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from, the
+  loot rolls, the game settings of 2026-12-02, and OneForAll's node glow on another machine.
 
 ## The dependencies
 
 - `oneforall.md`: its namespace and profiles, its look left alone, its collector not used, its
   landmarks and welcome setup.
-- `questie.md`: Questie and QuestieDB: what is written, the townsfolk pins, quest marks on
-  nameplates.
+- `questie.md`: Questie and QuestieDB: what is written, its "LittleTurtle" profile with the two
+  traps, the townsfolk pins, quest marks on nameplates, the tracker.
 - `shortest-path.md`: Shortest Path Forever: weight, settings, risks, the town-services layer, how
-  it reacts to OpenMap.
-- `openmap.md`: OpenMap: licence, weight, settings, what it draws, its part of Map marks.
-- `baganator-auctionator.md`: why each was added; nothing is set in either.
-- `spoken.md`: what Spoken: English installs, and the two flags that are set.
+  it reacts to OpenMap, the arrow's label and the journey tracker.
+- `openmap.md`: OpenMap: licence, weight, settings, what it draws, its part of Map marks, the
+  owner's thirteen settings, the pins shared with the group, the game's coordinates.
+- `baganator-auctionator.md`: why each was added; Baganator's "LittleTurtle" profile.
+- `spoken.md`: what Spoken: English installs, the two flags and the six settings that are set.
 - `forever-fishing.md`: why it was added, and the three levels that are written.
 
 ## Party frames

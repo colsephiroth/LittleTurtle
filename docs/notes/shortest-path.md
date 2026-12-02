@@ -111,3 +111,40 @@
     OpenMap, which Shortest Path then routes to); Shift-click on OpenMap's map plans a Shortest Path
     journey, by Shortest Path's own click on the map underneath and through
     `ShortestPathForever.API.Navigate` beyond its edge.
+
+## Guidance: the arrow's label and the journey tracker (2026-12-02)
+
+- The owner's list of 2026-12-02, under "shortest path forever settings": "lock the tracker ->
+  enabled", "only my professions -> enabled", "arrow label -> both". And under "layout":
+  "questie current area at top left + lock".
+- **"Only my professions" is not set.** The owner took it back the same day, after hearing
+  what it does: profession trainers and profession-only vendors of professions the character
+  has not learned are hidden, on the map and in Nearby services, so a character without
+  professions would see no profession trainer anywhere.
+- **"At top left + lock"** was taken as the journey tracker, not Questie's: the owner's saved
+  file has Questie's tracker in its usual place on the right, and the Forever tracker loose at
+  x 0, y 0 and locked.
+- Set by Map marks (`ApplyGuidance` in `Modules/MapMarks.lua`, `guidance` in the data file),
+  read at 1.51.4. 1.51.5 came out on 2026-12-02 and was not read. Nothing seen in game.
+- **The arrow's label**: `ShortestPathForeverDB.arrowLabel`, "distance" by default, also
+  "time" and "both" ("time · distance" under the arrow). Its game Setting is
+  `ShortestPathForever_arrowLabel`; set through it like the town-services level, which runs
+  its callback. Without the Setting the value goes into the table and a reload is wanted.
+- **The journey tracker** is ForeverCore's `TrackerHost` (`Libs/ForeverCore/UI/TrackerHost.lua`),
+  one column that every Forever addon shares. Reached as `ForeverCore.TrackerHost`, or the
+  global `ForeverTrackerHost`.
+  - Its settings are `trackerHost` in ForeverCore's shared store, which is mirrored into each
+    Forever addon's saved table and reconciled between the copies at PLAYER_LOGIN. A value
+    written into one copy does not last. So only its own functions are used, at the pass.
+  - `GetSettings()` gives `placement` ("under" the quest tracker, or "left"), `x`, `y` (a
+    dragged place; from the top left corner, y downward negative), `attached`, `locked`.
+  - `SavePosition(0, 0)`: loose, at the top left of the screen. `SetLocked(true)`: a drag on a
+    section's header no longer moves it. `SetPlacement(place)` drops a dragged place.
+  - What comes back when Map marks is switched off: a dragged place through `SavePosition`,
+    otherwise the placement through `SetPlacement`, and the lock as it was.
+  - It is one switch for every Forever addon that uses the column.
+- Three things in the account's ledger: `guide.arrow`, `guide.position`, `guide.locked`. A
+  place the player drags the tracker to, or a lock they take off, is theirs.
+- Not verified: that the lock and the place set this way last through ForeverCore's reconcile,
+  how early the functions can be called, and whether anything of LittleTurtle's layout sits at
+  the top left at the player's UI scale.

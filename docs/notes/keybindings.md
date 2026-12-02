@@ -87,6 +87,15 @@
     - With no modifier on that section, bare `G` stays Interact.
     - Sheathe weapon is left unbound.
   - `G` interact, `A`/`D` strafe, `5` to `=` unbound.
+  - Mouse button 5 pings (the owner's list of 2026-12-02: "ping hotkey -> mouse button 5"): one
+    more line of `fixed`, `{ "BUTTON5", "TOGGLEPINGLISTENER" }`.
+    - The command is from `Blizzard_PingUI/Bindings.xml`. Which key the game gives it on Forever
+      is not in the source that was read. `TOGGLEPINGLISTENER` is in `unbindCommands`, so
+      whatever key it has is taken off first and ping is on mouse button 5 only.
+    - A key the player had on mouse button 5 is in the snapshot and comes back with the switch.
+    - It goes with Game settings' `pingMode = 1` ("Relaxed Ping": press the key, then click).
+    - The help page reads "Mouse button 5: ping" (`help.keys` in the data file names a key in
+      words).
   - Action bar paging, the default pet bar keys and any old keys of the six displaced commands are
     unbound by command before the new ones are written.
   - Ideas the owner tried and dropped the same day: the displaced defaults on `5`/`6`/`7`, and on
