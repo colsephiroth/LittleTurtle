@@ -93,6 +93,20 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - The help window is `/lt help` and a button on the options page. `/help` is the game's own
     command and is not registered.
   - Full text: `setup-framework.md`.
+- **The first run takes over what the player already had** (the owner, 2026-12-02: "on first
+  run of littleturtle we definitely should trample the other addon's settings with our own
+  since the users may have already installed some of the addons we're including").
+  - First run: the first time LittleTurtle gets to a thing, on an account it has no record of
+    (`LittleTurtleDB.firstRun.account`) or a character new to it. There, what looked like the
+    player's choice in another addon (an answered question, a setting off its default, a
+    profile or layout called "LittleTurtle") is saved and set like everything else.
+  - After it, and on an account v1, v2 or a v3 beta set up: as before. Hand changes are left.
+  - Off still gives back what was there. Off and on again is a first run again.
+  - The assistant's exception, pending the owner (open item 17): sharing and data collection
+    are never switched on over an earlier "no" (`ns.keepEarlierNo`).
+  - `/lt defaults` ("one of our commands should apply everything as if it were a first run")
+    does it again for every feature that is on.
+  - Full text: "The first run" in `setup-framework.md`.
 - **Players never run a command after an update** (the owner, 2026-12-01: "people also
   shouldn't have to do anything on new updates, the addon should just take care of that").
   - It replaces "applied once", under which a new version of LittleTurtle, or an addon that

@@ -7920,6 +7920,7 @@ do
     "Switching a step off and on again is a first run again", "An account that LittleTurtle v1, v2 or a v3 beta set up keeps the earlier way",
     "If you had told OpenMap not to share where you are, sharing stays off", "LittleTurtle only ever answers it with \"no\"", "\"Location sharing: left off, as you had it\"",
     "A profile called \"LittleTurtle\" that was there already is replaced by LittleTurtle's on a first run", "On a first run every answer is given, also where you had answered the question yourself before",
+    "| `/lt defaults` | Set everything back to LittleTurtle's setup", "A step that is switched off stays off", "What you had before LittleTurtle stays saved",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
@@ -8173,7 +8174,8 @@ do
   logout(); login("Aly", { bags = NAME }); assert(bagsImports == 0 and #chat == 0); identical(account()["bg.replaced"], replaced)
   bags().bag_view_width = 20   -- (a hand change after the first run)
   login("Bo"); assert(bagsImports == 0 and onIt() and bags().bag_view_width == 20, "a second character is pointed at it; the hand change stays"); identical(account()["bg.replaced"], replaced, "and the backup is not written over")
-  login("Aly", { bags = NAME })
+  -- /lt defaults imports again, and still does not write over the backup
+  login("Aly", { bags = NAME }); lt("defaults"); assert(bagsImports == 1 and bags().bag_view_width == 12); identical(account()["bg.replaced"], replaced, "/lt defaults: the backup stands")
   -- switched off: the profile the player had is back, whole
   lt("disable addons"); assert(bags().mine == "yes" and bags().bag_view_type == "single" and bags().bank_view_type == "category" and onIt() and account() == nil and ns.reloadNeeded == true, "off: the player's own profile again, after a reload")
   login("Bo"); assert(BAGANATOR_CURRENT_PROFILE == "DEFAULT" and bags().mine == "yes", "and the second character goes back at its next login")
@@ -8754,10 +8756,12 @@ do
   assert(on() == "LittleTurtle" and questieSwitches == 0 and st("addons").backup["qp.active"] == nil and LittleTurtleDB.account.addons["qp.trackerWidthRatio"].was == 0.28, "already on it: filled in place"); asWanted(profiles().LittleTurtle, "already on the namesake")
   lt("restore all"); assert(on() == "LittleTurtle" and questieSwitches == 0, "off: it stays where the player had it")
   identical(differs(profiles().LittleTurtle), namesake, "with the values the player had"); clean("already on the namesake")
-  -- a profile of that name on an account an earlier version set up, and the switch
+  -- /lt defaults on an account an earlier version set up, where the namesake was used as it is:
+  -- the command is a first run, so it fills the profile and saves what was there
   profileWorld({ profiles = { LittleTurtle = copy(namesake) } }); older("Aly"); login("Aly"); settle()
   assert(profiles().LittleTurtle.trackerWidthRatio == 0.28 and ours(true)["qp.created"] == nil, "(an earlier version's account: used as it is)")
-  lt("restore all"); identical(differs(profiles().LittleTurtle), namesake, "and the switch still gives back what was there"); clean("the namesake on an earlier version's account")
+  chat = {}; lt("defaults"); asWanted(profiles().LittleTurtle, "/lt defaults fills the namesake"); assert(LittleTurtleDB.account.addons["qp.trackerWidthRatio"].was == 0.28 and ours(true)["qp.created"] == true)
+  lt("restore all"); identical(differs(profiles().LittleTurtle), namesake, "and the switch still gives back what was there"); clean("/lt defaults on the namesake")
 
   -- The first run with everything installed and used before, every feature on --------------------
   -- OneForAll with a profile called LittleTurtle of the player's own, an Edit Mode layout of that
@@ -8819,7 +8823,10 @@ do
   login("Bo"); settle()
   assert(map().moveFade == 0.5 and world.cvars.statusTextDisplay == "PERCENT" and me.activeLayout == 3 and me.ofa.profile == "LittleTurtle" and world.layouts[1].bundled == true and layoutSaves == 0, "a second character: the account's things as they are")
   assert(LittleTurtleDB.account.layout.replaced.mine == "layout" and LittleTurtleDB.account.oneforall.stored.qol.mine == "profile", "the backups are not written over")
-  login("Aly"); settle()
+  -- /lt defaults: the hand changes are LittleTurtle's values again, and the backups still hold what was there before LittleTurtle
+  login("Aly"); settle(); chat = {}; lt("defaults")
+  assert(map().moveFade == 0.8 and world.cvars.statusTextDisplay == "BOTH" and not OpenMapCharDB.worldmap.unexploredOwn and LittleTurtleDB.account.theirs == nil, "/lt defaults: everything is LittleTurtle's again, and nothing is marked as the player's")
+  assert(LittleTurtleDB.account.layout.replaced.mine == "layout" and LittleTurtleDB.account.oneforall.stored.qol.mine == "profile" and LittleTurtleDB.account.mapmarks.openmap.moveFade == 0.3 and LittleTurtleDB.account.cvars.statusTextDisplay == "PERCENT", "and the backups are what was there before LittleTurtle")
   -- switched off, all of it: every previous value is back
   lt("restore all"); settle()
   local now = state()
@@ -8827,6 +8834,49 @@ do
   identical(now, had, "everything off: the player's own setup is back, every value of it")
   identical(LittleTurtleDB.account, {}, "and LittleTurtle keeps nothing"); clean("everything off")
   login("Bo"); settle(); assert(OpenMapCharDB.worldmap.unexploredOwn == true and me.activeLayout == 2 and me.ofa.profile == "Default", "the second character puts its own things back at its next login")
+  -- /lt defaults ----------------------------------------------------------------------------------
+  -- The owner, 2026-12-02: "one of our commands should apply everything as if it were a first
+  -- run". After hand changes in every feature and in each other addon it sets all of it to
+  -- LittleTurtle's values again; the backups still hold what was there before LittleTurtle, so
+  -- switching everything off afterwards gives that back; a feature that is switched off is not
+  -- touched; in combat it waits; one line in chat.
+  used(); had = state(); login("Aly"); settle()
+  lt("disable gamesettings"); world.cvars.statusTextDisplay = "VALUE"; had.loot = "VALUE"   -- (a feature that is off, and a setting of its own the player sets then)
+  SetBinding("Z", "MACRO Mine"); SaveBindings(1)                                             -- a key of the scheme
+  world.layouts[1].tweaked = true; me.activeLayout = 4                                       -- the layout edited, and another one active
+  world.ofa.qol.autoAccept = false                                                           -- OneForAll's profile
+  map().moveFade = 0.5; world.spf.townServices = "capitals"; me.tracking.Repair = true       -- Map marks: OpenMap, Shortest Path, the tracking,
+  profiles().LittleTurtle.townsfolkConfig.Mailbox = true; map().pinsShareGroup = false       --   Questie's pins, and pin sending switched off
+  profiles().LittleTurtle.trackerFontSizeQuest = 20; levels().Sound_MusicVolume = 0.7        -- the other addons: Questie's profile, Forever Fishing,
+  world.spf.whatsNew = true; me.spoken.Contribute.HideFeedback = false                       --   Shortest Path's notice, Spoken's invitation
+  logout(); login("Aly"); settle(); assert(#chat == 0 and bound.Z == "MACRO Mine" and map().moveFade == 0.5 and levels().Sound_MusicVolume == 0.7, "(by itself LittleTurtle leaves all of that)")
+  combat = true; chat = {}; lt("defaults")
+  assert(#chat == 1 and chat[1]:find("you're in combat. LittleTurtle's setup is put back when combat ends.", 1, true) and bound.Z == "MACRO Mine" and map().moveFade == 0.5, "in combat: said, and nothing done")
+  combat = false; chat = {}; fire("PLAYER_REGEN_ENABLED"); settle()
+  assert(bound.Z == "ACTIONBUTTON1" and world.layouts[1].bundled == true and not world.layouts[1].tweaked and me.activeLayout == 3 and world.ofa.qol.autoAccept == true, "/lt defaults: the key, the layout, OneForAll's profile")
+  assert(map().moveFade == 0.8 and world.spf.townServices == ns.mapMarks.shortestPath.level and me.tracking.Repair == false and profiles().LittleTurtle.townsfolkConfig.Mailbox == false, "Map marks' parts")
+  assert(profiles().LittleTurtle.trackerFontSizeQuest == 12 and levels().Sound_MusicVolume == 0.2 and world.spf.whatsNew == false and me.spoken.Contribute.HideFeedback == true, "the other addons")
+  -- (the sharing exception: pin sending the player switched off after LittleTurtle had set it stays off)
+  assert(map().pinsShareGroup == false and map().pinsGroupAdd == true, "pin sending stays off; receiving is no sharing and is set")
+  identical(LittleTurtleDB.account.theirs, { mapmarks = { ["om.pinsShareGroup"] = true } }, "every other \"left as you have it\" mark is gone")
+  for _, key in ipairs({ "layout", "keybinds", "oneforall", "mapmarks", "addons" }) do assert(st(key).theirs == nil and status(key) == "applied", key) end
+  -- the feature that is off was not touched, and has no record
+  assert(world.cvars.statusTextDisplay == "VALUE" and st("settings") == nil and status("settings") == "off", "a feature that is switched off stays off and untouched")
+  -- one line
+  assert(#chat == 2 and chat[1]:find("Baganator: thanks", 1, true) and chat[2] == "|cff4fc37aLittleTurtle|r: back on LittleTurtle's setup: Interface layout, Keybindings, Quest and vendor helpers, Map marks and Other addons' setup. Type /reload to finish.", table.concat(chat, " | "))
+  -- the backups are what was there before LittleTurtle, not what the player had made of things since
+  assert(LittleTurtleDB.account.layout.replaced.mine == "layout" and LittleTurtleDB.account.oneforall.stored.qol.mine == "profile" and LittleTurtleDB.account.mapmarks.openmap.moveFade == 0.3
+    and LittleTurtleDB.account.mapmarks.shortestpath.level == "city" and st("layout").backup.index == 4 and LittleTurtleDB.account.keybinds.snapshot.Z ~= "MACRO Mine", "the backups still hold what was there before LittleTurtle")
+  -- a second character: its own things, and the account's once more
+  login("Bo"); settle(); me.tracking.Repair = true; map().moveFade = 0.5; chat = {}; lt("defaults")
+  assert(me.tracking.Repair == false and map().moveFade == 0.8 and LittleTurtleDB.account.mapmarks.openmap.moveFade == 0.3, "a second character: /lt defaults sets its own things and the account's; the backup stands")
+  login("Aly"); settle(); assert(#chat == 0, "and the first character has nothing to do at its next login: "..table.concat(chat, " | "))
+  -- switched off afterwards: what was there before LittleTurtle is back
+  lt("restore all"); settle(); had.ofaOn = "Default"
+  identical(state(), had, "everything off after /lt defaults: the player's own setup is back"); clean("/lt defaults")
+  -- with every part switched off there is nothing to do
+  chat = {}; lt("defaults"); assert(#chat == 1 and chat[1]:find("every part is switched off", 1, true), chat[1])
+
   assert((questieReloadsEver or 0) == 0, "Questie never had to reload the UI in any of this")
   end
 
@@ -9127,7 +9177,7 @@ do
     was = used({ share = true }); login("Aly")
     assert(map().friendsShare == true and map().shareAsked == true and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == true and not page():find("as you had it", 1, true), "said yes before: stays on")
     assert(chat[1]:find("set up for you", 1, true) and not chat[1]:find("OpenMap now shares", 1, true), "(and the line does not claim to have switched it on): "..chat[1])
-    --   Said no: stays off, at the first run, at later logins and at /lt addons.
+    --   Said no: stays off, at the first run, at later logins, at /lt addons and at /lt defaults.
     was = used({ share = false }); login("Aly")
     assert(map().friendsShare == false and map().shareAsked == true and not openMapSends() and account()["om.friendsShare"] == nil and mine()["om.friendsShare"] == nil, "said no before: sharing stays off, and nothing is written or recorded for it")
     identical(tracker(), trackerSet, "(everything else is LittleTurtle's)"); assert(not said("OpenMap now shares"), "and the line does not say it shares")
@@ -9135,14 +9185,16 @@ do
     lt("help"); pagesFit("the sharing exception on the page")
     logout(); login("Aly"); assert(map().friendsShare == false and #chat == 0, "nor at a later login")
     lt("addons"); assert(map().friendsShare == false, "nor by /lt addons")
+    lt("defaults"); assert(map().friendsShare == false and not openMapSends(), "nor by /lt defaults")
     -- (the exception is one switch: without it, the first-run rule sets this like everything else)
-    ns.keepEarlierNo = false; lt("disable addons"); lt("enable addons"); assert(map().friendsShare == true and account()["om.friendsShare"].was == false, "ns.keepEarlierNo is the whole exception")
+    ns.keepEarlierNo = false; lt("defaults"); assert(map().friendsShare == true and account()["om.friendsShare"].was == false, "ns.keepEarlierNo is the whole exception")
     lt("disable addons"); assert(map().friendsShare == false and map().shareAsked == true)
     -- QuestieTrace's consent, the three states: never answered: "no" is written (above).
     --   Said yes: their data, their yes. It stays, and LittleTurtle only ever writes "no".
     was = used({ consent = true }); login("Aly")
     assert(QuestieTrace.settings.dataCollectionConsent == true and shown.traceCollects == 1 and account()["qt.consent"] == nil and mine()["qt.consent"] == nil, "said yes before: left")
     assert(page():find("\n\nLeft as you have it:\n- QuestieTrace: left on, as you had it", 1, true) and not page():find("QuestieTrace: no data collection", 1, true), page())
+    lt("defaults"); assert(QuestieTrace.settings.dataCollectionConsent == true, "nor does /lt defaults write it")
     --   Said no: it is LittleTurtle's answer already.
     was = used({ consent = false }); login("Aly")
     assert(QuestieTrace.settings.dataCollectionConsent == false and account()["qt.consent"] == nil and mine()["qt.consent"] == false and page():find("- QuestieTrace: no data collection", 1, true), "said no before: nothing to do")

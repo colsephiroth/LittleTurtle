@@ -152,9 +152,15 @@
 - Tests: "The first run" at the end of `ADDONS OK`, and beside the profiles there
   (`testing.md`).
 
+## `/lt defaults` (2026-12-02)
 
 - The owner: "one of our commands should apply everything as if it were a first run". The name
   is the owner's.
+- `ns:Defaults` in `Core/Setup.lua`. Every feature that is switched on is applied with `force`
+  (as `/lt <feature>` does) and with `ns:FirstRun` true for as long (`ns:Redoing`). So on top
+  of what the feature commands do, the other addons' questions are answered again, Spoken's
+  subtitles are moved back, and a profile or layout of LittleTurtle's name that LittleTurtle
+  has no note of is replaced, saved first.
 - A backup that exists is never written over (every feature saves first-write-wins), so the
   switch still gives back what was there before LittleTurtle.
 - A feature that is switched off stays off and is not touched: the command re-applies what is

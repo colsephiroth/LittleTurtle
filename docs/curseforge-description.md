@@ -70,6 +70,7 @@ Use the CurseForge app so these are installed automatically.
 | `/lt oneforall` | Apply the OneForAll profile again |
 | `/lt mapmarks` | Apply the map marks again |
 | `/lt addons` | Answer the other addons' open questions and set their settings again |
+| `/lt defaults` | Set everything back to LittleTurtle's setup |
 | `/lt share` | Offer your quests for this area to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
