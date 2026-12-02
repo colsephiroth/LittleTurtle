@@ -38,7 +38,8 @@
 - The options panel (2026-11-30): a "Show" button that opens the help window, then the sections
   "Setup" (Interface layout, Keybindings, Game settings, OneForAll settings, Map marks, Other
   addons: the six switches), "Keybinding modifiers" (a dropdown each for action bar 1, 2, 3 and the
-  extra bars: None, Ctrl, Shift, Alt), "Party quest sharing" (Enable, which is also the minimap
+  extra bars: None, Ctrl, Shift, Alt), "Minimap buttons" (Enable, which is the collector; Turtle
+  button on the minimap; since 2026-12-01), "Party quest sharing" (Enable, which is also its
   button's right-click; Share button when you accept a quest; Minimap button), "Advanced" (Debug
   messages).
 - A module names its section with `section` in its `NewModule` info and its place with `order`; with

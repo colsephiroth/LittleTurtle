@@ -339,9 +339,54 @@
     `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
     entry has a name without its realm.
 
+## `Modules/MinimapButtons.lua` and `Core/RimButton.lua`
+
+- New 2026-12-01, harness only. Nothing was run in the game and nothing visual was judged.
+- Finding buttons:
+  - That the other addons' buttons are children of `Minimap`, `MinimapBackdrop` or
+    `MinimapCluster` on Forever, and that `frame:GetChildren()` gives them.
+  - The names: `OpenMapMinimapButton`, `OneForAllMinimapButton` (read in their source),
+    `LibDBIcon10_<name>` for Questie, Spoken and Forever Fishing.
+  - LibDBIcon as used: `LibStub("LibDBIcon-1.0", true)`, `GetButtonList()`,
+    `GetMinimapButton(name)`, `RegisterCallback(target, "LibDBIcon_IconCreated", fn)`. Written
+    from its public interface, not checked against the copy on Forever.
+  - The skip lists: the game's part names were taken from the Forever UI source
+    (`Blizzard_Minimap`) and from the older clients' names; whether any of the game's own parts
+    on Forever is a named, roughly square Button that the lists miss. `/lt buttons` shows it.
+  - Whether a real addon button is wrongly skipped by a pin word.
+- Holding buttons:
+  - `hooksecurefunc(frame, "SetPoint", ...)` and the like on another addon's frame.
+  - `HasFixedFrameStrata`, `HasFixedFrameLevel`, `SetFixedFrameStrata`, `SetFixedFrameLevel`
+    (the names are in the Forever widget list).
+  - That a button's clicks, tooltip and menu work as a child of the bar; where a tooltip that
+    anchors itself to the minimap ends up.
+  - LibDBIcon's `fadeOut` being the animation of a "show on mouseover" button, and `Stop()` with
+    `SetAlpha(1)` being enough to keep it solid.
+  - `GetScript`/`SetScript` for `OnDragStart` and `OnDragStop`: that a button without them can't
+    be dragged, and that LibDBIcon does not set them again on its own.
+  - `GetPoint(i)` giving back what `SetPoint` takes on this client (it can refuse for a
+    restricted frame; such a button is then left alone).
+- The bar:
+  - How it looks: `BackdropTemplate` with the tooltip border and background, strata `HIGH`.
+  - `SetClampedToScreen(true)` keeping a frame on the screen that is anchored to another frame.
+  - The direction it opens in, measured with `GetCenter()` and `GetEffectiveScale()`; the bar
+    taking the minimap's scale.
+  - Escape through `UISpecialFrames`; `IsMouseOver()` for the auto-close.
+  - Whether five seconds is a good time.
+- Protected frames: that `IsProtected()` is true for a frame with a protected child, which is
+  the reason protected buttons are never collected.
+- Other collectors: the addon folder names in the data file, and Leatrix Plus's
+  `LeaPlusDB.CombineAddonButtons == "On"`, are from memory. Whether any of them exists for
+  Forever was not checked.
+- The turtle and the question mark: `Media\LogoRound` (opaque, full-bleed) under the ring, as
+  the old button had it; `Interface\GossipFrame\ActiveQuestIcon` at 16 pixels under the ring
+  (the file is used by the game's own code on Forever; how it looks there was not seen).
+
 ## `Modules/PartyQuests.lua`
 
-- `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture.
+- `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture
+  (since 2026-12-01 the yellow question mark, see above; the button is made by
+  `Core/RimButton.lua`).
   - The right-click toggle (2026-12-01, harness only): the click arriving as `"RightButton"`; the
     dimmed icon (`SetDesaturated(true)` and `SetVertexColor(0.6, 0.6, 0.6)` on the icon's texture);
     the button made at `PLAYER_LOGIN` while the module is switched off (`OnInitialize`); the tooltip

@@ -4,7 +4,7 @@
   with the owner. Items 1 to 12 keep the numbers they had in `CLAUDE.md`; other notes refer
   to them by number.
 - Items 1 to 12 were moved here from `CLAUDE.md` on 2026-12-01. The wording is the old
-  file's. Item 13 is new.
+  file's. Items 13 and 14 are new.
 - The points that only the game can confirm, by source file: `unverified.md`.
 
 ## 1. The in-game test
@@ -277,3 +277,43 @@
   reskins" rule. It uses only Blizzard's art, but it is a reskin.
 - Background: the bundled layout uses raid-style party frames, and the power bars on them
   were added on 2026-12-01. See `party-power-bars.md` and `bundled-data.md`.
+
+## 14. Minimap buttons in game (new 2026-12-01)
+
+- The turtle button, the collector and the question mark (`minimap-buttons.md`). Harness only.
+- To do in game, after a full restart of the client (files were added):
+  - The turtle on the rim where the old button was, and how it looks.
+  - A left-click: one row with Forever Fishing, the question mark, OneForAll, OpenMap, Questie
+    and Spoken. `/lt buttons` lists the same six. Anything else in the list, or anything missing
+    from it, is a skip rule to fix in `Modules/MinimapButtonsData.lua`.
+  - Nothing of the game's has left the minimap: tracking, mail, calendar, zoom, the addon list.
+    Questie's and Shortest Path's pins and arrows are still on the minimap.
+  - Each button in the bar: its left-click, right-click, tooltip and menu.
+  - The bar: where it opens with the minimap in its usual corner and moved elsewhere in Edit
+    Mode, that it stays on the screen, a second click, Escape, the five seconds.
+  - A right-click on the turtle opens LittleTurtle's options.
+  - Drag the turtle, `/reload`: it is where it was left.
+  - Minimap buttons off: every button back on the rim exactly where it was, the question mark
+    beside the turtle. On again: collected again.
+  - A `/reload` and a fresh login: no button flickers on the rim for long, none is left behind.
+  - Switch a button off and on in its own addon's options (Questie's is easy): it leaves and
+    joins the bar without a gap.
+  - OneForAll's collector switched on in its options: LittleTurtle's lets go when the mouse
+    next comes over the turtle, and the help page says "Left to OneForAll".
+  - The question mark: how it looks, bright and dimmed; its clicks in the bar and on the rim.
+  - A character that had the old button moved: the turtle is in that place.
+- Decisions left with the owner:
+  - (a) The turtle's left-click also opens the options while nothing is collected.
+  - (b) "Turtle button on the minimap" unticked means nothing is collected, since nothing could
+    open the bar.
+  - (c) A player who had hidden the old button gets the turtle shown: it is a new part, on by
+    default. The question mark stays hidden for them.
+  - (d) Protected buttons are never collected (see "Protected buttons and combat" in
+    `minimap-buttons.md`). The other way, collecting them and waiting for combat to end, would
+    stop the bar from opening or closing in combat.
+  - (e) The bar closes after 5 seconds without the mouse over it, and that is not an option on
+    the panel. Rows of six.
+  - (f) A button can't be dragged while it is in the bar.
+  - (g) The chat line and help page of Party quest sharing now say "the question mark button".
+  - (h) The list of other collector addons is from memory and may name addons that do not
+    exist for Forever.

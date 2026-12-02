@@ -32,6 +32,7 @@ Core/Settings.lua         options panel generated from modules (Options > AddOns
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
 Core/Setup.lua            the setup features: ns:RegisterFeature{key, order, module, title, apply, restore, describe, targets, revision, surroundings, needs, early, ...}, per-character state, the pass after login (first apply, bringing up to date, putting back), the early phase before it (ns:RunEarly, ns:EarlyState), signatures, the ledgers (ns:Ledger: what LittleTurtle set, what is the player's), waiting for combat, error trapping (ns.Trap), /lt restore
 Core/IntroWindow.lua      the help window (/lt help): a first page that lists every part, a page per feature (short, with - lists), ns:RegisterIntroPage for other pages; Options, Reload UI and Close buttons
+Core/RimButton.lua        ns:NewRimButton: a standard round button on the minimap's rim that can be dragged around it (the turtle, the party quest button)
 Core/Boot.lua             ADDON_LOADED: db, modules, the early phase ("loaded"), settings. PLAYER_LOGIN: enable modules, the early phase ("login"), start the setup pass
 Modules/BaselineData.lua  the data files of the release v2, frozen (ns.baseline): what records of v1 and v2 are judged against. Never edit it
 Modules/Layout*.lua       the layout feature and /lt layout; bundled Edit Mode layout string (LayoutData.lua)
@@ -40,10 +41,11 @@ Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CV
 Modules/OneForAll*.lua    the OneForAll feature and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
 Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
-Modules/PartyQuests.lua   quest share prompt, minimap button (left-click offers the quests, right-click switches sharing on or off), /lt share
+Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
+Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests, right-click switches sharing on or off; collected like any other addon's), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
-tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/notes/testing.md); also reads README.md, the CurseForge description and the .toc
+tests/harness.py          stubbed load and behaviour test (eleven blocks, see docs/notes/testing.md); also reads README.md, the CurseForge description and the .toc
 .pkgmeta, .github/        packaging and release workflow
 ```
 
@@ -189,13 +191,29 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   - The page texts the owner agreed are asserted line by line in the harness (`INTRO OK`). Change
     them there first.
   - Full text: `help-window-and-options.md`.
-- **The minimap button's right-click switches Party quest sharing on or off** (the owner's
+- **The right-click on Party quest sharing's minimap button switches it on or off** (the owner's
   decision, 2026-12-01: "the minimap button for party quest sharing should toggle whether it's
-  active on right click").
+  active on right click"). Since the same day that button is the yellow question mark, not the
+  turtle.
   - It replaces the earlier rule that the minimap button toggles nothing and that toggles live
     in the options panel only.
   - It is the module's own switch, `LittleTurtleDB.enabled.PartyQuests`, one for the account.
   - Full text: `party-quest-sharing.md`.
+- **LittleTurtle has its own minimap button collector, behind the turtle button** (the owner,
+  2026-12-01).
+  - "we definitely also need a minimap addon button collector, we can just build that one by
+    hand unless you can use oneforalls and use our turtle icon"
+  - After hearing that OneForAll's collector button floats on the screen and right-clicks into
+    OneForAll's window: "damn i would like it to be on the minimap border and for right click to
+    open our settings"
+  - "the party quest icon should be the yellow question mark"
+  - So: the turtle is on the minimap's rim, left-click shows the collected buttons, right-click
+    opens LittleTurtle's options. Party quest sharing has its own button with the game's yellow
+    question mark, which is collected like any other.
+  - OneForAll's collector stays off in the bundled profile. Where a player switches it on, or
+    another collector addon is loaded, LittleTurtle's stands back.
+  - Switching it off puts every button back exactly where it was.
+  - Full text: `minimap-buttons.md`, `party-quest-sharing.md`.
 - **Questie and Baganator stay on their own defaults for now** (the owner's decision,
   2026-11-30). The owner will configure them by hand in game and have the settings copied out
   of `WTF\...\SavedVariables` later. See `questie.md`.
@@ -237,9 +255,9 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   python3 tests/harness.py .
   ```
 
-- Ten lines must print, in this order: `OPTIONS OK`, `KEYS OK`, `SNAPSHOT OK`, `AUTO OK`,
-  `RESTORE OK`, `INTRO OK`, `MARKS OK`, `UPDATE OK`, `ADDONS OK`, `PARTY OK`. `PARTY OK` stays
-  the last line.
+- Eleven lines must print, in this order: `OPTIONS OK`, `KEYS OK`, `SNAPSHOT OK`, `AUTO OK`,
+  `RESTORE OK`, `INTRO OK`, `MARKS OK`, `UPDATE OK`, `ADDONS OK`, `BUTTONS OK`, `PARTY OK`.
+  `PARTY OK` stays the last line.
 - It is a mock: it proves logic and syntax, not that the real API behaves the same. Extend it
   when adding modules.
 - It also reads `README.md`, `docs/curseforge-description.md` and the `.toc`. A change of
@@ -282,7 +300,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   `/lt restore <layout|keybinds|settings|oneforall|mapmarks|addons|all>`, `/lt layout`,
   `/lt keybinds [bar1=none bar2=ctrl bar3=shift extra=alt]`, `/lt settings`, `/lt oneforall`,
   `/lt mapmarks` (each applies its feature again now and switches it on), `/lt addons` (switches it
-  on, answers what is still open and sets its settings again), `/lt share`, `/lt list`,
+  on, answers what is still open and sets its settings again), `/lt share`, `/lt buttons` (lists
+  the minimap buttons the turtle holds), `/lt list`,
   `/lt enable|disable|toggle <module>`, `/lt commands`, `/lt debug`. There is no `/lt setup` any
   more. `/help` is the game's and is not registered.
 
@@ -320,6 +339,9 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   Questie's tracker (text sizes, no play buttons).
 - `v3-beta3` adds the tracker's width.
 - After `v3-beta3`, and not in a release: the tracker's height (2026-12-01).
+- On the branch `minimap-collector`, not merged (2026-12-01): the Minimap buttons module (the
+  turtle button and the collector) and the party quest button with the yellow question mark.
+  Harness only. See `minimap-buttons.md` and open item 14.
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
@@ -359,6 +381,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
 12. The Other addons feature in game, on an account with no saved variables of the other
     addons. Points (a) to (h).
 13. Raid-style party frames (new 2026-12-01). See "Current state".
+14. Minimap buttons in game (new 2026-12-01): the turtle, the bar, every collected button, the
+    question mark. Decisions (a) to (h).
 
 ## Not verified in the live client
 
@@ -381,7 +405,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   between per-character and account state, everything about OpenMap (read at 0.8.15, nothing
   seen in game), `Settings.SetValue` on Shortest Path's setting, `C_Minimap.SetTracking` from
   addon code, Questie's redraw, the help window's look and fit, the options panel's calls, the
-  binding command names on Forever.
+  binding command names on Forever, and everything about the minimap buttons (which frames are
+  collected, how the bar and the two buttons look).
 
 ## Owner's machine (Windows)
 
@@ -408,8 +433,11 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   and the research on each addon's first-run window. Read before changing a prompt.
 - `help-window-and-options.md`: the text rules, the options panel, the page-fit limits. Read
   before changing any text a player reads, or the options panel.
-- `party-quest-sharing.md`: the minimap button's right-click. Read before touching
-  `Modules/PartyQuests.lua`.
+- `party-quest-sharing.md`: its button's right-click, and the yellow question mark. Read before
+  touching `Modules/PartyQuests.lua`.
+- `minimap-buttons.md`: the turtle button and the collector: the research, what was built, each
+  pitfall, existing players. Read before touching `Modules/MinimapButtons*.lua` or
+  `Core/RimButton.lua`.
 - `oneforall.md`, `questie.md`, `shortest-path.md`, `openmap.md`, `baganator-auctionator.md`,
   `spoken.md`, `forever-fishing.md`: the research facts on each dependency. Read before writing
   to that addon's settings, calling into it, or when it has a new version.
@@ -419,7 +447,7 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
   raid frame settings.
 - `raid-frame-addons.md` and `raid-frame-skin.md`: the survey of raid-frame addons, and the
   spec for a light skin. Read before any work on how the party frames look.
-- `testing.md`: the mock, the ten blocks, the mutation checks, CI. Read before extending the
+- `testing.md`: the mock, the eleven blocks, the mutation checks, CI. Read before extending the
   harness.
 - `releases.md`: the pipeline, versioning, the history of v1, v2 and the v3 betas, the CurseForge
   page text. Read before a release or a change to `.pkgmeta` or the workflows.

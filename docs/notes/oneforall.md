@@ -45,6 +45,21 @@
   - The only acceptable route to a native look is the author adding one (he takes requests on his
     Discord; he removed skins on purpose in 5.7.3), and asking him is the owner's call.
 
+## Its minimap button collector is not used
+
+- LittleTurtle has its own collector (the owner's decision, 2026-12-01; `minimap-buttons.md`).
+  OneForAll's stays off in the bundled profile (`mmCollect = false`), as before.
+- Why not OneForAll's: its collector button floats on the screen and its right-click opens
+  OneForAll's window. The owner: "i would like it to be on the minimap border and for right click
+  to open our settings".
+- Nothing of OneForAll's is restyled or hooked for this. Its own rim button
+  (`OneForAllMinimapButton`) is collected like any other addon's.
+- When a player switches OneForAll's collector on (`OneForAllDB.qol.mmCollect`, or its button
+  `OneForAllMinimapCollector` shown), LittleTurtle's stands back and says so. Its "Recommended
+  settings" button switches it on, among other things.
+- To LittleTurtle's OneForAll feature that is the player changing a setting by hand: it stays
+  until `/lt oneforall`.
+
 ## Landmarks, and the welcome setup
 
 - OneForAll: `lmFlight`, `lmTransport` and `lmDungeons` are on unless saved as false (`DEFAULTS` in
