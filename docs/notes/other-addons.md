@@ -53,7 +53,7 @@
 | Questie's tracker, width | 0.15, the slider's lowest, with the focus buttons off |
 | Questie's tracker, focus buttons | Off ("show quest focus buttons -> disabled"). That settles the row above that could not be done |
 | Baganator | "create LittleTurtle profile and switch to it", pre-set although its download asks AI tools not to use it as a reference: "i do want pre-set baganator, i don't feel like that's not in the spirit of their request". Its welcome window still opens once. `baganator-auctionator.md` |
-| Spoken | Six settings: quest lines once per account, no story beside the map, no places found before, books stop when closed, the narrator locked, the subtitles at "the second position", above the cast bar. `spoken.md` |
+| Spoken | Six settings: quest lines once per account, no story beside the map, no places found before, books stop when closed, the narrator locked, the subtitles just above the cast bar (at "the second position" first; lower since the owner's word of the same day). `spoken.md` |
 | OpenMap's `updateNotice` | Off (it was "left alone"). It is one of OpenMap's thirteen settings, which Map marks sets: `openmap.md` |
 
 ## The first run (2026-12-02)

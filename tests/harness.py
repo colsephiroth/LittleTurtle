@@ -6995,10 +6995,11 @@ do
     end
     local v2, now = decode(ns.baseline.layoutString), decode(ns.layoutString)
     assert(#v2 == 59 and #now == 59 and #ns.layoutString == #ns.baseline.layoutString)
-    local changed = {}
+    local changed, moved = {}, {}
     for i, system in ipairs(now) do
       local before = v2[i]
-      assert(system.id == before.id and system.place == before.place, "system "..system.id.." is where v2 had it")
+      assert(system.id == before.id, "system "..system.id.." is the one v2 had there")
+      if system.place ~= before.place then moved[#moved + 1] = system.id..": "..before.place.." to "..system.place end
       for setting, value in pairs(before.settings) do assert(system.settings[setting] ~= nil, system.id.." lost setting "..setting) end
       for setting, value in pairs(system.settings) do
         assert(before.settings[setting] ~= nil, system.id.." has a new setting "..setting)
@@ -7006,6 +7007,8 @@ do
       end
     end
     identical(changed, { "29 0: setting 2 from 0 to 1", "29 1: setting 2 from 0 to 1", "29 2: setting 2 from 0 to 1" }, "exactly the three swing bars' visibility changed, to in combat")
+    -- and one system is somewhere else than in v2: the cast bar (2026-12-02, further down)
+    identical(moved, { "1 -1: 0 4 4 UIParent -6.0 -194.0 -1 to 0 4 4 UIParent -5.0 -225.5 -1" }, "exactly the cast bar moved")
     -- the swing timer itself is still switched on by Game settings, and v2's data is as it was
     local on, onInV2
     for _, line in ipairs(ns.gameSettings) do if line[1] == "showSwingTimer" then on = line[2] end end
@@ -7069,6 +7072,64 @@ do
     -- the layout switched off: never looked at
     swingWorld(); newVersion = beta4; login("Aly", { layout = 2 }); lt("disable layout")
     newVersion = nil; login("Aly"); assert(turtle().sum == older and layoutSaves == 0 and line() == "")
+
+    -- The cast bar just above the party frames, Spoken's subtitles just above the cast bar ------
+    -- The owner, 2026-12-02, after the beta: "i want the bottom of the spoken window to be just
+    -- above the cast bar, and the cast bar to be just above the party frames". In the bundled
+    -- layout only the cast bar's two offsets changed (system 1: CENTER of the screen, -6, -194
+    -- before; `moved` above). The sums, in UIParent units on a UI 1920 x 1080, y from the top:
+    do
+      local function system(id) for _, s in ipairs(now) do if s.id == id then return s end end end
+      local cast, party = system("1 -1"), system("3 3")
+      local cx, cy = cast.place:match("^0 4 4 UIParent (%S+) (%S+) %-1$")
+      local px, py = party.place:match("^0 0 0 UIParent (%S+) (%S+) %-1$")
+      cx, cy, px, py = tonumber(cx), tonumber(cy), tonumber(px), tonumber(py)
+      -- the party row: raid-style (setting 4), in a row (6), five frames of 118 x 72 (the
+      -- sliders count from 72 and from 36), from x 660 to 1250, its top at y 787
+      assert(party.settings[4] == 1 and party.settings[6] == 1 and 72 + party.settings[10] == 118 and 36 + party.settings[11] == 72 and px == 660 and py == -787)
+      -- the cast bar: 208 x 11 at its least size (setting 0), not locked under the player frame
+      -- (1); the box with the spell's name hangs 12 under it and the border stands 2 around it
+      assert(cast.settings[0] == 0 and cast.settings[1] == 0)
+      local barTop = 540 - cy - 11 / 2
+      local boxBottom, borderTop = barTop + 11 + 12, barTop - 2
+      assert(barTop == 760 and boxBottom == 783 and -py - boxBottom == 4, "the cast bar's name box ends four units above the party row, the gap the action bars have")
+      assert(960 + cx == px + 5 * 118 / 2, "and its middle is the party row's (x 955)")
+      -- Spoken's subtitles hang from their top edge, `top` above the bottom of the screen, and
+      -- are at most 126 high by themselves (four lines of text): they end four above the cast
+      -- bar's border, and one line (81 high) ends higher
+      local subtitle = ns.otherAddons.spokenPlayback.Subtitle
+      local top = 1080 - subtitle.top
+      assert(subtitle.x == 0 and top == 628 and borderTop - (top + 126) == 4 and top + 81 < borderTop, "four lines of subtitles end four units above the cast bar")
+      assert(top > 540, "under the middle of the screen, not on it")
+    end
+    -- The layout an install has before this change is v2's (v2, and the betas up to v3-beta4:
+    -- every case above already ends on `newest`, which has the cast bar's new place) or the one
+    -- with the swing timer's change alone, which was on main and in no release:
+    local function beforeCastBar(ns)
+      local text, count = ns.layoutString:gsub(" 1 %-1 0 4 4 UIParent %-5%.0 %-225%.5 %-1 ", " 1 -1 0 4 4 UIParent -6.0 -194.0 -1 ")
+      assert(count == 1); ns.layoutString = text
+    end
+    local waiting = "|cff4fc37aLittleTurtle|r: Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version."
+    -- untouched: replaced at the next login, once, with one line
+    swingWorld(); newVersion = beforeCastBar; login("Aly", { layout = 2 }); local between = turtle().sum
+    assert(between ~= newest and between ~= older and #ns.layoutString == #ns.baseline.layoutString, "that layout is neither v2's nor the newest")
+    login("Bo"); newVersion = nil; login("Aly")
+    assert(turtle().sum == newest and layoutSaves == 1 and #world.layouts == 1 and me.activeLayout == 3 and line() == upToDateLayout and #errors == 0, line())
+    login("Aly"); assert(line() == "" and layoutSaves == 0, "once")
+    login("Bo"); assert(line() == "" and layoutSaves == 0 and me.activeLayout == 3 and turtle().sum == newest, "for the account")
+    -- edited in Edit Mode: left, said once, and /lt reconcile takes the new layout
+    swingWorld(); newVersion = beforeCastBar; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true
+    newVersion = nil; login("Aly")
+    assert(turtle().sum == between and turtle().tweaked and layoutSaves == 0 and line() == waiting, "an edited layout keeps its cast bar, and the update is said: "..line())
+    login("Aly"); assert(line() == "" and turtle().sum == between, "said once")
+    chat = {}; lt("reconcile"); assert(turtle().sum == newest and not turtle().tweaked and layoutSaves == 1 and me.activeLayout == 3, "/lt reconcile installs the layout with the moved cast bar")
+    login("Aly"); assert(line() == "" and layoutSaves == 0)
+    -- v2 with an edited layout: the same notice (v2, untouched, is replaced: above)
+    swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true; logout(); legacy()
+    newVersion = nil; login("Aly"); assert(turtle().sum == older and turtle().tweaked and line():find("Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", 1, true), line())
+    chat = {}; lt("reconcile"); assert(turtle().sum == newest and not turtle().tweaked, "v2, edited: /lt reconcile")
+    -- the frozen baseline still has the cast bar where v2 had it
+    assert(ns.baseline.layoutString:find(" 1 -1 0 4 4 UIParent -6.0 -194.0 -1 ##$#%# ", 1, true) and not ns.baseline.layoutString:find("-225.5", 1, true))
     accountDefaults.showSwingTimer = nil; newVersion = nil
   end
 
@@ -9155,7 +9216,7 @@ do
     -- Quest lines read once for the account (Spoken Quests' own settings object, the account's);
     -- the story panel beside the map off, places found before not read again, books stop when
     -- closed, the narrator locked (Spoken's profile, which is the character's own); and the
-    -- subtitles above the cast bar, { top = 528, x = 0 }, one place for the account, written
+    -- subtitles just above the cast bar, { top = 452, x = 0 }, one place for the account, written
     -- only while the player has not dragged them. Written at PLAYER_LOGIN, when Spoken and its
     -- modules have made their tables.
     local quests, setters
@@ -9192,15 +9253,15 @@ do
       assert(profile.Modules.Places.showMapPanel == false and profile.Modules.Places.autoplayExplored == false, what..": the story panel and the places found before")
       assert(profile.Modules.Readables.stopOnClose == true and profile.Frame.LockFrame == true, what..": books stop when closed; the narrator is locked")
     end
-    identical(ns.otherAddons.spokenPlayback, { SkipHeardQuestLines = true, showMapPanel = false, autoplayExplored = false, stopOnClose = true, LockFrame = true, Subtitle = { top = 528, x = 0 } }, "what is set in Spoken")
+    identical(ns.otherAddons.spokenPlayback, { SkipHeardQuestLines = true, showMapPanel = false, autoplayExplored = false, stopOnClose = true, LockFrame = true, Subtitle = { top = 452, x = 0 } }, "what is set in Spoken")
 
     spokenWorld(); login("Aly", { wait = false })
-    asSet("at PLAYER_LOGIN, before the pass"); identical(sp().global.Layout.Subtitle, { top = 528, x = 0 }, "the subtitles above the cast bar")
+    asSet("at PLAYER_LOGIN, before the pass"); identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "the subtitles just above the cast bar")
     assert(setters.skip == 1 and setters.panel == 1 and SpokenEnv.Subtitle.placed == 1, "through Spoken's own setters where it has them, and the subtitle is placed")
     assert(account()["spoken.SkipHeardQuestLines"] ~= nil and account()["spoken.SkipHeardQuestLines"].was == nil and account()["spoken.Subtitle"] ~= nil and account()["spoken.showMapPanel"] == nil, "the account's two are saved for the account")
     local backup = st("addons").backup
     assert(backup["spoken.showMapPanel"].was == true and backup["spoken.autoplayExplored"].was == true and backup["spoken.stopOnClose"].was == false and backup["spoken.LockFrame"].was == false, "the profile's four with the character")
-    runTimers(); assert(#errors == 0 and has(helpPage("Other addons' setup"), "subtitles above the cast bar"), helpPage("Other addons' setup"))
+    runTimers(); assert(#errors == 0 and has(helpPage("Other addons' setup"), "subtitles just above the cast bar"), helpPage("Other addons' setup"))
     login("Aly"); asSet("the next login"); assert(#chat == 0 and setters.skip == 1 and setters.panel == 1 and SpokenEnv.Subtitle.placed == 0, "nothing again: "..table.concat(chat, " | "))
     -- a second character has a Spoken profile of its own: its four are set; the account's two are there
     login("Bo"); asSet("a second character"); assert(setters.skip == 1 and setters.panel == 2 and st("addons").backup["spoken.LockFrame"].was == false and st("addons").backup["spoken.Subtitle"] == nil)
@@ -9216,6 +9277,26 @@ do
     -- subtitles that are still where LittleTurtle put them follow a later LittleTurtle
     spokenWorld(); login("Aly"); logout(); newVersion = function(ns) ns.otherAddons.spokenPlayback.Subtitle = { top = 600, x = 0 } end
     login("Aly"); identical(sp().global.Layout.Subtitle, { top = 600, x = 0 }, "subtitles still as LittleTurtle placed them follow"); newVersion = nil
+    -- The place itself moved on 2026-12-02, from { top = 528, x = 0 } (over the character: "a
+    -- little too right in the middle") to { top = 452, x = 0 }. An account an earlier build
+    -- placed them on: moved at the next login, without a command, placed through Spoken, once;
+    -- what is saved for the switch is still what was there before LittleTurtle (nothing)
+    local function at528(ns) ns.otherAddons.spokenPlayback.Subtitle = { top = 528, x = 0 } end
+    spokenWorld(); newVersion = at528; login("Aly"); identical(sp().global.Layout.Subtitle, { top = 528, x = 0 }, "an earlier build's place")
+    login("Bo"); logout(); newVersion = nil; login("Aly", { wait = false })
+    identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "the earlier build's place moves to the new one at the next login")
+    assert(SpokenEnv.Subtitle.placed == 1 and account()["spoken.Subtitle"].was == nil and #errors == 0, "placed through Spoken, the backup as it was")
+    runTimers(); login("Aly"); identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "and stays"); assert(#chat == 0 and SpokenEnv.Subtitle.placed == 0, "once: "..table.concat(chat, " | "))
+    login("Bo"); identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "the account's other characters find it there"); assert(SpokenEnv.Subtitle.placed == 0)
+    lt("restore addons"); assert(sp().global.Layout.Subtitle == nil, "off: Spoken's own place, as before LittleTurtle")
+    -- subtitles dragged off the earlier build's place: theirs, left by the new build and by /lt addons
+    spokenWorld(); newVersion = at528; login("Aly"); sp().global.Layout.Subtitle = { top = 500, x = 0 }; logout()
+    newVersion = nil; login("Aly"); identical(sp().global.Layout.Subtitle, { top = 500, x = 0 }, "dragged subtitles stay where they are over the move")
+    assert(table.concat(chat, " | ") == "|cff4fc37aLittleTurtle|r: Other addons' setup has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", "the new place is said to be waiting, once: "..table.concat(chat, " | "))
+    lt("addons"); identical(sp().global.Layout.Subtitle, { top = 500, x = 0 }, "also for /lt addons"); assert(SpokenEnv.Subtitle.placed == 0)
+    logout(); login("Aly"); assert(#chat == 0, "said once"); identical(sp().global.Layout.Subtitle, { top = 500, x = 0 }, "still theirs")
+    lt("reconcile"); identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "/lt reconcile takes the new place"); assert(SpokenEnv.Subtitle.placed == 1)
+    -- a new install has the new place at once (the first case of this block)
     -- subtitles the player had placed before LittleTurtle came, on an account an earlier version
     -- set up: never touched, nothing saved
     spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; older("Aly"); login("Aly")
@@ -9227,7 +9308,7 @@ do
     -- On a first run both are LittleTurtle's (the owner, 2026-12-02): saved first, set, in the
     -- ledger; the switch gives them back
     spokenWorld(); world.spoken = { global = { Layout = { Subtitle = { top = 400, x = -30 } } } }; quests.SkipHeardQuestLines = false; login("Aly")
-    identical(sp().global.Layout.Subtitle, { top = 528, x = 0 }, "a first run places the subtitles over the player's own place"); assert(SpokenEnv.Subtitle.placed == 1)
+    identical(sp().global.Layout.Subtitle, { top = 452, x = 0 }, "a first run places the subtitles over the player's own place"); assert(SpokenEnv.Subtitle.placed == 1)
     identical(account()["spoken.Subtitle"], { was = { top = 400, x = -30 } }, "which is saved first")
     assert(quests.SkipHeardQuestLines == true and setters.skip == 1 and account()["spoken.SkipHeardQuestLines"].was == false and mine()["spoken.SkipHeardQuestLines"] == true, "and the quest lines, over the player's no")
     logout(); login("Aly"); assert(#chat == 0 and SpokenEnv.Subtitle.placed == 0, "once")
@@ -9241,7 +9322,7 @@ do
     spokenWorld(); login("Aly"); sp().global.Layout.Subtitle = { top = 300, x = 20 }; lt("restore addons"); identical(sp().global.Layout.Subtitle, { top = 300, x = 20 }, "off: dragged subtitles stay")
     -- Spoken without its modules: what is there is set, nothing is made up, no error
     spokenWorld({ modules = false, quests = false }); login("Aly")
-    assert(sp().profile.Modules == nil and sp().profile.Frame.LockFrame == true and sp().global.Layout.Subtitle.top == 528 and VoiceOver == nil and #errors == 0, "without Places, Readables and Quests: the lock and the subtitles")
+    assert(sp().profile.Modules == nil and sp().profile.Frame.LockFrame == true and sp().global.Layout.Subtitle.top == 452 and VoiceOver == nil and #errors == 0, "without Places, Readables and Quests: the lock and the subtitles")
     -- a Spoken whose pieces are not what they were: each is skipped by itself
     for _, broken in ipairs({ "frame", "subtitle", "setter", "panel" }) do
       spokenWorld(); local late = promptsTweak

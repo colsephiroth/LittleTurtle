@@ -202,6 +202,38 @@
   timer" in `bundled-data.md`.
   - Check in game: `/dump SwingTimerMainHandFrame.visibility` should be 1 after the update and a
     `/reload`. 0 means the old layout is still installed.
+- **The cast bar and Spoken's subtitles** (2026-12-02, harness only; "The cast bar" in
+  `bundled-data.md`, "The place" in `spoken.md`). Every number is from source, for a UI 1080
+  high; none was seen. `/dump UIParent:GetHeight()` should say 1080 on the owner's screen.
+  - The layout arrived: `/dump PlayerCastingBarFrame:GetPoint()` gives CENTER, UIParent,
+    CENTER, -5, -225.5. With -6, -194 the old layout is still installed (edited: `/lt
+    reconcile`).
+  - The cast bar's edges: `/dump PlayerCastingBarFrame:GetTop(), PlayerCastingBarFrame:GetBottom()`
+    should be 320 and 309 (heights above the screen's bottom), and
+    `/dump PlayerCastingBarFrame.TextBorder:GetBottom()` 297.
+  - The party row's top: in a party (or in Edit Mode) `/dump CompactPartyFrame:GetTop()`
+    should be 293, 4 under the name box. Look: the cast bar's name box does not touch the
+    party frames' border or a title over them, and a buff or debuff icon of the party frames
+    does not stand up into it.
+  - The cast bar's middle: `/dump PlayerCastingBarFrame:GetCenter()` gives x 955, and
+    `/dump CompactPartyFrame:GetCenter()` the same x. If the party row's is another number
+    its real width is not 590, and the -5 is to be set again.
+  - Spoken's place: `/dump SpokenEnv.Addon.db.global.Layout.Subtitle` gives top 452, x 0, and
+    once a line has been spoken `/dump SpokenSubtitleFrame:GetTop()` gives 452.
+  - Spoken's heights: while a page of four lines shows, `/dump SpokenEnv.Subtitle.rowsHeight`
+    should be 126 and `/dump SpokenEnv.Subtitle.lineStep` 15. A larger step means the quest
+    font is taller on this client than the source says, and `top` goes up by four times the
+    difference.
+  - Look, with a long quest text and a cast running: the subtitles' shade ends just above the
+    cast bar and does not lie on it; one short line ends about 49 higher. With the mouse on
+    the subtitles the buttons lie over the cast bar and stop above the party frames.
+  - Look: nothing else comes up between the subtitles and the party row. Not known for this
+    client: the encounter bar, the extra ability button and the talking head (in their
+    default place at the bottom in the layout), the cooldown viewer (the layout has it in
+    its default place, BOTTOM 0, 310, which is this spot, if the client shows it), a voice
+    with its own font, and a loot roll's right end beside a subtitle of full width.
+  - Other screens: `top` counts from the bottom and the cast bar from the middle, the party
+    row from the top. On a UI that is not 1080 high the three do not move together.
 
 ## `Modules/GameSettings.lua`
 
@@ -628,7 +660,8 @@
   - That `VoiceOver.Addon.db.global` and the two module tables in the profile are the bound
     tables at LittleTurtle's PLAYER_LOGIN, and that LittleTurtle's comes before Spoken builds
     its frames.
-  - The subtitles' real height and place against the layout and at other UI scales.
+  - The subtitles' real height and place against the layout and at other UI scales: the
+    checks are under "The cast bar and Spoken's subtitles" in the layout's part of this file.
 - **Game settings** (see "The game settings of 2026-12-02" in `bundled-data.md`)
   - Whether 128 sound channels needs a sound restart, whether `profanityFilter` survives a
     relog, where `pingMode` and the sound settings are kept (`GetCVarInfo` for them).

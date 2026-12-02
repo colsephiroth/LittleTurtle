@@ -42,7 +42,7 @@
 | include places found before | `...Modules.Places.autoplayExplored` | true | false |
 | stop when book closes | `...Modules.Readables.stopOnClose` | false | true |
 | lock | `...profile.Frame.LockFrame` | false | true |
-| placement | `...db.global.Layout.Subtitle = { top, x }`: the account's | nothing saved: top 336, x 0 | `{ top = 528, x = 0 }` |
+| placement | `...db.global.Layout.Subtitle = { top, x }`: the account's | nothing saved: top 336, x 0 | `{ top = 452, x = 0 }` (it was `{ top = 528, x = 0 }` first: "The place" below) |
 
 - **Scopes.** This file used to say "its settings are per character". The layout, the welcome
   flag and the quests switch are the account's; the rest is in Spoken's profile, which is the
@@ -61,8 +61,9 @@
 - **The subtitles.** `top` is the top edge's height above the bottom of the screen, `x` the
   middle's offset from the screen's middle, in UIParent units. Spoken's own place spans about
   y 744 to 908 from the top on a UI 1080 high and covers the party row of LittleTurtle's
-  layout. `{ top = 528, x = 0 }` spans about 552 to 716 and ends above the cast bar. The owner
-  picked it of two ("the second position"); the other was `{ top = 860, x = 0 }`.
+  layout. The first place was `{ top = 528, x = 0 }`, which the owner picked of two ("the
+  second position"; the other was `{ top = 860, x = 0 }`). It is `{ top = 452, x = 0 }` since
+  the same day: "The place" below.
   - Written only while nothing is saved for it, or it is still what LittleTurtle wrote. A place
     the player dragged is theirs, also for `/lt addons`.
 - **Not covered.** Spoken's other narrator styles (the small and the large window, and
@@ -70,3 +71,80 @@
 - A setting is LittleTurtle's to set while it is on Spoken's default and LittleTurtle has not
   set it before. Quest lines the player switched off in Spoken Quests (false saved, not
   nothing) are left.
+
+## The place: the bottom just above the cast bar (2026-12-02)
+
+- The owner, after trying the beta on a screen 1920 x 1080 with the UI 1920 x 1080 units: "the
+  spoken positioning is a little too right in the middle". The top of the screen was offered
+  and refused: "i don't want it at the top, i want the bottom of the spoken window to be just
+  above the cast bar, and the cast bar to be just above the party frames".
+- So, from the bottom up, in the middle: action bars, party row, cast bar, subtitles. The cast
+  bar moved too: "The cast bar" in `bundled-data.md`.
+- **How Spoken places and sizes the window** (read in `Spoken/UI/Subtitle.lua` and
+  `Spoken/Core.lua`, 3.13.2, the download for Forever; read only, nothing copied or run):
+  - `Subtitle:Place` anchors the frame's TOP to the screen's BOTTOM at the saved `x` and `top`.
+    The shaded band behind the text hangs from the frame's top, "so an eased height grows
+    downward". A drag saves the top edge again (`Subtitle:Drop`).
+  - **Nothing anchors it by its bottom or makes it grow upward.** `top` and `x` are the only
+    saved values of the place, and no setting changes the direction. (A "host" such as
+    DialogueUI can own the place; that is another narrator style.)
+  - The band's height, with Spoken's defaults (portrait and name shown, the progress line
+    off, scale 1, text size 16, "page" scrolling):
+    - 12 above, the name row 36 (the portrait; the name's text alone is about 16), 8 under
+      it, the lines, 12 below.
+    - A line is the height of `QuestFont` (Friz Quadrata 13 on this client, by the Forever UI
+      source: `SystemFont_Med2`) and 2 between lines: n lines are 15 n - 2.
+    - One line 81, two 96, three 111, four 126. Never under 48.
+  - A page has at most four lines (`MAX_LINES`) and, by default, three sentences. A longer
+    text turns to the next page. Four lines is the tallest the window gets by itself.
+  - The controls (seven buttons, 24 high, 192 wide) sit 2 under the band and show only while
+    the mouse is over the window: 26 more, 152 at most.
+  - The progress line (`SubtitleProgress`, off by default) adds 20. `SubtitleScale` (0.6 to
+    1.6) and the text size (12 to 26) change every measure. "Line by line" scrolling shows
+    two lines.
+  - The text is at most 480 wide; the band's shade reaches 40 past the widest line each
+    side: 560 at most, x 680 to 1240.
+- **The sum** (UI 1080 high, y from the top). The cast bar's border starts at 758 (the bar's
+  top is 760). Four lines end 4 above it: 754. The top edge is 754 - 126 = 628, so `top` =
+  1080 - 628 = **452**.
+
+| Shown | The band spans | Air above the cast bar |
+| --- | --- | --- |
+| one line | 628 to 709 | 49 |
+| two lines | 628 to 724 | 34 |
+| three lines | 628 to 739 | 19 |
+| four lines | 628 to 754 | 4 |
+| four lines and the mouse on it | 628 to 780 (the buttons 756 to 780) | the buttons lie over the cast bar, and end 7 above the party row |
+
+- **Designed for** the tallest size without the mouse: a long line ends just above the cast
+  bar and a short one leaves air. The owner's "bottom just above the cast bar" is met exactly
+  only at four lines; with fewer lines the bottom is higher, because the window can only be
+  held by its top.
+- **What it covers.** x 680 to 1240 at most, y 628 to 754: the ground under the character,
+  from 88 under the middle of the screen (540) down. Over the character's feet at most zoom
+  levels; that is what the owner asked for. It is clear of the player frame (to x 678), the
+  target frame (from x 1242) and the party row (from y 787). The first place covered 552 to
+  678: the character.
+- **Not built: holding the bottom from outside.** It would take a hook after Spoken's own
+  `Subtitle:Fit` (or `FitHeight`) that anchors the frame again at "cast bar's top + the band's
+  wanted height" on every page, and again after Spoken's `Place` (a drag, a scale change, a
+  host letting go). The band also eases between sizes over several frames, so the bottom
+  would still swim unless the hook ran every frame. It hangs on names inside another addon
+  that change between its versions. Left out on purpose; the owner decides if short lines
+  with air under them are not good enough.
+- **Existing installs.** The value is managed like before (a prompt of Other addons, id
+  `spoken.Subtitle`, the account's):
+
+| The account | At the next login |
+| --- | --- |
+| New | `{ top = 452, x = 0 }` at once |
+| Subtitles still at `{ top = 528, x = 0 }` as an earlier build wrote them | Moved to 452, placed through `Subtitle:Place()`, no command. What was saved for the switch stays as it was |
+| Subtitles the player dragged since | Left. Said once: "Other addons' setup has an update waiting for what you changed". `/lt reconcile` takes the new place; `/lt addons` leaves them |
+| The player's own place from before LittleTurtle, on an account an earlier version set up | Left, as before |
+| Other addons' setup off | Nothing |
+
+- The tests: "The place itself moved" in `ADDONS OK`, and the sum against the layout's cast
+  bar in `UPDATE OK`.
+- The research file (`research/settings-openmap-spf-spoken.md`) says "about 164 high at
+  most" and "552 to 716". That was an estimate before the parts were added up; the band is
+  126 at most by itself and 152 with the buttons.

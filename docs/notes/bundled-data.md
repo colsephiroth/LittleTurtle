@@ -9,8 +9,10 @@
 
 - Layout: the owner's "cole layout" from `WTF\Account\<acct>\edit-mode-cache-account.txt`, converted
   to an export string (`5 <type> 59 <systems>`).
-  - One change since, in place (2026-12-01): the swing timer's three bars show only in combat.
-    See "The swing timer" below.
+  - Two changes since, in place:
+    - 2026-12-01: the swing timer's three bars show only in combat. See "The swing timer"
+      below.
+    - 2026-12-02: the cast bar sits just above the party row. See "The cast bar" below.
 - Game settings: chosen from `config-cache.wtf` (account and character), plus `xpBarText = 1`
   (experience bar text always shown), which the owner asked for on 2026-11-30.
   - Left out on purpose: graphics, sound, frame rate, profanity filter, Lua error display, and
@@ -105,6 +107,66 @@
   that an installed layout that was never edited still compares as untouched (the layout's
   measure, the first point under "Check first" in `CLAUDE.md`).
 
+## The cast bar: just above the party frames (2026-12-02)
+
+- The owner, after the beta, on a screen 1920 x 1080 with the UI 1920 x 1080 units: "i want
+  the bottom of the spoken window to be just above the cast bar, and the cast bar to be just
+  above the party frames". Spoken's part: "The place" in `spoken.md`.
+- **The change.** One entry of the layout text, two offsets, the same length:
+  - before: `1 -1 0 4 4 UIParent -6.0 -194.0 -1 ##$#%#`
+  - after: `1 -1 0 4 4 UIParent -5.0 -225.5 -1 ##$#%#`
+  - System 1 (the cast bar), CENTER to the screen's CENTER. Decoded before and after: 59
+    systems, 2821 bytes, the one NUL at the end, and no other entry differs.
+    `Modules/BaselineData.lua` is untouched.
+- **The cast bar's measures** (the Forever UI source,
+  `Blizzard_UIPanels_Game/Shared/CastingBarFrameTemplates.xml` and `CastingBarFrame.lua`):
+  - The bar is 208 x 11 (`PlayerCastingBarFrameTemplate`), at 100% (setting 0, "Bar Size", is
+    0 in the layout: the least).
+  - The box with the spell's name (`TextBorder`) hangs from the bar's top to 12 under its
+    bottom. Edit Mode's selection is drawn that far too. The border stands 2 around the bar.
+  - So what is seen is 23 high (25 with the border), and the lowest part is the name box.
+  - The spell's icon is hidden on the player's bar (`PlayerCastingBarMixin:OnLoad`, and the
+    "CLASSIC" look never shows it). The cast time (setting 2) is off.
+- **The sum** (y from the top of a UI 1080 high, x from the left of 1920):
+
+| | x | The bar | The name box ends | To the party row (top 787) |
+| --- | --- | --- | --- | --- |
+| before: -6, -194 | 850 to 1058 | 728.5 to 739.5 | 751.5 | 35.5 |
+| after: -5, -225.5 | 851 to 1059 | 760 to 771 | 783 | 4 |
+
+  - "Before" is what the owner's Edit Mode screenshot shows: about y 728 to 752, x 850 to
+    1058.
+  - The party row is five raid-style frames of 118 x 72 in a row, TOPLEFT at (660, -787): x
+    660 to 1250, y 787 to 859.
+  - 4 is the gap the layout has between stacked action bars (`MainActionBar 0.0 4.0`). The
+    half unit puts the bar's edges on whole units.
+- **-6 across.** No reason was found for it in the game's code: there is no icon to make room
+  for. It is the party row's middle, one unit off: 660 + 590 / 2 = 955, which is -5 from the
+  screen's middle. So the bar is now at -5, exactly over the party row. The party row itself
+  is 5 left of the screen's middle (the action bars are at 0); it was not moved, the owner did
+  not ask for that.
+- **Nothing else is there.** In the layout: the player frame is at x 446 to 678 and the
+  target frame at 1242 to 1474 (both from y 726), the swing bars under the player frame
+  (around x 560, y 840), the loot rolls above it. Between them, from y 628 to the party row,
+  the layout has only the cast bar. Not known: where the game puts the things that are in
+  their default place at the bottom (the encounter bar, the extra ability button, the
+  talking head) and the cooldown viewer, if this client shows it (`unverified.md`).
+- **Existing installs**, through the layout's normal update path (the text's signature
+  changed; no `revision` bump), as for the swing timer:
+
+| The account | What happens at the next login |
+| --- | --- |
+| New to LittleTurtle | The new layout is installed |
+| Set up by v2 or a beta, or by `main` with the swing timer's change, layout untouched | The installed layout is replaced, once for the account: "brought up to date: Interface layout." |
+| Any of them, layout changed in Edit Mode | Left, cast bar and all. Said once: "Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version." `/lt reconcile` or `/lt layout` installs the new layout; the edits go |
+| The Interface layout switch off | Nothing |
+
+- A player with an edited layout whose Spoken subtitles are still LittleTurtle's gets the new
+  subtitle place but keeps the old cast bar (728 to 752): subtitles of three or four lines
+  then lie across that cast bar. `/lt reconcile` brings the layout along.
+- The tests: "The cast bar just above the party frames" in `UPDATE OK` (the decode against
+  v2's, the sums, each kind of install, the baseline).
+- Not verified in game: see "The cast bar and Spoken's subtitles" in `unverified.md`.
 
 ## Group loot rolls (2026-12-02)
 
