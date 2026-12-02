@@ -4,6 +4,12 @@ A better out-of-the-box experience for World of Warcraft: Forever.
 
 Install this one addon with the CurseForge app. It brings a few recommended addons with it and sets up your interface the first time you log in. Everything it changes can be switched back off, and it keeps the standard Blizzard look.
 
+## Before you install
+
+- **This installs other addons too.** The CurseForge app adds the addons LittleTurtle needs. That is expected.
+- **It takes a while.** Some of them are large, over 3 GB in total, mostly voice packs.
+- **LittleTurtle shows as installed last.** The other addons download first, so give it a few minutes.
+
 ## What it sets up
 
 Once per character, on first login:
