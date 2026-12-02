@@ -171,25 +171,61 @@
 
 ### The interact key and OneForAll's node glow
 
-- OneForAll's node glow needs `SoftTargetInteract` at 2 or 3 and `SoftTargetIconGameObject = 1`
-  (its `UI/NodeGlow.lua`, 6.7.1). It sets both itself only when "forced": when the player flips
-  its switch, or when no `nodeGlowCVars` is saved in its settings. `nodeGlowCVars` is where it
-  keeps what the settings were before, to put them back when the switch goes off.
-- The bundled profile (`Modules/OneForAllData.lua`) carries the owner's `nodeGlowCVars` and
-  `nodeGlow621 = true`. Two things follow on another machine:
-  1. OneForAll is not forced at login, so it sets neither of the two. The glow's other three
-     settings (range, arc, only in range) are set at every login.
-  2. Switching node glow off writes the owner's saved values onto that machine, not that
-     machine's own.
-- What this batch does: Game settings sets `SoftTargetInteract = 3` itself, as the owner asked
-  ("enable interact key"). That covers half of 1.
-- What it does not do: `SoftTargetIconGameObject` is not set by anybody on another machine, and
-  2 stands. Without the first the game makes no nameplate for objects, which the glow hangs on:
-  the glow on herbs and ore may not show on a friend's machine.
-- **Recommended, and left with the owner** (open item 16): take `nodeGlowCVars` out of the
-  bundled profile. OneForAll then takes its own snapshot on each machine and switches both
-  settings on, and its switch gives back that machine's values. It was not done here because
-  a change of the profile replaces the stored profile on every untouched install and wants a
-  reload, and nobody asked for that in this batch.
-- The alternative, one more line in Game settings (`SoftTargetIconGameObject = 1`), fixes the
-  glow but not 2.
+- Fixed on 2026-12-02, harness only. The owner: "that makes sense, i agree with the fix". It
+  was open item 16 (a).
+- **What OneForAll does** (read in its `UI/NodeGlow.lua`, 6.7.1, the Forever build; read only,
+  nothing copied):
+  - The glow needs `SoftTargetInteract` at 2 or 3 and `SoftTargetIconGameObject = 1`. Without
+    the second the game makes no nameplate for objects, and the glow hangs on that nameplate.
+  - It keeps two notes of its own in `qol`, which a profile carries like any setting
+    (`UI/Profiles.lua` copies the whole `qol` table):
+    - `nodeGlowCVars`: what six game settings were before the glow changed them
+      (`SoftTargetInteract`, `SoftTargetNameplateInteract`, `SoftTargetInteractRange`,
+      `SoftTargetInteractArc`, `SoftTargetInteractOnlyInRange`, `SoftTargetIconGameObject`).
+      Switching the glow off writes them back and removes the note.
+    - `nodeGlow621`: that its one-time switch-on of 6.2.1 is done.
+  - At login, with the glow on: where `nodeGlow621` is missing it sets it and counts as
+    "forced"; where `nodeGlowCVars` is missing it notes the six values as they are then and
+    counts as forced. Only when forced does it set `SoftTargetInteract = 3` and
+    `SoftTargetIconGameObject = 1`. Range 15, arc 2 and "only in range" 0 are set every time.
+  - No other key belongs to this. (`cameraOrig` and `sparkleOrig` in the bundled profile are
+    notes of the same kind for the camera zoom and the loot outline. They were not looked at
+    here and are still bundled: open item 16 (i).)
+- **The fault.** The bundled profile was a copy of the owner's and carried both notes. On
+  another machine OneForAll then took its switch-on as done and never set
+  `SoftTargetIconGameObject`, so herbs and ore might not glow; and switching the glow off there
+  would have written the owner's old values onto that machine.
+- **The fix, in three parts.**
+  1. The two notes are out of `Modules/OneForAllData.lua`. OneForAll makes both on each machine
+     itself.
+  2. `Modules/OneForAllSetup.lua` never writes, changes or removes them (`NOTES`). A profile
+     that has them keeps them when the bundled profile no longer names them, and a stored
+     profile that is written anew (`/lt oneforall`, `/lt defaults`, a first run over a profile
+     of that name) keeps the ones it had.
+  3. Game settings sets `SoftTargetIconGameObject = 1` itself, beside `SoftTargetInteract = 3`.
+     Both are the values OneForAll sets, so the two never disagree; a player who changes one by
+     hand keeps it, like any game setting.
+- **Case by case** (each is a test, "OneForAll's own notes for its node glow" in `UPDATE OK`):
+
+| Who | What happens |
+| --- | --- |
+| A new player | The profile arrives without the notes. After the reload OneForAll notes that machine's own values and switches both settings on. Its switch gives that machine's values back |
+| A player whose profile is still what an earlier LittleTurtle wrote | The profile's signature has changed, so the pass looks at it once. It is brought up to date value by value, not replaced, and no value has changed: nothing is written, nothing is said, no reload is asked. The two notes stay in the profile exactly as they are; LittleTurtle only drops its claim on them. Game settings switches `SoftTargetIconGameObject` on at the same login (one line, "brought up to date: Game settings."), which is what makes the glow work there |
+| A player who changed the profile by hand | The same. Their changes stay theirs, with the usual line where the update comes across one for the first time |
+| The owner's machine | The notes in the live profile are that machine's own, made by its own OneForAll. They are left as they are, so OneForAll still has the true "before" values to give back. `/lt oneforall` keeps them too |
+| A record of v2 | The frozen baseline has the notes (it is what v2 wrote). They are left the same way. `Modules/BaselineData.lua` is unchanged |
+| Notes OneForAll has made anew since | Its own, left |
+
+- **Why the notes are not removed from an existing profile.** It would fix the "before" values
+  on a friend's machine, but the same profile on the owner's machine looks exactly alike, and
+  there removal would make OneForAll note the glow's own values as "before". The harness can't
+  tell the two machines apart, and neither can the addon.
+- **What stays as it was for an install of an earlier version on a friend's machine:** its
+  profile keeps the owner's notes, so switching the glow off in OneForAll there still writes
+  the owner's six values (interact key on, icon on, arc 2, "only in range" 0, range 60, the
+  object nameplate off). `/ofa` > the glow's switch off and on again makes OneForAll note that
+  machine's own values from then on.
+- **A new export of the profile** will carry the owner's notes again: take `nodeGlow621` and
+  `nodeGlowCVars` out again (the comment in the data file says so).
+- Not seen in game: that `SoftTargetIconGameObject` is a setting the client has under that name
+  and takes outside combat, and where it is kept (the mock keeps it with the account).

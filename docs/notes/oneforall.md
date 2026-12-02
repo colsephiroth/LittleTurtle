@@ -60,6 +60,17 @@
 - To LittleTurtle's OneForAll feature that is the player changing a setting by hand: it stays
   until `/lt oneforall`.
 
+## Its own notes in a profile (node glow)
+
+- OneForAll keeps notes of its own in `qol`, and a profile carries them: for its node glow,
+  `nodeGlowCVars` (what six game settings were before) and `nodeGlow621` (its first-time
+  switch-on is done). Read in `UI/NodeGlow.lua` and `UI/Profiles.lua`, 6.7.1.
+- The bundled profile carried the owner's until 2026-12-02. They are out of it, and
+  `Modules/OneForAllSetup.lua` never writes, changes or removes them in a profile (`NOTES`).
+- Game settings sets the two game settings the glow needs to the values OneForAll sets.
+- The whole story, case by case: "The interact key and OneForAll's node glow" in
+  `bundled-data.md`.
+
 ## The first run (2026-12-02)
 
 - A stored profile called "LittleTurtle" that LittleTurtle has no note of (no ledger, and no
