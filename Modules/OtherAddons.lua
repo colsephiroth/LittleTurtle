@@ -210,8 +210,10 @@ end
 -- Questie's tracker replaces the game's. It already uses the game's typeface and shadow; only
 -- the sizes differ. The owner (2026-12-01): "font size/style wise can we make the sizing more
 -- like the default tracker?", and of the play button Questie puts before each quest title
--- while Spoken is loaded: "yeah i want that spoken button on the quests gone". So five values
--- of Questie's one profile are set (OtherAddonsData.lua); nothing else of the tracker is.
+-- while Spoken is loaded: "yeah i want that spoken button on the quests gone". And, after
+-- trying that in game, of its width: "it's too wide or the text doesn't wrap soon enough". So
+-- six values of Questie's one profile are set (OtherAddonsData.lua): four sizes, the play
+-- buttons, and how wide the tracker may get. Nothing else of the tracker is.
 --
 -- They are settings, not answers. Each is LittleTurtle's to set while it is on Questie's own
 -- default and LittleTurtle has not set it before; a value the player chose is left. The
@@ -460,6 +462,8 @@ local PROMPTS = {
             TrackerThing("trackerFontSizeObjective", 10),
             TrackerThing("trackerFontSizeHeader", 12),
             TrackerThing("trackerQuestPadding", 4),
+            -- (how wide the tracker may get before a line wraps, as a share of the screen width)
+            TrackerThing("trackerWidthRatio", 0.20),
         },
     },
     {

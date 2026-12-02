@@ -252,6 +252,10 @@
     tracker redraws at once. The switch off gives Questie's sizes and the buttons back at once.
   - A tracker the player has sized by hand: whether the larger padding still fits it.
   - Left with the owner: whether 12, 12, 14 and 8 look right next to the game's tracker.
+  - The width (0.16): an objective should wrap where the game's tracker wraps it. Look at it
+    with a quest that has an item button, too.
+  - Left with the owner: a width worked out per screen instead of one ratio, and the focus
+    buttons, which no Questie setting can make larger (`questie.md`, "The tracker's width").
 
 ## 13. Raid-style party frames (new 2026-12-01)
 

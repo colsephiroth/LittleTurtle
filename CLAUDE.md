@@ -39,7 +39,7 @@ Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the
 Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars
 Modules/OneForAll*.lua    the OneForAll feature and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
-Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes and play buttons; the answers are in OtherAddonsData.lua
+Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width and play buttons; the answers are in OtherAddonsData.lua
 Modules/PartyQuests.lua   quest share prompt, minimap button (left-click offers the quests, right-click switches sharing on or off), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
 docs/                     CurseForge description, logo sources; docs/notes/ holds the detail (index at the end of this file)
@@ -165,7 +165,8 @@ tests/harness.py          stubbed load and behaviour test (ten blocks, see docs/
     muted".
   - Questie's tracker stays, with the text sizes of the game's tracker and no play buttons
     ("can we make the sizing more like the default tracker?", "i want questies tracker", "i
-    want that spoken button on the quests gone"). Five settings; see `questie.md`.
+    want that spoken button on the quests gone", "it's too wide or the text doesn't wrap soon
+    enough"). Six settings; see `questie.md`.
   - Every answer, and how it is built: `other-addons.md`, `first-run-windows.md`.
 - **No duplication.** Do not reimplement what a dependency already does. The first example module
   (auto-sell and repair) was removed for this reason.

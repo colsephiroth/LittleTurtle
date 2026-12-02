@@ -312,9 +312,16 @@
   - Every write rests on reading the other addons' source, and every timing on the order the game
     loads addons and runs their handlers in.
   - What is unverified, addon by addon, is at the end of `docs/notes/first-run-windows.md`.
-  - Questie's tracker (2026-12-01): that the five values written at PLAYER_LOGIN are what its
+  - Questie's tracker (2026-12-01): that the six values written at PLAYER_LOGIN are what its
     first draw uses, and that `QuestieTracker:Update()` can be called from another addon. The
     list is at the end of "The tracker" in `questie.md`.
+  - The tracker's width (2026-12-01), all from reading the source and two screenshots:
+    - That `GetScreenWidth()` is in UI units and was 1920 on the owner's screen.
+    - That 0.16 makes an objective wrap at about 231, where the game's wraps at about 230.
+    - The dash's width in the game's tracker (taken as about 10).
+    - What the game uses as UI scale on other screens (0.64 at 1440p and above is from
+      memory), and so how wide the tracker is there.
+    - The sums are in "The tracker's width" in `questie.md`.
   - Check first in game: a new install's first login with no window but Baganator's,
     `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
     entry has a name without its realm.

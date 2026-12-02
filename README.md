@@ -23,8 +23,8 @@ should have shipped with.
 - Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap and Forever Fishing.
   They are installed alongside, and LittleTurtle still loads without them. They stay on their own
   settings, except for the few that the Map marks step sets in Shortest Path Forever, Questie and
-  OpenMap, and the first-time answers, fishing sound levels and tracker text sizes that the Other
-  addons step sets.
+  OpenMap, and the first-time answers, fishing sound levels and tracker text sizes and width that the
+  Other addons step sets.
 
 ## Install
 
@@ -144,8 +144,9 @@ judges each thing against that:
   before LittleTurtle, unless you have changed them yourself since.
 - The Other addons step is new as a whole. It is applied at your first login with it, and only
   answers what you have not answered yourself.
-- Questie's tracker gets its new text sizes and loses its play buttons at your next login, also on
-  a character that is already set up.
+- Questie's tracker gets its new text sizes and width and loses its play buttons at your next
+  login, also on a character that is already set up. That holds for a setting a later version
+  adds too, like the width: no command is needed.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
   `/lt keybinds`.
 
@@ -498,6 +499,7 @@ asks about: Forever Fishing's sound levels and the look of Questie's quest track
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
 | Questie | Its quest tracker, which replaces the game's, has smaller text | Text sized like the game's tracker: quest titles and objectives 12 (Questie's own 10), the header 14 (12), and more room between quests (8, not 4) |
+| Questie | Its tracker may get as wide as 20% of the screen before a line wraps | 16%, so that a line wraps about where it does in the game's tracker |
 | Questie | A play button before each quest in its tracker, while Spoken is loaded | No play buttons |
 
 Location sharing:
@@ -513,7 +515,10 @@ Left alone:
 
 - Baganator's welcome is left alone. It asks once which bag view you want.
 - The "a newer version is available" notices of OneForAll and OpenMap.
-- The rest of Questie's tracker: its fonts, colours, zone lines, background, place and size.
+- The rest of Questie's tracker: its fonts, colours, zone lines, background, place, height, and a
+  size you dragged it to yourself.
+- The round buttons before each quest in Questie's tracker. They are smaller than the game's (15
+  against 20) and follow the title's text size. Questie has no setting for them alone.
 - QuestieTrace says in chat at every login that data collection is disabled. It has no setting
   that hides that line.
 
@@ -527,7 +532,17 @@ Good to know:
 - Questie's tracker is set at login too, before Questie draws it. A tracker value is only set
   while it is on Questie's own default. A size you chose yourself is left.
 - To get the play buttons back: Questie's options > Tracker > "Show Play Buttons". The sizes are
-  on the same page.
+  on the same page, and so is the width ("Tracker Width Ratio").
+- The width is a share of the screen, so it is not the same on every screen:
+  - Questie takes 76 off it for its buttons and margins. The rest is the room for an objective.
+    The game's tracker has about 230 there.
+  - 16:9 (a UI 1920 wide, as at 1920 x 1080 without a UI scale): 307, so 231 for an objective.
+    Questie's own 20% gave 308.
+  - 16:10 at the same height: 276, so 200. A little narrower than the game's.
+  - 21:9 at the same height: 410, so 334. Still wider than the game's, and Questie's slider
+    stops at 15%.
+  - A larger UI scale makes it narrower in the same way, a smaller one wider.
+  - A tracker you sized by dragging keeps that size. The width is not used for it.
 - What each setting held is saved first. Switching Other addons off puts it back, but only where
   it still holds what LittleTurtle wrote. The addons then ask again: OpenMap on its map, the others
   at your next login.
@@ -537,7 +552,7 @@ Good to know:
   under "Left as you have it".
 - `/lt addons` answers what is still open and sets the settings again, also where you changed
   them: Forever Fishing's levels, Spoken's invitation, Shortest Path's notice, and the sizes and
-  play buttons of Questie's tracker. A question you answered yourself is never answered again.
+  play buttons of Questie's tracker, with its width. A question you answered yourself is never answered again.
 - The answers are for the whole account. Spoken's invitation is the exception: Spoken keeps it per
   profile, so each character gets it at its first login.
 - Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your

@@ -50,7 +50,7 @@ feature's `apply`, which runs every prompt again.
 | Spoken invitation | 10 s after `PLAYER_ENTERING_WORLD` | `db.profile.Contribute.HideFeedback` | `true` | L |
 | Shortest Path what's new | its `PLAYER_LOGIN` | `ShortestPathForeverDB.whatsNew` | `false` | A |
 | Forever Fishing levels | each time its fishing bar opens | `ForeverFishingDB.soundFocusVolumes[cvar]` | 0.2 or the player's level | P |
-| Questie's tracker (not a window; see `questie.md`, "The tracker") | each time the tracker is drawn, first in stage 3 of its start-up | `Questie.db.profile.trackerFontSize*`, `trackerQuestPadding`, `trackerShowPlayButtons` | 12, 12, 14, 8, `false` | L |
+| Questie's tracker (not a window; see `questie.md`, "The tracker") | each time the tracker is drawn, first in stage 3 of its start-up | `Questie.db.profile.trackerFontSize*`, `trackerQuestPadding`, `trackerWidthRatio`, `trackerShowPlayButtons` | 12, 12, 14, 8, 0.16, `false` | L |
 
 ### OneForAll
 

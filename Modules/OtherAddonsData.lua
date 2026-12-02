@@ -34,14 +34,19 @@ ns.otherAddons = {
     -- objectives 12 (Questie's default 10), the header 14 (12), and 8 between quests (4; the
     -- gap is this plus 2). And no play button before each quest title, which Questie shows
     -- while Spoken is loaded (the owner: "i want that spoken button on the quests gone").
+    -- And the width a line may run to before it wraps (the owner: "it's too wide or the text
+    -- doesn't wrap soon enough"): 0.16 of the screen width, Questie's default 0.20. On a
+    -- screen 1920 wide that is 307, less 76 for Questie's indents: 231 for an objective, where
+    -- the game's tracker has about 230. The sum is in docs\notes\questie.md.
     -- Settings, not answers: /lt addons sets them again. The zone lines, the fonts, the
-    -- outline, the colours, the backdrop and the tracker's size are not touched.
+    -- outline, the colours, the backdrop and a size the player dragged are not touched.
     questieTracker = {
         trackerFontSizeQuest = 12,
         trackerFontSizeObjective = 12,
         trackerFontSizeHeader = 14,
         trackerQuestPadding = 8,
         trackerShowPlayButtons = false,
+        trackerWidthRatio = 0.16,
     },
 
     -- QuestieTrace, the data-collection addon that comes inside Questie's download: no.
