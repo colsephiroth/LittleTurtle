@@ -56,9 +56,13 @@
   - Tooltip: "LittleTurtle", "Holds 6 addon buttons", "Left-click: show them" (or "hide them"),
     "Right-click: options", "Drag: move the button".
   - It is made at login whether the module is on or off.
-- **The switches.** A section "Minimap buttons" on the options panel, before Party quest sharing.
-  - "Enable" is the collector, on by default. Off puts every button back and closes the bar.
-  - "Turtle button on the minimap" hides the turtle. Without it nothing is collected.
+- **The switches.** A section "Minimap buttons" on the options page, before Party quest sharing.
+  Since 2026-12-01 the turtle's checkbox comes first and the collector's sits under it, grey while
+  the turtle is hidden (`help-window-and-options.md`).
+  - "Turtle button" (until then "Turtle button on the minimap") hides the turtle. Without it
+    nothing is collected.
+  - "Keep other buttons behind it" (until then "Enable") is the collector, on by default. Off puts
+    every button back and closes the bar.
   - While nothing is collected (off, or another collector at work) the turtle stays and both
     clicks open the options. Its tooltip then reads "Click: options".
 - **The bar** (`LittleTurtleMinimapBar`, a child of `UIParent`, the game's tooltip border).

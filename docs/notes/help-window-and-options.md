@@ -1,7 +1,7 @@
-# The help window, the options panel, and player-facing text
+# The help window, the options pages, and player-facing text
 
 - What is here: the owner's rule for the help window's text in full (it also holds for the
-  options tooltips, the `/lt` chat output and the docs), how the options panel is laid out,
+  options tooltips, the `/lt` chat output and the docs), how the options pages are laid out,
   and what is easy to break.
 - Moved here from `CLAUDE.md` on 2026-12-01. The wording is the old file's.
 - Code: `Core/IntroWindow.lua` (the window), `Core/Settings.lua` (the panel).
@@ -33,21 +33,88 @@
     - The page texts the owner agreed are asserted line by line in the harness (`INTRO OK`). Change
       them there first.
 
-## The options panel
+## The options pages
 
-- The options panel (2026-11-30): a "Show" button that opens the help window, then the sections
-  "Setup" (Interface layout, Keybindings, Game settings, OneForAll settings, Map marks, Other
-  addons: the six switches), "Keybinding modifiers" (a dropdown each for action bar 1, 2, 3 and the
-  extra bars: None, Ctrl, Shift, Alt), "Minimap buttons" (Enable, which is the collector; Turtle
-  button on the minimap; since 2026-12-01), "Party quest sharing" (Enable, which is also its
-  button's right-click; Share button when you accept a quest; Minimap button), "Advanced" (Debug
-  messages).
-- A module names its section with `section` in its `NewModule` info and its place with `order`; with
-  no `section` it gets one of its own, headed by its title, where its checkbox reads "Enable" and
-  its options drop the "Title: " prefix.
-- `optionsSection` gives a module's options a header of their own (the modifier dropdowns).
-- The `.toc` order only breaks ties: modules with the same number, or with no `order` (those come
-  last).
+- The decision (the owner, 2026-12-01). Of the one long page there was: "our settings page ugly /
+  not user friendly". Of the proposal (a main page of switches, a sub-page for the modifier keys;
+  rename the two feature names a new player cannot guess; keep the Share button row): "i like the
+  sub page model. yes. keep."
+- Two pages, both the game's own Settings pages (no custom window):
+
+```
+LittleTurtle (main; /lt, /lt options, the turtle's right-click, the help window's Options button)
+  What LittleTurtle set up  [Show]
+  -- Set up for you --             (the header has a tooltip)
+  [x] Interface layout
+  [x] Keybindings
+      > Modifier keys [Change]     grey while Keybindings is off; opens the sub-page
+  [x] Game settings
+  [x] Quest and vendor helpers     (the OneForAll feature)
+  [x] Map marks
+  [x] Other addons' setup          (the Other addons feature)
+  -- Minimap buttons --
+  [x] Turtle button                (MinimapButtons' option `button`)
+      > [x] Keep other buttons behind it   grey while the turtle is hidden (MinimapButtons' switch)
+  -- Party quest sharing --
+  [x] Share quests with my party   (PartyQuests' switch)
+      > [x] Share button on new quests     grey while sharing is off (option `active`)
+  [x] Question mark button         (option `minimap`)
+
+LittleTurtle > Keybindings (sub-page)
+  -- Key held for each bar --      (the header has a tooltip)
+  Action bar 1 / Action bar 2 / Action bar 3 / Pet/Stance/Totem bar   grey while Keybindings is off
+```
+
+- Where it is written down: `PAGE`, `HELP` and `MODIFIERS` at the top of `Core/Settings.lua` hold
+  the structure, the headers and the two buttons. A row's label and tooltip are the module's: a
+  switch reads as the module's `label` (or its title) with its `desc`, an option as its `name` and
+  `tooltip`. Every label and tooltip is asserted in the harness (`OPTIONS OK`). Change them there
+  first.
+- A module that `PAGE` does not list comes last, under a header that is its title: its switch reads
+  "Enable", its options sit under it. `section`, `optionsSection` and `order` are gone from
+  `ns:NewModule`.
+- Parent and child rows are the game's: `child:SetParentInitializer(parent, predicate)`. The child
+  is indented while its parent is on the page shown, and is disabled while the predicate says no.
+  The game asks the predicate when the row is drawn and when the parent's setting says its value
+  changed. The dropdowns on the sub-page have the Keybindings row of the main page as their parent:
+  not indented there, grey with it all the same.
+- A switch flipped from outside the page (`/lt enable`, `/lt disable`, `/lt toggle`, `/lt restore`,
+  `/lt layout` and the like, the question mark's right-click): `ns:SetModuleEnabled` and
+  `ns:ApplyFeatureNow` call `ns:RefreshSwitch`, which tells the setting (`NotifyUpdate`). The
+  checkbox of an open page follows, and so do the rows under it.
+  - `NotifyUpdate` also runs the setting's value-changed callback. Two flags in `Core/Settings.lua`
+    keep that from switching the module a second time (`telling`), and keep a tick on the page
+    from telling the setting again from inside its own callback (`fromPanel`).
+- No saved setting moved. The variable names are the same (`LittleTurtle_<Module>_enabled`,
+  `LittleTurtle_<Module>_<option>`). `LittleTurtle_debug` is no longer registered: the Debug row
+  left the page, `/lt debug` stays.
+- Fallbacks, each tested with the function taken away:
+  - No `Settings.RegisterVerticalLayoutSubcategory` (or it returns nothing), or no button to open
+    the page with: the dropdowns sit under the Keybindings switch on the main page.
+  - No `SetParentInitializer` (or controls that return no row): the same rows, flat. "Keep other
+    buttons behind it" then reads "Keep other buttons behind the turtle", and a dropdown on the
+    main page "Keybindings: Action bar 1".
+  - No header function: no headers. No layout: no headers and no buttons. No dropdown pieces: no
+    modifiers on the page (`/lt keybinds bar1=...` stays). No button function: no help button
+    (`/lt help` stays).
+
+## The two renamed features
+
+- The owner agreed (2026-12-01, "yes") to rename the two feature names a new player cannot guess:
+  "OneForAll settings" is "Quest and vendor helpers", "Other addons" is "Other addons' setup".
+- Only the title changed: `title` in `Modules/OneForAllSetup.lua` and `Modules/OtherAddons.lua`.
+  It shows on the options page, as the help window's page title and on its first page, in the chat
+  lines ("brought up to date: ...", "... switched on."), in `/lt list`, in the README and in the
+  CurseForge description.
+- What did not change: the feature keys (`oneforall`, `addons`), the module names
+  (`OneForAllSetup`, `OtherAddons`), the saved-variable keys, the commands (`/lt oneforall`,
+  `/lt addons`). The notes still say "the Other addons feature" and "the OneForAll feature".
+- A title is in no signature, revision, surroundings, ledger id or saved setting, so a character
+  that was set up under the old names is not set up again and is told nothing. `ADDONS OK` tests
+  that: set up under the old names, then a login under the new ones applies nothing, says nothing
+  and leaves the saved data as it was.
+- The tooltips still say what each is: the first names the OneForAll addon, the second keeps its
+  sentence about OpenMap's sharing (a rule, see `other-addons.md`).
 
 ## Easy to break
 
@@ -66,7 +133,9 @@
   - They are outside the features' signatures on purpose: a change of wording must not look like a
     new setup to every player.
   - For the same reason the section labels in `KeybindData.lua`, which are inside the keybindings'
-    signature, were left as they are (the dropdown still reads "Pet, stance or totem bar").
+    signature, were left as they are ("Pet, stance or totem bar"). Since 2026-12-01 the dropdowns
+    do not read them: a dropdown's label is `ns.keybindData.help.sections[key]`, with " bar" after
+    the extra bar's. The harness asserts that the section labels are untouched.
   - A line of a short list is only shown while a setting it stands for is still set and exists on
     this client.
   - Until 2026-12-01 the Game settings list had a sentence under it, "Tutorials are off." (the

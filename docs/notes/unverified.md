@@ -158,7 +158,35 @@
       (`/lt keybinds bar1=...` and `/lt help` remain), a different signature is not caught.
     - After a swap the other dropdown is told with `setting:NotifyUpdate()`, or `SetValue` with the
       value it has; whether an open panel redraws from that is untested.
-    - The switches' checkboxes are not refreshed when a command flips one while the panel is open.
+  - **The two pages, the child rows and the greying** (2026-12-01, harness only; each call was
+    read in the Forever client's `Blizzard_Settings_Shared`, none was run in game):
+    - `Settings.RegisterVerticalLayoutSubcategory(category, "Keybindings")` for an addon's
+      category: that it returns a category and a layout, that the sub-page shows under
+      LittleTurtle in the AddOns list (behind an arrow until expanded), and that registering the
+      main category with `Settings.RegisterAddOnCategory` is enough for it.
+    - `Settings.OpenToCategory(subcategory:GetID())` from the "Change" button: that it opens the
+      sub-page (and expands the list), also while the Settings window is already open on the main
+      page.
+    - `initializer:SetParentInitializer(parent, predicate)` on what `Settings.CreateCheckbox` and
+      `Settings.CreateDropdown` return, for an addon: the indent, the smaller font the game gives
+      a child row, and the grey look while the predicate says no.
+    - A child that is a button row (`CreateSettingsButtonInitializer`, "Modifier keys [Change]"):
+      the game's code disables the button while the predicate says no, and by its reading leaves
+      the row's label in the normal colour. How that looks next to the grey checkbox rows.
+    - The dropdowns on the sub-page having a parent that is on another page: by the code they
+      are not indented and still follow the parent's setting. Not seen in game.
+    - A parent that is itself an option (Turtle button) with a module's switch under it.
+    - Greying when the parent is flipped from outside the page while it is open (`/lt disable
+      keybinds`, the question mark's right-click): `setting:NotifyUpdate()` is meant to make the
+      checkbox follow and the rows under it look again. Whether the checkbox's own sound plays
+      then, and whether anything flickers.
+    - The header tooltips (`CreateSettingsListSectionHeaderInitializer(name, tooltip)`): where
+      the tooltip shows.
+    - The Defaults button: on the sub-page it should set the four dropdowns back to None, Ctrl,
+      Shift, Alt through their setters, each of which swaps and binds again; on the main page it
+      ticks every switch. What the game asks first, whether "all settings" also covers the
+      sub-page, and whether the keys end up right after four swaps in a row.
+    - Searching the Settings window for "Modifier" or "Action bar 1": which page the hit is on.
 
 ## `Modules/Layout.lua`
 
@@ -391,8 +419,9 @@
     dimmed icon (`SetDesaturated(true)` and `SetVertexColor(0.6, 0.6, 0.6)` on the icon's texture);
     the button made at `PLAYER_LOGIN` while the module is switched off (`OnInitialize`); the tooltip
     redrawn after a click (`GameTooltip:IsOwned`); and `setting:NotifyUpdate()` on what
-    `Settings.RegisterAddOnSetting` returned, which is meant to make the "Enable" checkbox of an
-    open options panel follow a right-click.
+    `Settings.RegisterAddOnSetting` returned, which is meant to make the checkbox of an open
+    options page ("Share quests with my party" since 2026-12-01) follow a right-click, and the
+    row under it go grey.
   - That checkbox reads the same saved value, so a panel opened later is right in any case; if
     `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
     does nothing.

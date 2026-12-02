@@ -18,8 +18,8 @@
   how it is built.
 - `first-run-windows.md`: the research behind it: each addon's first-run window, when it decides,
   what is written, and Forever Fishing's sound mix.
-- `help-window-and-options.md`: the rule for player-facing text, the options panel, the limits that
-  keep a help page in its window.
+- `help-window-and-options.md`: the rule for player-facing text, the options pages (and the two
+  renamed features), the limits that keep a help page in its window.
 - `party-quest-sharing.md`: its button's right-click, and the yellow question mark.
 - `minimap-buttons.md`: the turtle button and the collector of the other addons' minimap buttons:
   the research, what was built, each pitfall, existing players.

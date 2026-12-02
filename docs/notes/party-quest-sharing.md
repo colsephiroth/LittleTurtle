@@ -18,7 +18,8 @@
   - It replaces the earlier rule that the minimap button toggles nothing and that toggles live in
     the options panel only.
   - What follows from it:
-    - It is the module's own switch: "Enable" under Party quest sharing,
+    - It is the module's own switch: "Share quests with my party" under Party quest sharing
+      (until 2026-12-01 "Enable"),
       `LittleTurtleDB.enabled.PartyQuests`, one for the account. The button and the panel write the
       same value, so they always agree.
     - Off: the button stays on the minimap, dimmed. No Share button appears on accepting a quest. A
