@@ -6,27 +6,34 @@
 -- quests are queued and a small "Share" button appears; each click shares one quest.
 --
 -- Sharing is the module's own switch: "Enable" under Party quest sharing in the options, and the
--- right-click on the minimap button (the owner, 2026-12-01: "the minimap button for party quest
+-- right-click on its minimap button (the owner, 2026-12-01: "the minimap button for party quest
 -- sharing should toggle whether it's active on right click"). Both write the same saved value,
 -- which is one for the account like every module's.
--- Minimap button: left-click offers your quests to the party (shares the next waiting quest, or
--- queues every shareable quest in your log), right-click switches sharing on or off. While it is
--- off the button stays, dimmed, and a left-click only says so; "Minimap button" in the options
--- hides the button itself. Command: /lt share.
+-- Its minimap button wears the game's yellow quest question mark (the owner, 2026-12-01: "the
+-- party quest icon should be the yellow question mark"). Left-click offers your quests to the
+-- party (shares the next waiting quest, or queues every shareable quest in your log), right-click
+-- switches sharing on or off. While it is off the button stays, dimmed, and a left-click only
+-- says so; "Minimap button" in the options hides the button itself. Command: /lt share.
+-- It is an ordinary minimap button: the Minimap buttons module collects it behind the turtle
+-- button like any other addon's, and with that module off it sits on the minimap's rim. (Until
+-- 2026-12-01 it was the turtle itself; the turtle is now Modules\MinimapButtons.lua.)
 local _, ns = ...
 
 local M = ns:NewModule("PartyQuests", {
     title = "Party quest sharing",
-    desc = "Offers the quests you accept to your party with one click. Right-clicking the minimap button switches it on or off too.",
+    desc = "Offers the quests you accept to your party with one click. Right-clicking its question mark button switches it on or off too.",
     defaultEnabled = true,
     order = 50, -- a section of its own on the options panel, after Setup
     options = {
-        { key = "active", name = "Share button when you accept a quest", tooltip = "In a party, show a Share button for each quest you accept. Off: only the minimap button and /lt share offer quests.", default = true },
-        { key = "minimap", name = "Minimap button", tooltip = "Show the LittleTurtle button on the minimap. It stays there, dimmed, while sharing is off.", default = true },
+        { key = "active", name = "Share button when you accept a quest", tooltip = "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests.", default = true },
+        { key = "minimap", name = "Minimap button", tooltip = "Show the yellow question mark button. It stays, dimmed, while sharing is off.", default = true },
     },
 })
 
-local ICON = "Interface\\AddOns\\LittleTurtle\\Media\\LogoRound"
+-- The game's own yellow quest question mark, the one a quest giver shows for a quest that is
+-- ready to hand in. The game's code on Forever uses this file itself (QuestUtil.GetQuestIconActive).
+local ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
+local ANGLE_FROM_TURTLE = -25 -- degrees: its first place on the rim, beside the turtle button
 local PENDING_LIFETIME = 300 -- seconds a queued quest waits for a click before it is dropped
 
 local pending = {} -- { { id = questID, at = time }, ... } oldest first
@@ -201,13 +208,13 @@ end
 local UpdateMinimapButton -- forward declaration
 
 ------------------------------------------------------------------------------------------------
--- Minimap button (standard round button, same size and border as other addons' buttons)
+-- Minimap button (the standard round button of Core\RimButton.lua, with the question mark)
 
-local function PlaceMinimapButton()
-    local angle = math.rad(M.db.minimapAngle or 215)
-    local radius = ((Minimap and Minimap.GetWidth and Minimap:GetWidth()) or 140) / 2 + 5
-    minimapButton:ClearAllPoints()
-    minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+-- Where it sits on the rim, in degrees: where the player dragged it, or beside the turtle button.
+local function Angle()
+    if type(M.db.buttonAngle) == "number" then return M.db.buttonAngle end
+    local buttons = ns.modules.MinimapButtons
+    return (buttons and buttons.Angle and buttons:Angle() or 215) + ANGLE_FROM_TURTLE
 end
 
 -- The state and what the two clicks do. While sharing is off a left-click does nothing, so only
@@ -229,7 +236,7 @@ end
 
 -- For a left-click and /lt share while sharing is off.
 local function SayOff()
-    M:Print(M.db.minimap and "sharing is off. Right-click the minimap button to switch it on."
+    M:Print(M.db.minimap and "sharing is off. Right-click the question mark button to switch it on."
         or "sharing is off. Switch it on in the options (/lt).")
 end
 
@@ -254,53 +261,21 @@ function M:Offer(clicked)
 end
 
 local function CreateMinimapButton()
-    local b = CreateFrame("Button", "LittleTurtleMinimapButton", Minimap)
-    b:SetSize(31, 31)
-    b:SetFrameStrata("MEDIUM")
-    b:SetFrameLevel(8)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:RegisterForDrag("LeftButton")
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-
-    local background = b:CreateTexture(nil, "BACKGROUND")
-    background:SetSize(20, 20)
-    background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    background:SetPoint("TOPLEFT", 7, -5)
-
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(18, 18)
-    b.icon:SetTexture(ICON)
-    b.icon:SetPoint("TOPLEFT", 7, -6)
-
-    local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetSize(53, 53)
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    border:SetPoint("TOPLEFT")
-
-    b:SetScript("OnClick", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            M:Toggle()
-        else
-            M:Offer(true) -- a click on this button counts as the click the game requires
-        end
-        -- the tooltip that is up says how things stand now
-        if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then ShowTooltip(self) end
-    end)
-    b:SetScript("OnEnter", ShowTooltip)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-
-    -- Dragging moves the button around the edge of the minimap.
-    b:SetScript("OnDragStart", function(self)
-        self:SetScript("OnUpdate", function()
-            local mx, my = Minimap:GetCenter()
-            local cx, cy = GetCursorPosition()
-            local scale = Minimap:GetEffectiveScale()
-            M.db.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
-            PlaceMinimapButton()
-        end)
-    end)
-    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-    return b
+    return ns:NewRimButton({
+        name = "LittleTurtlePartyQuestButton",
+        icon = ICON,
+        iconSize = 16,
+        angle = Angle,
+        moved = function(degrees) M.db.buttonAngle = degrees end,
+        click = function(_, mouseButton)
+            if mouseButton == "RightButton" then
+                M:Toggle()
+            else
+                M:Offer(true) -- a click on this button counts as the click the game requires
+            end
+        end,
+        tooltip = ShowTooltip,
+    })
 end
 
 -- The button is there while "Minimap button" is ticked, whether sharing is on or off: it is
@@ -312,12 +287,18 @@ function UpdateMinimapButton()
         if minimapButton then minimapButton:Hide() end
         return
     end
-    if not minimapButton then minimapButton = CreateMinimapButton() end
-    PlaceMinimapButton()
+    local made = not minimapButton
+    if made then
+        minimapButton = CreateMinimapButton()
+        minimapButton:Place()
+    end
     local icon, dim = minimapButton.icon, M.enabled and 1 or 0.6
     if icon.SetDesaturated then icon:SetDesaturated(not M.enabled) end
     if icon.SetVertexColor then icon:SetVertexColor(dim, dim, dim) end
     minimapButton:Show()
+    -- a new minimap button: the collector takes it at once, where it is at work
+    local buttons = ns.modules.MinimapButtons
+    if made and buttons and buttons.Scan then buttons:Scan() end
 end
 
 ------------------------------------------------------------------------------------------------
@@ -344,17 +325,20 @@ ns:RegisterIntroPage({
     text = function()
         local lines = {}
         if not M.enabled then
-            lines[#lines + 1] = "|cff999999Off.|r " .. (M.db.minimap and "Right-click the minimap button to switch it on." or "Switch it on in the options.")
+            lines[#lines + 1] = "|cff999999Off.|r " .. (M.db.minimap and "Right-click the question mark button to switch it on." or "Switch it on in the options.")
             lines[#lines + 1] = ""
         end
         lines[#lines + 1] = M.db.active and "- In a party, accepting a quest shows a Share button. One click offers it to your group."
             or "- The Share button for accepted quests is switched off in the options."
         if M.db.minimap then
-            lines[#lines + 1] = "- Left-click the minimap button to offer all your quests."
+            local buttons = ns.modules.MinimapButtons
+            lines[#lines + 1] = "- Left-click the yellow question mark button to offer all your quests."
             lines[#lines + 1] = "- Right-click it to switch sharing on or off."
+            lines[#lines + 1] = buttons and buttons:Collecting() and "- It is with the other addon buttons, behind the turtle button."
+                or "- It is on the minimap."
         else
             lines[#lines + 1] = "- /lt share offers all your quests."
-            lines[#lines + 1] = "- The minimap button is hidden. Show it in the options."
+            lines[#lines + 1] = "- The question mark button is hidden. Show it in the options."
         end
         return table.concat(lines, "\n")
     end,

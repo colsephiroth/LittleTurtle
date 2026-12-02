@@ -20,9 +20,13 @@ Once per character, on first login:
 - **Reversible:** each step is a switch in Options > AddOns > LittleTurtle. Switching one off puts back what you had. For keybindings that is every key LittleTurtle changed.
 - **Help window:** `/lt help` shows what was applied and what each step does.
 
+## Minimap buttons
+
+The turtle button on the minimap keeps the other addons' minimap buttons out of the way. Left-click it to show them. Right-click it for LittleTurtle's options. Switch it off and every button is back where it was.
+
 ## Leveling with friends
 
-Accept a quest in a party and a Share button offers it to your group with one click. The minimap button offers all your quests at once. Right-click it to switch sharing on or off.
+Accept a quest in a party and a Share button offers it to your group with one click. The button with the yellow question mark offers all your quests at once. Right-click it to switch sharing on or off.
 
 ## Installed with it
 
@@ -58,6 +62,7 @@ Use the CurseForge app so these are installed automatically.
 | `/lt mapmarks` | Apply the map marks again |
 | `/lt addons` | Answer the other addons' open questions and set their settings again |
 | `/lt share` | Offer all your quests to the party |
+| `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
 
 ## About this addon
