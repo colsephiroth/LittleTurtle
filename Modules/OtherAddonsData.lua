@@ -139,10 +139,16 @@ ns.otherAddons = {
         LockFrame = true,
         -- Where its subtitles sit: `top` is the top edge's height above the bottom of the
         -- screen, `x` the middle's offset from the screen's middle. Spoken's own place (336, 0)
-        -- covers the party frames of LittleTurtle's layout; this one ends just above the cast
-        -- bar (the owner picked it of two, 2026-12-02). Only written while the player has not
-        -- dragged them.
-        Subtitle = { top = 528, x = 0 },
+        -- covers the party frames of LittleTurtle's layout. The owner, 2026-12-02: "i want the
+        -- bottom of the spoken window to be just above the cast bar, and the cast bar to be
+        -- just above the party frames". Spoken hangs the window from its top edge and it grows
+        -- downward with the text; nothing in Spoken anchors it by its bottom. So `top` is
+        -- chosen for the tallest it gets by itself, four lines of text (126 high): on a UI 1080
+        -- high it spans y 628 to 754 from the top, and the cast bar of LittleTurtle's layout
+        -- starts at 758. Fewer lines end higher. The sum is in docs\notes\spoken.md. It was
+        -- 528 before (552 to 678: "a little too right in the middle"). Only written while the
+        -- player has not dragged them.
+        Subtitle = { top = 452, x = 0 },
     },
 
     shortestPath = {

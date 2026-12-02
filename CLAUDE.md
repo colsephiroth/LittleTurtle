@@ -277,7 +277,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   Each lands in the feature it belongs to and follows that feature's rules.
   - No coordinates anywhere ("in all applicable addons/settings"): OpenMap, the game, Questie.
   - "Only my professions" in Shortest Path is not set (taken back the same day).
-  - Spoken's subtitles above the cast bar ("the second position").
+  - Spoken's subtitles above the cast bar ("the second position"). Moved the same day, after
+    the beta: "i want the bottom of the spoken window to be just above the cast bar, and the
+    cast bar to be just above the party frames". The cast bar's place in the bundled layout
+    and Spoken's `top` changed (`bundled-data.md`, `spoken.md`).
   - Where each is: `openmap.md`, `shortest-path.md`, `spoken.md`, `bundled-data.md`,
     `keybindings.md`, `tooltip.md`.
 - **No release without the owner's say-so.** Pushing a `v*` tag publishes to CurseForge. Do not tag
@@ -418,6 +421,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Map marks: Questie's quest icons over the other marks, low-level quests shown, Shortest
     Path's Nearby services button off the map (`map-marks.md`).
 - On the branch `beta5-resume`, not merged: the settings of 2026-12-02 (the next section).
+- On the branch `spoken-position` (2026-12-02), not merged, harness only: the cast bar just
+  above the party frames (the layout text, two offsets) and Spoken's subtitles just above the
+  cast bar (`{ top = 452, x = 0 }`). "The cast bar" in `bundled-data.md`, "The place" in
+  `spoken.md`.
 - On the branch `first-run-overwrite` (2026-12-02), not merged, harness only: the first run
   takes over what the player had, OneForAll's node glow notes out of the bundled profile,
   `/lt defaults`, updates that are waiting and `/lt reconcile`. Open item 17.

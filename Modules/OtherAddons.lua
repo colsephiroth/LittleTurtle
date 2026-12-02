@@ -763,7 +763,7 @@ local PROMPTS = {
         things = { SpokenSetting("LockFrame", false) },
     },
     {
-        key = "spoken.subtitle", addon = "Spoken", label = "Spoken subtitles", said = "subtitles above the cast bar",
+        key = "spoken.subtitle", addon = "Spoken", label = "Spoken subtitles", said = "subtitles just above the cast bar",
         at = "login", shared = true,
         find = function()
             local db, why = SpokenSaved()

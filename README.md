@@ -294,6 +294,11 @@ The main page has only on/off switches and two buttons:
 - A layout called "LittleTurtle" that was there before the first run is replaced by the bundled
   one. It is saved first, and is back in its place when the step is switched off.
 - The swing timer's bars show only in combat (see Game settings).
+- From the bottom of the screen up, in the middle: the action bars, the party frames, the cast bar
+  just above them, and Spoken's subtitles just above the cast bar.
+  - An earlier version had the cast bar higher. A LittleTurtle layout you have not changed gets
+    the new place at the next login. One you changed keeps its own; `/lt reconcile` or
+    `/lt layout` installs the new one.
 - It wants a reload. The help window offers one.
 
 Group loot rolls:
@@ -772,7 +777,7 @@ Questie and Baganator:
 | Spoken | Reads a quest's lines again on every character | "Read Quest Lines Once per Account" on |
 | Spoken | A story panel beside the map, and places you found before read out again | "Show Story Beside Map" off, "Include Places Found Before" off |
 | Spoken | Keeps reading a book after you close it | "Stop When Book Closes" on |
-| Spoken | Its subtitles sit over the party frames of LittleTurtle's layout, and can be dragged by accident | Moved up, above the cast bar, and "Lock Position" on |
+| Spoken | Its subtitles sit over the party frames of LittleTurtle's layout, and can be dragged by accident | Moved to just above the cast bar, and "Lock Position" on |
 | Shortest Path Forever | A notice on screen after its updates | Off |
 | Forever Fishing | Mutes music, ambience and dialogue while you fish | 20%, or your own level where that is lower |
 | Questie | Everything on its own defaults | A profile called "LittleTurtle". See Questie's profile |
@@ -848,6 +853,13 @@ Spoken:
   of LittleTurtle's layout. That is one place for the account. A place you had dragged them to
   before the first run is saved and comes back with the switch. A place you drag them to later
   is left.
+  - Spoken hangs the subtitles from their top edge, and they grow downward with the text. The
+    place is chosen so that four lines, the most a page has, end just above the cast bar. Fewer
+    lines end a little higher.
+  - The buttons that show under them while the mouse is on them can lie over the cast bar.
+  - The place is for Spoken's own text size and scale, and for a screen 1080 units high.
+  - An earlier version had them higher, over the character. Subtitles that are still there move
+    at the next login. Subtitles you dragged stay; `/lt reconcile` takes the new place.
 - To move them: Spoken's options > "Lock Position" off, then drag.
 - Spoken's other narrator styles (the small and the large window) are not touched.
 

@@ -392,7 +392,9 @@
   - Drop a pin in a party: the other player gets it. More > Sharing in OpenMap's menu has the
     two switches.
   - The journey tracker of Shortest Path at the top left, locked, also after a relog.
-  - Spoken's subtitles above the cast bar and clear of the party frames.
+  - The cast bar just above the party frames, and Spoken's subtitles just above the cast
+    bar: a long line (four lines of text) ends just over it. The checks are under "The cast
+    bar and Spoken's subtitles" in `unverified.md`.
   - A group loot roll: above the player frame, also in combat, and no "blocked" message.
   - Mouse button 5 pings. Point at a creature: no health bar under the tooltip.
 - Left with the owner:

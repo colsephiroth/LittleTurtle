@@ -712,6 +712,20 @@ python3 tests/harness.py .
     reconcile` setting nothing, or every hand change; the notes not cleared; OneForAll's notes
     removed from a live profile or lost when it is written anew.
 
+## The cast bar and Spoken's place (2026-12-02)
+
+- New tests: in `UPDATE OK`, inside the swing timer's block (it has the decoder): exactly one
+  system moved against v2's layout and which, the sums (the name box 4 above the party row,
+  the bar over the party row's middle, four lines of subtitles 4 above the bar's border), an
+  install with the layout of `main` before the change (untouched: replaced once; edited: said
+  once, `/lt reconcile`), v2 with an edited layout, the baseline's own cast bar. In `ADDONS
+  OK`: subtitles at an earlier build's `{ top = 528, x = 0 }` move at the next login, once,
+  through Spoken; dragged ones stay, are said once, and `/lt reconcile` takes the new place.
+- Broken on purpose in a scratch copy, one at a time; each fails the harness: `top` 460 for
+  452; the cast bar's y -220.5; its x -6; the baseline's cast bar edited (all four in `UPDATE
+  OK`); "still as LittleTurtle wrote it" no longer followed in `Modules/OtherAddons.lua`
+  (`ADDONS OK`).
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.
