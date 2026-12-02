@@ -340,6 +340,13 @@
         same and nobody draws them there.
       - With its "Only places you've found" (`foundOnly`, off by default, left alone) an entrance
         shows only once the player has explored there or been inside.
+    - **The Nearby services button** (2026-12-01, harness only; from source, nothing run in
+      game).
+      - Unseen: the button gone from the map at once after a first login, the tab still there,
+        the button back with the switch.
+      - Assumed: `Settings.SetValue` on Shortest Path's checkbox Setting from outside its
+        settings page runs its callback, as assumed for the level; the Setting is registered
+        by the time the pass after login runs.
     - **Low-level quests** (2026-12-01, harness only; from source, nothing run in game).
       - Unseen: the grey "!" of quests below the player's level on the map and the minimap after
         a first login without a reload, and gone again with the switch.

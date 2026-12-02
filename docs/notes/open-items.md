@@ -92,6 +92,9 @@
   player's choice then.
 - Decisions left with the owner for OpenMap: whether its guild badges should stay; and what to do if
   OneForAll and OpenMap fight over the map window's place.
+- The Nearby services button (new 2026-12-01, harness only). To check in game: no button on the
+  map after the first login with this version and no reload offered for it, the tab on the
+  right still opening the list, the button back when Map marks is switched off.
 - Low-level quests (new 2026-12-01, harness only). To check in game: on a character above
   level 10, grey "!" in a starting zone on the map and the minimap after the first login with
   this version, "Trivial Quest" ticked in Questie's menu and "Trivial Quests" in the game's

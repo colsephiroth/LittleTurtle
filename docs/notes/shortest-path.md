@@ -59,8 +59,9 @@
     the group keys are innkeeper, stable, repair, bank, mailbox, transmog, auction, battlemaster,
     weapon, class and portal (both under the Class switch), `profession:<skill line>`, food and
     drink, arrows and bullets, bags and trade, reagents, books, gear.
-  - Of all these only `townServices` and `onlyMyProfessions` are game Settings: write the kind
-    switches first, then set `townServices` with
+  - Of all these only `townServices` and `onlyMyProfessions` are game Settings (of the layer's
+    keys; its other options, such as `nearbyTab` and `nearbyMapButton` below, are too): write the
+    kind switches first, then set `townServices` with
     `Settings.SetValue("ShortestPathForever_townServices", value)`, whose callback
     (`RefreshTownServices`) repaints map and minimap.
   - Whether that callback runs when the value does not change is unknown.
@@ -70,6 +71,21 @@
     trainers are all thirteen, no riding; stable masters are shown to every class; everything is
     faction-filtered.
   - Flight masters are a separate layer (`mapFlightMasters`, world map only, on by default).
+
+## Nearby services: the tab and the map button
+
+- Read at 1.51.2 on 2026-12-01 (`UI/MapButton.lua`, `UI/SettingsMapMarks.lua`,
+  `UI/Settings.lua`, `Core/Core.lua`). Not seen in game.
+  - Two ways into its Nearby services list on the world map: a tab in the map's quest log
+    (`nearbyTab`, default true) and a button on the map itself (`nearbyMapButton`, default
+    true). Each is a checkbox on its settings page and so a game Setting,
+    `ShortestPathForever_<key>`, registered on its saved table with a callback.
+  - The button's callback (`ns.RefreshMapButton`) shows or hides it at once and reads
+    `ns.db.nearbyMapButton ~= false`, so a missing key is on.
+  - The button: left-click opens Nearby services, right-click a menu of which services show on
+    the map.
+  - Map marks switches the button off since 2026-12-01 (the owner: "it has the tab on the right
+    side") and leaves the tab alone: `map-marks.md`.
 
 ## How it reacts to OpenMap
 

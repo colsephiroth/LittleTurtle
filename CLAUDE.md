@@ -155,6 +155,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Unexplored areas are hidden in OpenMap (the owner answered "yes", 2026-11-30).
   - Quest marks on nameplates come from OneForAll, with Questie's off (the owner, 2026-12-01:
     "yeah i like oneforall's nameplate marks better").
+  - Shortest Path's Nearby services button is off the world map; its tab stays (the owner,
+    2026-12-01: "it has the tab on the right side").
   - Low-level quests are shown (the owner, 2026-12-01: "low level quests should be shown as
     well"): Questie's `lowLevelStyle` and the game's TrivialQuests tracking.
   - Questie's quest icons draw over the other marks on the world map, under the player's

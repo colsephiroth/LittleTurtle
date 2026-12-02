@@ -413,14 +413,29 @@ local function barBit(name) local n = tonumber(tostring(name):match("^PROXY_SHOW
 -- its callback, which paints the map and the minimap with what the table holds then: `painted`
 -- keeps a copy per repaint. Whether the callback runs for a value that is not new is not known in
 -- the real game; here it does not.
+-- Its "Nearby services" button on the world map is a game Setting too (spfButtonSetting = false:
+-- a Shortest Path that has none); its callback shows or hides the button at once: `mapButton` is
+-- whether it is shown, `mapButtonRefreshes` how often the callback ran.
 spfSetting = true; painted = {}
-local SPF_LEVEL = "ShortestPathForever_townServices"
+local SPF_LEVEL, SPF_BUTTON = "ShortestPathForever_townServices", "ShortestPathForever_nearbyMapButton"
 function Settings.GetSetting(name)
   if name == SPF_LEVEL then return ShortestPathForeverDB and spfSetting and { name = name } or nil end
+  if name == SPF_BUTTON then return ShortestPathForeverDB and spfSetting and spfButtonSetting and { name = name } or nil end
   if proxyBars and barBit(name) then return { name = name } end
 end
 function Settings.GetValue(name) local bit = barBit(name) return tonumber(me.cvars.enableMultiActionBars) % (bit * 2) >= bit end
 function Settings.SetValue(name, value)
+  if name == SPF_BUTTON then
+    assert(ShortestPathForeverDB and spfSetting and spfButtonSetting, "there is no setting named "..name)
+    assert(type(value) == "boolean", "the button is a switch")
+    if spfButtonError == "ignored" then return end   -- (a Setting that takes the call and writes nothing)
+    if spfButtonError then error(spfButtonError) end
+    if ShortestPathForeverDB.nearbyMapButton ~= value then
+      ShortestPathForeverDB.nearbyMapButton = value
+      mapButton = value; mapButtonRefreshes = mapButtonRefreshes + 1
+    end
+    return
+  end
   if name == SPF_LEVEL then
     assert(ShortestPathForeverDB and spfSetting, "there is no setting named "..name)
     assert(type(value) == "string", "the level is a text")
@@ -499,7 +514,7 @@ local function ofaDefault() return { qol = { autoAccept = false, sellJunk = fals
   browse = { onlyFit = true }, tabs = { "dungeons" }, tabOrder = { "dungeons" } } end
 -- The addons Map marks works with, as they are when first installed (Shortest Path Forever 1.51.2,
 -- Questie 12.16.0), and the game's minimap tracking on a new character.
-spfDefaults = { townServices = "off", minimapPins = true, mapFlightMasters = true, onlyMyProfessions = false, townServiceKinds = {},
+spfDefaults = { nearbyTab = true, nearbyMapButton = true, townServices = "off", minimapPins = true, mapFlightMasters = true, onlyMyProfessions = false, townServiceKinds = {},
   townServiceInnkeeper = true, townServiceStable = true, townServiceRepair = false, townServiceBank = true, townServiceMailbox = true,
   townServiceAuction = true, townServiceTransmog = true, townServiceBattlemaster = true, townServiceClass = true, townServiceWeapon = true,
   townServiceProfessions = true, townServiceFood = false, townServiceAmmunition = false, townServiceBags = false, townServiceReagents = false,
@@ -545,6 +560,7 @@ function newWorld()
   quietBindings = false
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
+  spfButtonSetting, spfButtonError = true, nil
   nameplateError, arrowError, levelError = nil, nil, nil
   openMapBuilt, openMapError = true, nil
   minimapSetup, LeaPlusDB, OneForAllMinimapCollector = nil, nil, nil   -- no other addon has a minimap button, and none collects them
@@ -614,6 +630,7 @@ function login(name, o)
     for k, v in pairs(spfDefaults) do if world.spf[k] == nil then world.spf[k] = copy(v) end end
     if world.prompts and world.spf.whatsNew == nil then world.spf.whatsNew = true end   -- (1.51.x has this setting, on by default)
     ShortestPathForeverDB = world.spf
+    mapButton = world.spf.nearbyMapButton ~= false   -- (as Shortest Path shows its button when it starts)
   end
   if world.addons.QuestieDB then LibQuestieDB = {} end
   if world.addons.Questie then
@@ -654,6 +671,7 @@ function login(name, o)
   if world.prompts then promptsEarly(c, o) end
   trackingReady = o.tracking ~= false
   painted, trackingSets, questieRefreshes, questieDrawn, ofaRefreshes = {}, 0, 0, nil, 0
+  mapButtonRefreshes = 0
   nameplateHides, nameplatesInCombat = 0, false
   levelResets, levelDraws, levelAttempts, levelDrawn, levelsInCombat, levelsEarly = 0, 0, 0, nil, false, false
   openMapRefreshes, openMapDrawn, openMapInCombat = 0, nil, false
@@ -3330,7 +3348,7 @@ do
   end
   local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, nameplates = { "applied" }, oneforall = { "applied" } }
   local trackingBackup = { TaxiNode = false, Innkeeper = true, Repair = true, Banker = true, Mailbox = true, TrainerClass = true, TrivialQuests = false }
-  local spfBackup = { level = "off", switches = { townServiceRepair = false, townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true } }
+  local spfBackup = { level = "off", switches = { townServiceRepair = false, townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true }, settings = { nearbyMapButton = true } }
   local questieBackup = { ["Flight Master"] = true, Innkeeper = true, Mailbox = true, settings = { lowLevelStyle = 1 } }
 
   -- the data file says what the owner decided
@@ -3375,7 +3393,7 @@ do
   assert(world.spf.minimapPins == true and world.spf.mapFlightMasters == true and world.spf.onlyMyProfessions == false, "nothing else of Shortest Path's")
   assert(#painted == 1 and painted[1].townServices == "all" and painted[1].townServiceRepair == true and painted[1].townServiceStable == false
     and painted[1].townServiceKinds.battlemaster == nil, "painted once, with the kinds already written")
-  identical(store().shortestpath, { level = "off", switches = spfBackup.switches, kinds = { battlemaster = true, food = true, ["profession:755"] = false } }, "Shortest Path's backup")
+  identical(store().shortestpath, { level = "off", switches = spfBackup.switches, kinds = { battlemaster = true, food = true, ["profession:755"] = false }, settings = spfBackup.settings }, "Shortest Path's backup")
   -- the game's tracking, by filter: off for what Shortest Path draws, on for flight masters, the
   -- others and the tracking spell untouched; only what changed was set and saved
   identical(me.tracking, { Erzsuche = true, Banker = false, Mailbox = false, Repair = false, TaxiNode = true, Innkeeper = false, Stablemaster = true,
@@ -3776,9 +3794,9 @@ do
   -- README, not here. Under the list only what carries information: what could not be set, and
   -- what was left as the player has it.
   local function marksPage(extra, plainOrder)   -- the page without OpenMap, with these lines after its list; plainOrder: Questie's icons are not raised
-    local lines = { "One addon draws each kind of mark, so nothing shows twice:", "- Town services: Shortest Path", "- Flight masters: Shortest Path (map), the game (minimap)",
-      "- Quests on the map and minimap: Questie", "- Quests draw on top of other marks", "- Low-level quests are shown too", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
-    if plainOrder then table.remove(lines, 5) end
+    local lines = { "One addon draws each kind of mark, so nothing shows twice:", "- Town services: Shortest Path", "- Nearby services: the tab on the map's right side",
+      "- Flight masters: Shortest Path (map), the game (minimap)", "- Quests on the map and minimap: Questie", "- Quests draw on top of other marks", "- Low-level quests are shown too", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
+    if plainOrder then table.remove(lines, 6) end
     for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
     return lines
   end
@@ -3811,7 +3829,7 @@ do
   reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Questie: failed (questie is read only, and that...).", "- /lt mapmarks tries again." }), "a part that failed")
   -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
   marksWorld(); login("Aly"); logout(); world.addons.ShortestPathForever = nil; login("Aly")
-  local missing = marksPage()
+  local missing = marksPage(); table.remove(missing, 3)   -- (and its button is not on the map either: nothing to say about the tab)
   table.insert(missing, 1, "|cffffd100The town marks are missing: this needs Shortest Path.|r"); table.insert(missing, 2, "- Enable it again, or switch Map marks off."); table.insert(missing, 3, "")
   assert(status("mapmarks") == "applied"); reads(helpPage("Map marks"), missing, "Shortest Path gone after the setup")
   assert(helpPage("LittleTurtle"):find("\n- Map marks: |cff40ff40Applied|r\n", 1, true))
@@ -3981,7 +3999,7 @@ do
   assert(equal(icons(), openMapDefaults) and openMapRefreshes == 0 and st("mapmarks").parts.openmap == nil and store().openmap == nil and #chat == 0 and world.ofa.qol.lmDungeons == nil)
   local _, w = helpPage("Map marks")
   local toCome = marksPage({ "", "Not set:", "- OpenMap: follows at your next login, or with /lt mapmarks." })
-  table.insert(toCome, 8, "- Dungeon entrances: OneForAll"); table.insert(toCome, 9, "- The map itself: OpenMap")
+  table.insert(toCome, 9, "- Dungeon entrances: OneForAll"); table.insert(toCome, 10, "- The map itself: OpenMap")
   reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
   local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
@@ -4326,6 +4344,77 @@ do
     and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
     and worst:sub(-15) == "OpenMap choice.", worst)
   fits("everything gone wrong at once")
+  -- Shortest Path's Nearby services button on the world map ---------------------------------------
+  -- The owner, 2026-12-01: "the nearby services button also doesn't need to be on the big map
+  -- since it has the tab on the right side". Off, through its game Setting, whose callback hides
+  -- the button at once; saved first, in the ledger, and back with the switch. The tab is not touched.
+  local function sps() return (LittleTurtleDB.account.ours or {}).mapmarks and LittleTurtleDB.account.ours.mapmarks["sps.nearbyMapButton"] end
+  local nearbyLine = "\n- Town services: Shortest Path\n- Nearby services: the tab on the map's right side\n- Flight masters"
+  local marksOnly = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }   -- (the other features ask for a reload of their own)
+  identical(data().shortestPath.settings, { { "nearbyMapButton", false, "the Nearby services button on the map" } }, "the button, and not the tab")
+  marksWorld(); LittleTurtleDB = copy(marksOnly); login("Aly", { wait = false })
+  assert(mapButton == true and world.spf.nearbyMapButton == true); runTimers()
+  assert(world.spf.nearbyMapButton == false and mapButton == false and mapButtonRefreshes == 1, "off, and hidden at once through its Setting")
+  assert(world.spf.nearbyTab == true, "the tab beside the map stays")
+  assert(sps() == false and equal(store().shortestpath.settings, { nearbyMapButton = true }) and store().shortestpath.switches.nearbyMapButton == nil, "saved apart from the kinds' switches")
+  assert(ns.reloadNeeded == false and st("mapmarks").note == nil and #errors == 0)
+  assert(helpPage("Map marks"):find(nearbyLine, 1, true), "the help page says where Nearby services is now: "..helpPage("Map marks"))
+  -- nothing again at a later login, nor when asked while it is as set
+  logout(); login("Aly"); assert(mapButtonRefreshes == 0 and #chat == 0); lt("mapmarks"); assert(mapButtonRefreshes == 0 and mapButton == false)
+  -- switched back on by hand in Shortest Path: left at a later look, named, and the page no longer points at the tab
+  Settings.SetValue("ShortestPathForever_nearbyMapButton", true); mapButtonRefreshes = 0
+  world.addons.OpenMap = true; logout(); login("Aly")   -- (OpenMap arrives, so the feature is looked at again)
+  assert(world.spf.nearbyMapButton == true and mapButton == true and mapButtonRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["sps.nearbyMapButton"] == true and sps() == nil, "the player's choice stays")
+  assert(helpPage("Map marks"):find("\n\nLeft as you have it:\n- Your changes in Shortest Path.", 1, true) and not helpPage("Map marks"):find("Nearby services", 1, true), helpPage("Map marks"))
+  lt("mapmarks"); assert(world.spf.nearbyMapButton == false and mapButton == false and LittleTurtleDB.account.theirs == nil and equal(store().shortestpath.settings, { nearbyMapButton = true }), "/lt mapmarks sets it again; the backup is still from before")
+  -- the switch off: the button is back at once
+  mapButtonRefreshes = 0; ns.reloadNeeded = false
+  tick("LittleTurtle_MapMarks_enabled", false)
+  assert(world.spf.nearbyMapButton == true and mapButton == true and mapButtonRefreshes == 1 and store() == nil and world.spf.nearbyTab == true)
+  tick("LittleTurtle_MapMarks_enabled", true); assert(mapButton == false and equal(store().shortestpath.settings, { nearbyMapButton = true }))
+  -- a player who had switched the button off already: nothing saved, nothing put back
+  marksWorld(); world.spf = { nearbyMapButton = false }; login("Aly")
+  assert(sps() == false and store().shortestpath.settings == nil and mapButtonRefreshes == 0)
+  lt("restore mapmarks"); assert(world.spf.nearbyMapButton == false and mapButton == false and mapButtonRefreshes == 0)
+  -- a Shortest Path whose table has no such key yet counts it as on, as Shortest Path reads it
+  marksWorld(); login("Aly", { wait = false }); world.spf.nearbyMapButton = nil; runTimers()
+  assert(world.spf.nearbyMapButton == false and equal(store().shortestpath.settings, { nearbyMapButton = true }))
+  -- a second character: the account's setting is not set again
+  marksWorld(); login("Aly"); Settings.SetValue("ShortestPathForever_nearbyMapButton", true); logout(); mapButtonRefreshes = 0
+  login("Bo"); assert(world.spf.nearbyMapButton == true and mapButtonRefreshes == 0 and st("mapmarks").parts.shortestpath[1] == "kept", "what the player made of it since stays")
+  lt("restore mapmarks"); assert(world.spf.nearbyMapButton == true and store() == nil)
+  -- A Shortest Path that does not register the button as a game Setting, or whose Setting raises
+  -- an error: written into its table, which shows after a reload. The same on the way back.
+  for what, breakIt in pairs({
+    ["no such Setting"] = function() spfButtonSetting = false end,
+    ["the Setting raises an error"] = function() spfButtonError = "the button exploded" end,
+    ["no Settings.SetValue"] = function() Settings.SetValue = nil end,
+    ["a Setting that does not write its table"] = function() spfButtonError = "ignored" end,
+  }) do
+    local realSet = Settings.SetValue
+    marksWorld(); LittleTurtleDB = copy(marksOnly); login("Aly", { wait = false }); breakIt(); runTimers()
+    assert(world.spf.nearbyMapButton == false and mapButton == true and mapButtonRefreshes == 0 and ns.reloadNeeded == true, what..": written, and a reload asked for")
+    assert(st("mapmarks").status == "applied" and sps() == false and equal(store().shortestpath.settings, { nearbyMapButton = true }) and #errors == 0, what)
+    ns.reloadNeeded = false; lt("restore mapmarks")
+    assert(world.spf.nearbyMapButton == true and ns.reloadNeeded == true and store() == nil and #errors == 0, what..": and back the same way")
+    Settings.SetValue = realSet
+  end
+  -- (nothing to write on the way back when the player has switched the button on again by hand: no reload for it)
+  marksWorld(); LittleTurtleDB = copy(marksOnly); login("Aly"); spfButtonSetting = false; world.spf.nearbyMapButton = true; ns.reloadNeeded = false
+  lt("restore mapmarks"); assert(ns.reloadNeeded == false and world.spf.nearbyMapButton == true and store() == nil, "nothing written, no reload")
+  -- (with the Setting there, no reload: the first test above; on the way back too)
+  marksWorld(); LittleTurtleDB = copy(marksOnly); login("Aly"); ns.reloadNeeded = false; lt("restore mapmarks"); assert(ns.reloadNeeded == false and mapButton == true)
+  -- the page at its fullest with every line of the list there: it still fits
+  marksWorld({ ShortestPathForever = true, QuestieDB = true, Questie = true, OpenMap = true }); login("Aly"); logout(); login("Aly", { wait = false })
+  OpenMapCharDB.worldmap.unexploredOwn, OpenMapCharDB.worldmap.unexplored = true, "show"
+  for _, name in ipairs({ "tracking", "questie", "nameplates", "oneforall" }) do st("mapmarks").parts[name] = { "failed", ("this did not work at all and here is why "):rep(6) } end
+  st("mapmarks").parts.openmap = { "applied", "not in this version of it: guild members; this character's own choice keeps unexplored areas shown" }
+  LittleTurtleDB.account.theirs = { mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.flight"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }
+  st("mapmarks").theirs = { ["t.Repair"] = true }; st("mapmarks").updateError = ("this did not work at all and here is why "):rep(6)
+  local full = helpPage("Map marks")
+  assert(full:find(nearbyLine, 1, true) and full:find("\n- Quests draw on top of other marks\n- Low-level quests are shown too\n", 1, true) and full:find("\n- Dungeon entrances", 1, true), full)
+  lt("help"); pagesFit("Map marks with every line and everything gone wrong")
+
   -- Low-level quests ------------------------------------------------------------------------------
   -- The owner, 2026-12-01: "low level quests should be shown as well". Questie's lowLevelStyle
   -- goes to 2 (all of them), in its one profile, and the game tracks its "trivial quests", per
@@ -5172,7 +5261,7 @@ do
   runTimers()
   -- Shortest Path: the level and the kind follow; the kind that is no longer set is as it was before LittleTurtle
   assert(world.spf.townServices == "important" and world.spf.townServiceStable == true and world.spf.townServiceRepair == false and world.spf.townServiceBattlemaster == false)
-  identical(mstore().shortestpath, { level = "off", switches = { townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true } }, "its backup: the values from before LittleTurtle, without the kind that was given back")
+  identical(mstore().shortestpath, { level = "off", switches = { townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true }, settings = { nearbyMapButton = true } }, "its backup: the values from before LittleTurtle, without the kind that was given back")
   assert(#painted == 1 and painted[1].townServices == "important" and painted[1].townServiceStable == true and painted[1].townServiceRepair == false, "painted once, with the kinds already written")
   -- the game's tracking, this character's own
   assert(me.tracking.Repair == true and me.tracking.Stablemaster == false and me.tracking.Banker == true and me.tracking.TaxiNode == true and me.tracking.Innkeeper == false)
@@ -5926,6 +6015,35 @@ do
   marksWorld(); login("Aly"); world.questie.lowLevelStyle = 3; me.tracking.TrivialQuests = false
   logout(); newVersion = beta; login("Aly")
   assert(world.questie.lowLevelStyle == 3 and me.tracking.TrivialQuests == false and levelDraws == 0 and trackingSets == 0 and mstore().questie.settings == nil)
+
+  -- Shortest Path's Nearby services button on the map (the owner, 2026-12-01): a new key in a
+  -- part every earlier version has set. The same way in: v2's frozen data does not know it, and
+  -- neither does a ledger of the betas, so each record gets it at its next login, saved first.
+  local function buttonOff(what)
+    assert(world.spf.nearbyMapButton == false and mapButton == false and mapButtonRefreshes == 1, what..": off, through its Setting")
+    assert(equal(mstore().shortestpath.settings, { nearbyMapButton = true }) and LittleTurtleDB.account.ours.mapmarks["sps.nearbyMapButton"] == false and world.spf.nearbyTab == true, what..": saved first")
+    assert(#painted == 0 and world.spf.townServices == "all" and #errors == 0 and not intro(), what..": and the layer is not painted again for it")
+  end
+  assert(ns.baseline.mapMarks.shortestPath.settings == nil, "v2 set no such thing")
+  newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); LittleTurtleDB = copy(marksOnly); login("Aly")
+  assert(world.spf.nearbyMapButton == true and mapButton == true and mstore().shortestpath.settings == nil, "v2 did not touch it")
+  logout(); legacy(); newVersion = nil; login("Aly")
+  buttonOff("a v2 record"); assert(line() == upToDate, line())
+  login("Aly"); assert(line() == "" and mapButtonRefreshes == 0, "once")
+  -- the second character of that account has nothing left to do for it
+  login("Bo"); assert(mapButtonRefreshes == 0 and world.spf.nearbyMapButton == false)
+  lt("restore mapmarks"); assert(world.spf.nearbyMapButton == true and mapButton == true, "and the switch brings the button back")
+  v1Install(); newVersion = nil; login("Aly"); buttonOff("a v1 record")
+  -- a record of the v3 betas
+  local function beta3(ns) beta(ns); ns.mapMarks.shortestPath.settings = nil end
+  marksWorld(); newVersion = beta3; login("Aly")
+  assert(world.spf.nearbyMapButton == true and LittleTurtleDB.account.ours.mapmarks["sps.nearbyMapButton"] == nil and mstore().shortestpath.settings == nil)
+  logout(); newVersion = nil; login("Aly"); buttonOff("a v3 beta record"); assert(line() == upToDate, line())
+  -- and a later version that no longer sets it gives it back, unless the player has changed it since
+  logout(); newVersion = beta3; login("Aly")
+  assert(world.spf.nearbyMapButton == true and mapButton == true and mstore().shortestpath.settings == nil and LittleTurtleDB.account.ours.mapmarks["sps.nearbyMapButton"] == nil and line() == upToDate, line())
+  marksWorld(); login("Aly"); world.spf.nearbyMapButton = true; mapButton = true   -- (written by hand: its saved table is all there is to see)
+  logout(); newVersion = nil; login("Aly"); assert(world.spf.nearbyMapButton == true and mapButtonRefreshes == 0 and line() == "", "a look at the same data leaves it")
 
   -- The modifiers changed from a character with its own bindings while the account's keys were
   -- as v2 left them: they follow at the first login of a character that uses them, judged against

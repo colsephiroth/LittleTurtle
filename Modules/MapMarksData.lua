@@ -46,6 +46,14 @@ ns.mapMarks = {
             { "townServiceBooks", false, "book and recipe vendors", groups = { "books" } },
             { "townServiceGear", false, "weapon and armour vendors", groups = { "gear" } },
         },
+        -- Its other switches, which are game Settings ("ShortestPathForever_<key>"): { key, on,
+        -- description }. A missing one counts as on, as Shortest Path reads it.
+        -- nearbyMapButton: its "Nearby services" button on the world map. Off (the owner,
+        -- 2026-12-01: "the nearby services button also doesn't need to be on the big map since it
+        -- has the tab on the right side"). The tab is nearbyTab, which is not listed: left alone.
+        settings = {
+            { "nearbyMapButton", false, "the Nearby services button on the map" },
+        },
     },
 
     -- The game's own minimap tracking, by Enum.MinimapTrackingFilter name. Off for the kinds

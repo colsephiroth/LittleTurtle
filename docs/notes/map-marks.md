@@ -63,6 +63,7 @@
     the quieter map).
     - `mapFlightMasters` and `minimapPins` are not set: both are on by default, and a player who has
       switched one off in Shortest Path keeps that.
+    - Since 2026-12-01 also `nearbyMapButton = false` ("The Nearby services button" below).
   - The game's minimap tracking: off for Repair, Innkeeper, TrainerClass, TrainerProfession,
     Auctioneer, Banker and Mailbox (the kinds Shortest Path now draws), on for TaxiNode, and
     since 2026-12-01 on for TrivialQuests ("Low-level quests" below).
@@ -91,6 +92,31 @@
     - A character with its own choice keeps it, and where that is in force and is not "hide" the
       part's remark says so ("this character's own choice keeps unexplored areas shown" or
       "darkened"), which puts it in the status, the chat line and the help page.
+
+## The Nearby services button
+
+- The owner, 2026-12-01: "the nearby services button also doesn't need to be on the big map
+  since it has the tab on the right side". Built the same day, harness only. Shortest Path's
+  side is in `shortest-path.md`.
+- A new key in the `shortestpath` part: `shortestPath.settings` in the data file,
+  `{ "nearbyMapButton", false, ... }`, ledger id `sps.nearbyMapButton`.
+  - Set with `Settings.SetValue("ShortestPathForever_nearbyMapButton", false)`, the way the
+    level is set (`SetShortestPath` now does both): its callback hides the button at once.
+  - The fallback, when there is no such Setting, it raises an error, or the table does not
+    hold the value afterwards: the saved variable is written and a reload asked for
+    (`ns.reloadNeeded`).
+  - Its backup is apart from the kinds' switches, `account.mapmarks.shortestpath.settings =
+    { nearbyMapButton = true }`: those are put back by writing the table and repainting the
+    layer, this one through its Setting, and only when it is not what it was already.
+  - A missing key counts as on, as Shortest Path reads it.
+- `nearbyTab` is not listed and never written.
+- Lost: the button's right-click menu. The same choices are in the map's filter menu and in
+  Shortest Path's settings. Said in the README.
+- Existing installs get it at the next login like the low-level quests below, for the same two
+  reasons (v2's frozen data does not have it; a ledger without the id takes it as new).
+- The help page has "- Nearby services: the tab on the map's right side" under the town
+  services line while the button is off, and no line while it is on (the player's choice) or
+  Shortest Path is not loaded.
 
 ## Low-level quests
 
