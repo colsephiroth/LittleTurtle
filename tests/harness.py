@@ -243,7 +243,9 @@ function GameTooltip:Hide() self.owner, self.lines, self.fading = nil, {}, nil; 
 function GameTooltip:FadeOut() self.fading = true; self.fades = (self.fades or 0) + 1 end
 function GameTooltip:GetPoint(i) assert(i == 1) if self.anchor then return unpack(self.anchor) end end
 gameTooltipFadeOut = GameTooltip.FadeOut; realFadeOut = gameTooltipFadeOut   -- (a new session has the game's own function again: see login)
-GameTooltipStatusBar = { SetAlpha = function(self, value) self.alpha = value end }
+-- the health bar under a unit's tooltip (also GameTooltip.StatusBar); `sets` counts the calls
+realStatusBar = { sets = 0, SetAlpha = function(self, value) assert(self == realStatusBar and (value == 0 or value == 1), "bar:SetAlpha(0 or 1)") self.alpha, self.sets = value, self.sets + 1 end }
+GameTooltipStatusBar = realStatusBar
 GameTooltipDefaultContainer = { name = "GameTooltipDefaultContainer" }
 function GameTooltip:IsOwned(frame) return self.owner == frame end
 
@@ -736,6 +738,7 @@ function login(name, o)
   -- wants them (see "the minimap" below): they are there before LittleTurtle loads
   if minimapSetup then minimapSetup(o) end
   if GameTooltip then GameTooltip.FadeOut = gameTooltipFadeOut end   -- no hook of an earlier session is left
+  realStatusBar.alpha, realStatusBar.sets = nil, 0                    -- and the tooltip's health bar is the game's again
   ns = {}
   for _, path in ipairs(tocFiles) do assert(loadfile(path))("LittleTurtle", ns) end
   -- a later version of LittleTurtle: its data files say something else from this login on
@@ -1653,7 +1656,7 @@ do
     { "Question mark button", "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off." },
     { "Tooltip" },
     { "Hide the mouse tooltip at once", "When the tooltip is at your mouse, it goes away as soon as you point elsewhere. Off: it fades slowly, as the game does." },
-    { "Hide the tooltip's health bar" },
+    { "Hide the tooltip's health bar", "The health bar under a unit's tooltip is not shown. Off: the game shows it." },
   }, "the main page's texts")
   local swaps = "The key you hold with this bar's keys. Picking one that another bar uses swaps the two."
   identical(texts(subpanel), {
@@ -1985,12 +1988,14 @@ do
     assert((hidden == 1) == (tip.owner == nil and not tip.fading))
     return hidden == 1
   end
-  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 1 and T.db.hideHealthBar, "both tooltip settings on by default")
-  assert(GameTooltipStatusBar.alpha == 0, "the health bar is hidden")
-  tick("LittleTurtle_Tooltip_hideHealthBar", false)
-  assert(GameTooltipStatusBar.alpha == 1, "turning off the health bar option restores it")
-  tick("LittleTurtle_Tooltip_hideHealthBar", true)
-  assert(GameTooltipStatusBar.alpha == 0, "turning on the option hides it again")
+  assert(T and T.enabled and ns.db.enabled.Tooltip == true and T.title == "Tooltip" and #T.options == 1 and T.db.hideHealthBar == true, "on by default: the switch, and its one option")
+  -- The health bar under a unit's tooltip: hidden through its alpha (the game shows the bar
+  -- again for every unit), by a box of its own that does not depend on the switch
+  local bar = GameTooltipStatusBar
+  assert(bar.alpha == 0 and bar.sets == 1, "the health bar is hidden once the saved settings are there, once")
+  assert(box("LittleTurtle_Tooltip_hideHealthBar").tooltip == "The health bar under a unit's tooltip is not shown. Off: the game shows it.", "its tooltip")
+  tick("LittleTurtle_Tooltip_hideHealthBar", false); assert(bar.alpha == 1 and T.db.hideHealthBar == false, "unticked: the game's bar again, at once")
+  tick("LittleTurtle_Tooltip_hideHealthBar", true); assert(bar.alpha == 0, "ticked: hidden again")
   local hookedFade = tip.FadeOut
   assert(hookedFade ~= gameTooltipFadeOut, "hooked at login")
   assert(leave(atMouse), "at the mouse: hidden at once")
@@ -2001,7 +2006,7 @@ do
   SharedTooltipDefaultContainer = nil
   -- the switch: off is the game's behaviour at once, on is back at once; the hook is put in once
   tick("LittleTurtle_Tooltip_enabled", false)
-  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading and GameTooltipStatusBar.alpha == 1, "off: default fade and health bar")
+  assert(not T.enabled and ns.db.enabled.Tooltip == false and not leave(atMouse) and tip.fading and GameTooltipStatusBar.alpha == 0, "off: the game fades it; the health bar is a switch of its own")
   assert(tip.FadeOut == hookedFade, "switching off takes no hook out")
   tick("LittleTurtle_Tooltip_enabled", true)
   assert(T.enabled and tip.FadeOut == hookedFade and leave(atMouse), "on again: no second hook, and hidden once")
@@ -2063,6 +2068,19 @@ do
   login("Aly"); lt("disable tooltip"); login("Aly"); T = ns.modules.Tooltip
   assert(not T.enabled and tip.FadeOut == gameTooltipFadeOut and not leave(atMouse), "off over a relog: nothing hooked")
   lt("enable tooltip"); assert(tip.FadeOut ~= gameTooltipFadeOut and leave(atMouse) and not leave(inCorner))
+  -- The health bar over a relog: with the tooltip switch off it is still hidden; unticked, it
+  -- is never touched; a client without the bar, or with one that can't be set: nothing, no error
+  lt("disable tooltip"); login("Aly")
+  assert(not ns.modules.Tooltip.enabled and bar.alpha == 0 and bar.sets == 1, "the tooltip switch off: the health bar is still hidden")
+  tick("LittleTurtle_Tooltip_hideHealthBar", false); login("Aly"); assert(bar.alpha == nil and bar.sets == 0, "unticked over a relog: the bar is not touched")
+  tick("LittleTurtle_Tooltip_hideHealthBar", true); assert(bar.alpha == 0)
+  GameTooltipStatusBar = nil; GameTooltip.StatusBar = bar; login("Aly"); assert(bar.alpha == 0 and #errors == 0, "a client that only has GameTooltip.StatusBar")
+  GameTooltip.StatusBar = nil; login("Aly"); tick("LittleTurtle_Tooltip_hideHealthBar", false); assert(bar.sets == 0 and #errors == 0, "a client without the bar")
+  tick("LittleTurtle_Tooltip_hideHealthBar", true)
+  GameTooltipStatusBar = { SetAlpha = function() error("no") end }; login("Aly"); assert(#errors == 0, "a bar that can't be set")
+  GameTooltipStatusBar = {}; login("Aly"); assert(#errors == 0, "a bar without SetAlpha")
+  GameTooltipStatusBar = bar; login("Aly"); lt("enable tooltip"); assert(bar.alpha == 0)
+  assert(readme:find("| Hide the tooltip's health bar |", 1, true) and curseforge:find("health bar", 1, true), "both docs say that the tooltip's health bar is hidden")
   -- both docs say it, and the README says where the fade stays
   assert(readme:find("hides it at once when you point\n  elsewhere", 1, true) and readme:find('"Hide the mouse tooltip at once" switch in the options', 1, true)
     and readme:find("In the game's corner the game's slow fade stays.", 1, true), "the README on the tooltip")
