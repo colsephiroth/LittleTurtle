@@ -220,6 +220,8 @@
 - It is in v2 as well and is unexplained.
 - It was left alone: taking it out changes the layout's signature.
 - (`Modules/BaselineData.lua` holds the same byte, written as `\000`.)
+- The swing timer change of 2026-12-01 edited three bytes in place and kept it. The harness
+  asserts that it is there, once.
 
 ## 12. The Other addons feature
 

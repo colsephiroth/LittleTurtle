@@ -739,8 +739,14 @@ C_CVar = {
 -- Edit Mode: two built-in presets, then the saved layouts; the active one is the character's
 Enum = { EditModeLayoutType = { Account = 1, Character = 2 } }
 C_EditMode = {
-  -- what comes out depends on the text that went in: `length` stands for the layout's content
-  ConvertStringToLayoutInfo = function(s) assert(type(s) == "string" and #s > 100) return { bundled = true, length = #s } end,
+  -- what comes out depends on the text that went in: `length` and `sum` stand for the layout's
+  -- content (`sum` tells two texts of the same length apart: one setting changed in place)
+  ConvertStringToLayoutInfo = function(s)
+    assert(type(s) == "string" and #s > 100)
+    local sum = 0
+    for i = 1, #s do sum = (sum * 31 + s:byte(i)) % 16777213 end
+    return { bundled = true, length = #s, sum = sum }
+  end,
   GetLayouts = function() editModeReads = editModeReads + 1 if editModeError then error(editModeError) end return { layouts = copy(world.layouts), activeLayout = me.activeLayout } end,
   SaveLayouts = function(d) layoutSaves = layoutSaves + 1 world.layouts = copy(d.layouts) end,
   SetActiveLayout = function(i) me.activeLayout = i end,
@@ -4999,7 +5005,8 @@ do
     oneforall = { ["qol.sellJunk"] = true }, mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.unexplored"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }, "the account's things that are the player's own")
   identical(st("settings").theirs, { autoLootDefault = true, bar3 = true }); identical(st("mapmarks").theirs, { ["t.Banker"] = true })
   assert(page(4):find("\n\nLeft as you have it:\n- auto-loot\n- health and mana as number and percent\n- action bar 3", 1, true), page(4))
-  assert(page(2):find("\n\nLeft as you have it:\n- The layout: you changed or removed it in Edit Mode.", 1, true) and page(3):find("\n\nLeft as you have it:\n- SPACE, Z", 1, true))
+  -- (the bundled layout is no longer v2's, since the swing timer's visibility: an edited v2 layout is told of the newer one)
+  assert(page(2):find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.", 1, true) and page(3):find("\n\nLeft as you have it:\n- SPACE, Z", 1, true))
   assert(page(6):find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.", 1, true), page(6))
   intro().close:Click()
   -- a later version: what is the player's stays, without being mentioned (it was theirs before); the rest follows
@@ -5067,7 +5074,8 @@ do
   identical(bound, expected, "the later scheme on a v1 setup"); identical(world.bindings, bound); assert(resets == 0 and ops[#ops] == "save 1" and bound.NUMLOCK == "MACRO Autorun")
   local stored = kstore()
   assert(stored.snapshot == nil and stored.keys.H == "OTHERADDON_TOGGLE" and stored.keys.G == "TARGETLASTHOSTILE" and stored.keys["5"] == nil and stored.keys["ALT-T"] == nil and stored.keys["ALT-V"] == nil and stored.keys.Q == "TOGGLEAUTORUN")
-  assert(line():find("brought up to date: Keybindings", 1, true))
+  -- (the data files are this version's from here on: the layout v1 installed is replaced by the bundled one, like v2's)
+  assert(line():find("brought up to date: Interface layout, Keybindings", 1, true), line())
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle"); identical(world.bindings, mine); assert(clicks.SELFCAST == "CTRL")
   -- /lt keybinds on such a setup still turns it into this version's, as before
   mine, layered = v1Install(); login("Aly"); lt("keybinds")
@@ -5414,7 +5422,7 @@ do
   assert(icons().unexplored == "dim" and icons().routes == true and icons().flight == false and icons().guild == true and landmark("lmDungeons") == false, "OpenMap's part, new to this account, as the later version has it")
   identical(mstore().openmap, { flight = true, boats = true, zeppelins = true, unexplored = "show", routes = false })
   identical(LittleTurtleDB.account.theirs, { settings = { nameplateShowClassColor = true }, keybinds = { Z = true }, mapmarks = { ["q.Innkeeper"] = true } })
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Keybindings, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle, also on the key bound by hand since")
 
   -- This version's own setup, met by what v2 left. v2 did not have the power bars on the party
@@ -5452,7 +5460,7 @@ do
   v1Install(); newVersion = nil; login("Aly")
   assert(me.cvars.raidFramesDisplayPowerBars == "1" and st("settings").backup.cvars.raidFramesDisplayPowerBars == "0" and #ops == 0, "the power bars; its keys are left alone")
   assert(world.questie.nameplateEnabled == false and equal(mstore().nameplates, { nameplateEnabled = true }), "and Questie's nameplate icons, see below")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro(), line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro(), line())
 
   -- Questie's quest icons on nameplates, which v2 left on: off at the first login with this
   -- version where OneForAll draws its own quest marks, saved first, without a command
@@ -5464,7 +5472,7 @@ do
   assert(world.questie.nameplateEnabled == false and nameplateHides == 1 and LittleTurtleDB.account.ours.mapmarks["qn.nameplateEnabled"] == false, "off, and LittleTurtle's from now on")
   identical(mstore().nameplates, { nameplateEnabled = true }, "what they were is saved first")
   assert(pins().Innkeeper == true and questieRefreshes == 0 and LittleTurtleDB.account.theirs.mapmarks["q.Innkeeper"] == true, "the pin the player switched back on stays")
-  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
   login("Aly"); assert(line() == "" and nameplateHides == 0, "once")
   lt("restore mapmarks"); assert(world.questie.nameplateEnabled == true and mstore() == nil, "and the switch brings them back")
   -- a v2 player whose OneForAll draws no quest marks keeps Questie's, and hears nothing
@@ -5634,7 +5642,7 @@ do
     assert(tutorials() == "0 0" and LittleTurtleDB.account.cvars.showTutorials == "1" and LittleTurtleDB.account.ours == nil)
     names = written(function() login("Aly") end)
     assert(tutorials() == "1 1" and names.showTutorials == 1 and names.showNPETutorials == 1, "v1: the tutorials are back on, without a command"); letGo("v1")
-    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
+    assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout, Game settings and Map marks. /lt help shows the details." and not intro() and #errors == 0, line())
     names = written(function() login("Aly") end); assert(line() == "" and next(names) == nil)
     -- with one changed by hand, and the other off before LittleTurtle (so v1 saved nothing for it)
     v1Install(); newVersion = nil
@@ -5743,6 +5751,110 @@ do
   assert(seen["Quest and vendor helpers"]:find("\n- The profile: you removed it in OneForAll. /lt oneforall puts it back.\n", 1, true))
   assert(seen["Keybindings lines"] >= 29 and seen["Keybindings lines"] <= 31, "the longest page there can be: "..seen["Keybindings lines"].." lines of 31")
   tick("LittleTurtle_PartyQuests_enabled", true)
+
+  -- The swing timer, only in combat (2026-12-01) -------------------------------------------------
+  -- The owner: "i also don't like that the swing bar shows out of combat". The game has a setting
+  -- for it in Edit Mode: the swing timer system (29), setting 2 "Visibility", 0 always, 1 in
+  -- combat, 2 hidden. The bundled layout has 1 for its three bars, where v2's (and every beta's
+  -- up to v3-beta4) had 0. Game settings still switch the swing timer itself on.
+  do
+    newVersion = nil; newWorld(); login("Aly")
+    -- a layout text taken apart: "5 <type> <count>", then ten fields for each system; the last
+    -- field is its settings, two characters each (the setting's number and its value, each as
+    -- the character 35 above it). The text ends with one NUL (open item 11), which stays.
+    local function decode(text)
+      assert(text:sub(-1) == "\0" and not text:sub(1, -2):find("%z"), "the one NUL at the end is neither gone nor doubled")
+      local fields = {}
+      for field in text:sub(1, -2):gmatch("[^ ]+") do fields[#fields + 1] = field end
+      assert(fields[1] == "5" and tonumber(fields[3]) * 10 == #fields - 3, "ten fields for each system")
+      local systems = {}
+      for i = 4, #fields, 10 do
+        local settings, packed = {}, fields[i + 9]
+        if packed == "#" then packed = "" end   -- (a system without settings)
+        assert(#packed % 2 == 0)
+        for j = 1, #packed, 2 do settings[packed:byte(j) - 35] = packed:byte(j + 1) - 35 end
+        systems[#systems + 1] = { id = fields[i].." "..fields[i + 1], place = table.concat(fields, " ", i + 2, i + 8), settings = settings }
+      end
+      return systems
+    end
+    local v2, now = decode(ns.baseline.layoutString), decode(ns.layoutString)
+    assert(#v2 == 59 and #now == 59 and #ns.layoutString == #ns.baseline.layoutString)
+    local changed = {}
+    for i, system in ipairs(now) do
+      local before = v2[i]
+      assert(system.id == before.id and system.place == before.place, "system "..system.id.." is where v2 had it")
+      for setting, value in pairs(before.settings) do assert(system.settings[setting] ~= nil, system.id.." lost setting "..setting) end
+      for setting, value in pairs(system.settings) do
+        assert(before.settings[setting] ~= nil, system.id.." has a new setting "..setting)
+        if before.settings[setting] ~= value then changed[#changed + 1] = ("%s: setting %d from %d to %d"):format(system.id, setting, before.settings[setting], value) end
+      end
+    end
+    identical(changed, { "29 0: setting 2 from 0 to 1", "29 1: setting 2 from 0 to 1", "29 2: setting 2 from 0 to 1" }, "exactly the three swing bars' visibility changed, to in combat")
+    -- the swing timer itself is still switched on by Game settings, and v2's data is as it was
+    local on, onInV2
+    for _, line in ipairs(ns.gameSettings) do if line[1] == "showSwingTimer" then on = line[2] end end
+    for _, line in ipairs(ns.baseline.gameSettings) do if line[1] == "showSwingTimer" then onInV2 = line[2] end end
+    assert(on == "1" and onInV2 == "1")
+    assert(readme:find("- The swing timer shows only in combat.", 1, true) and readme:find('click a swing bar, "Visibility"', 1, true), "the README says when it shows, and where to change that")
+
+    local function content(text) return C_EditMode.ConvertStringToLayoutInfo(text).sum end
+    local newest, older = content(ns.layoutString), content(ns.baseline.layoutString)
+    assert(newest ~= older)
+    local both = { Layout = true, GameSettings = true }
+    for name in pairs(layoutOnly) do if both[name] == nil then both[name] = false end end
+    local function swingWorld() newWorld(); accountDefaults.showSwingTimer = "0"; world.cvars.showSwingTimer = "0"; LittleTurtleDB = { enabled = copy(both) } end
+    local upToDateLayout = "|cff4fc37aLittleTurtle|r: brought up to date: Interface layout. /lt help shows the details."
+    -- an earlier beta's data: this version's, with the layout as it was (v2's, unchanged up to v3-beta4)
+    local function beta4(ns) ns.layoutString = ns.baseline.layoutString end
+
+    -- a new character on a new install: the newest layout at once, the swing timer switched on
+    swingWorld(); login("Aly", { layout = 2 })
+    assert(turtle().sum == newest and layoutSaves == 1 and me.activeLayout == 3 and world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0", "a new install")
+    login("Aly"); assert(line() == "" and layoutSaves == 0)
+    -- the help page names it where the client has the setting, and not where it has not
+    assert(page(4):find("\n- Combined bags\n- Swing timer, only in combat\n- Party power bars\n", 1, true), page(4)); pagesFit("with the swing timer's line"); intro().close:Click()
+    accountDefaults.showSwingTimer = nil; newWorld(); login("Aly"); assert(not page(4):find("Swing timer", 1, true) and page(4):find("\n- swing timer\n", 1, true)); intro().close:Click()
+
+    -- a beta install (a ledger), the layout untouched: replaced at the next login, once, with one line;
+    -- the character stays on it, and the swing timer's own setting is not written again
+    swingWorld(); newVersion = beta4; login("Aly", { layout = 2 }); assert(turtle().sum == older and world.cvars.showSwingTimer == "1")
+    login("Bo"); assert(me.activeLayout == 3 and layoutSaves == 0)
+    newVersion = nil; login("Aly", { wait = false }); assert(turtle().sum == older and #chat == 0); runTimers()
+    assert(turtle().sum == newest and layoutSaves == 1 and #world.layouts == 1 and me.activeLayout == 3 and line() == upToDateLayout and not intro() and #errors == 0, line())
+    assert(world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0" and LittleTurtleDB.account.ours.layout.bundle == S(ns.layoutString))
+    login("Aly"); assert(line() == "" and layoutSaves == 0, "once")
+    login("Bo"); assert(line() == "" and layoutSaves == 0 and me.activeLayout == 3 and turtle().sum == newest, "the account's other characters have it too, and nothing is installed twice")
+    lt("restore layout"); assert(me.activeLayout == 1 and turtle().sum == newest)
+    -- a beta install whose layout the player edited in Edit Mode: left, and the help page says
+    -- how to get the newer one
+    swingWorld(); newVersion = beta4; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true
+    newVersion = nil; login("Aly")
+    assert(turtle().sum == older and turtle().tweaked and layoutSaves == 0 and LittleTurtleDB.account.theirs.layout.layout == true, "an edited layout is the player's")
+    assert(page(2):find("\n\nLeft as you have it:\n- The layout: you changed it in Edit Mode. /lt layout installs the newer one.", 1, true), page(2)); intro().close:Click()
+    login("Aly"); assert(line() == "" and layoutSaves == 0)
+    lt("layout"); assert(turtle().sum == newest and not turtle().tweaked and layoutSaves == 1, "/lt layout installs it")
+
+    -- a v2 install (no ledger: judged against the frozen baseline), untouched: replaced the same way
+    swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); assert(turtle().sum == older and world.cvars.showSwingTimer == "1")
+    logout(); legacy(); assert(LittleTurtleDB.account.ours == nil)
+    newVersion = nil; login("Aly")
+    assert(turtle().sum == newest and layoutSaves == 1 and me.activeLayout == 3 and world.cvars.showSwingTimer == "1" and LittleTurtleDB.account.cvars.showSwingTimer == "0", "v2: the layout it installed is replaced")
+    assert(line():find("brought up to date: Interface layout and Game settings.", 1, true), line())
+    login("Aly"); assert(line() == "" and layoutSaves == 0)
+    -- a v2 install with an edited layout: left
+    swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true; logout(); legacy()
+    newVersion = nil; login("Aly")
+    assert(turtle().sum == older and turtle().tweaked and layoutSaves == 0 and LittleTurtleDB.account.theirs.layout.layout == true, "v2, edited: left")
+    assert(page(2):find("/lt layout installs the newer one.", 1, true)); intro().close:Click()
+    -- a v2 character that is on another layout by now: the installed one is replaced all the
+    -- same, and the character stays where it is
+    swingWorld(); newVersion = asV2; world.layouts = { { layoutName = "Mine", layoutType = 1 } }; login("Aly", { layout = 3 }); me.activeLayout = 3; logout(); legacy()
+    newVersion = nil; login("Aly"); assert(turtle().sum == newest and me.activeLayout == 3 and world.layouts[1].layoutName == "Mine")
+    -- the layout switched off: never looked at
+    swingWorld(); newVersion = beta4; login("Aly", { layout = 2 }); lt("disable layout")
+    newVersion = nil; login("Aly"); assert(turtle().sum == older and layoutSaves == 0 and line() == "")
+    accountDefaults.showSwingTimer = nil; newVersion = nil
+  end
 
   say("UPDATE OK")
 end

@@ -195,6 +195,14 @@
   be preset count + position in the saved list, and `GetLayouts().activeLayout` to be this
   character's.
 
+- The swing timer's visibility (2026-12-01, harness only): the bundled layout sets Edit Mode's
+  "Visibility" of the three swing bars to In Combat (system 29, setting 2, value 1). Not seen:
+  that the game converts the text, and that the bars come and go with combat. On an existing
+  install it only arrives where the installed layout still compares as untouched. See "The swing
+  timer" in `bundled-data.md`.
+  - Check in game: `/dump SwingTimerMainHandFrame.visibility` should be 1 after the update and a
+    `/reload`. 0 means the old layout is still installed.
+
 ## `Modules/GameSettings.lua`
 
 - `Modules/GameSettings.lua`: showing action bars 2 and 3 through
