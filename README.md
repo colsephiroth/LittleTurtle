@@ -629,6 +629,8 @@ Good to know:
   - Left-click it to show or hide them. They come up in a bar beside the turtle.
   - Right-click it to open LittleTurtle's options.
   - Drag moves it around the minimap. Its place is remembered.
+  - Until you drag it, it sits at the bottom left of the minimap, just below the corner. The
+    corner itself is where the game shows its Group Finder eye while you are queued.
 - The bar:
   - It opens towards the middle of the screen and stays on the screen.
   - It closes on a second click, on Escape, and after 5 seconds without the mouse over it.

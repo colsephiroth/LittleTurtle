@@ -49,8 +49,8 @@
 
 - **The turtle button** (`LittleTurtleMinimapButton`, the name the old button had).
   - On the minimap's rim, with `Media\LogoRound` under the standard ring. Drag moves it. Its
-    angle is `LittleTurtleDB.modules.MinimapButtons.angle` (default 215, where the old button
-    was).
+    angle is `LittleTurtleDB.modules.MinimapButtons.angle`. Never dragged, it is at 247: the
+    bottom left ("Where the turtle sits" below; 215 until 2026-12-01).
   - Left-click shows or hides the bar. Right-click opens the options (`ns:OpenSettings()`, what
     `/lt` opens).
   - Tooltip: "LittleTurtle", "Holds 6 addon buttons", "Left-click: show them" (or "hide them"),
@@ -142,6 +142,41 @@
   two fixed flags, alpha, the drag scripts. Whether it is shown is never changed, so there is
   nothing to restore.
 
+## Where the turtle sits (2026-12-01)
+
+- The owner, playing the beta: "the minimap button should also be in the bottom left corner of
+  the minimap".
+- The rim's measure (`Core/RimButton.lua`): x is the cosine and y the sine of the angle, with y
+  up. So 0 is right, 90 is up, angles go counter-clockwise, and the bottom left corner is 225.
+  The button's centre is 5 outside the minimap's edge: 104 from the centre on the game's
+  minimap, which is 198 wide.
+- The corner itself is taken. On Forever the game's Group Finder eye (`QueueStatusButton`, 45
+  wide) is anchored to the minimap's centre at -68, -68
+  (`Blizzard_EditMode/Camelot/EditModePresetLayoutConstants.lua`), which is 225 degrees, 96
+  out. The bundled layout leaves it there (`27 -1 1 4 4 Minimap -68.0 -68.0`). It only shows
+  while the player is queued.
+  - At 225 the turtle would lie on it (the two overlap by 30). The old default, 215, overlapped
+    it by 19 as well. Nobody had seen that: it needs a queue.
+- The default is 247: the nearest whole degree below the corner where the turtle (31 wide) and
+  the eye do not touch, with 1 to spare. It reads as the bottom left, a little towards the
+  bottom.
+- The question mark's first place (the collector off, never dragged) was 25 degrees clockwise
+  of the turtle, which from 247 is 222: on the eye. It is 44 now: 203, the same distance from
+  the eye on its other side. It still follows a dragged turtle.
+- The other parts of the game's minimap, from its XML (`Blizzard_Minimap`), are clear of both:
+  the zoom buttons are at the bottom right, the zone text with tracking, mail, calendar and the
+  addon list at the top (or under the minimap with the header underneath, 20 below the
+  turtle), the coordinates under the middle, the event button on the left at 189 degrees.
+- Existing players:
+  - The angle is only saved by a drag (the mouse's place, to many decimals). The default was
+    never saved. So a turtle that was never dragged is at the new place at the next login, and
+    a dragged one stays.
+  - A saved angle of exactly 215 is taken as "never dragged" and cleared, also where it came
+    over from the old button's `minimapAngle`.
+- Not seen in game: the look at 247, and whether the eye is where the constants say.
+- Left with the owner: the exact corner is possible if the Group Finder eye moves in the
+  bundled layout instead (Edit Mode can place it anywhere).
+
 ## Existing players
 
 - Until this version LittleTurtle had one minimap button: the turtle, owned by Party quest
@@ -149,7 +184,7 @@
 - That angle moves to the turtle (`MinimapButtons.angle`) at the first load, in the module's
   `OnInitialize`, and the old key is removed. The turtle is where the player had it.
 - The database version stays 2: this is one key, moved once.
-- The question mark button is new. Its first place on the rim is 25 degrees clockwise from the
+- The question mark button is new. Its first place on the rim is 44 degrees clockwise from the
   turtle; its own angle, once dragged, is `PartyQuests.buttonAngle`.
 - "Minimap button" under Party quest sharing keeps its saved value and now hides the question
   mark. It does not hide the turtle: a player who had it unticked gets the turtle, shown, with

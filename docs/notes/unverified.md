@@ -437,6 +437,9 @@
     `NotifyUpdate` runs the value-changed callback, the switch is set to the value it has, which
     does nothing.
 
+- The turtle's default place (2026-12-01): 247 degrees, beside the Group Finder eye's place at
+  the bottom left. Not seen: either of them on the real minimap. See "Where the turtle sits" in
+  `minimap-buttons.md`.
 - Only the quests for this area (2026-12-01, harness only): the quest log's headers being zone
   names, `GetRealZoneText`, the map chain and `C_QuestLog.GetQuestsOnMap`. The list and the
   commands to check with are under "Only the quests for this area" in `party-quest-sharing.md`.

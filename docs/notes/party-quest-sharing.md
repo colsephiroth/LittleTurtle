@@ -50,7 +50,8 @@
 - It is an ordinary minimap button. The Minimap buttons module collects it like any other
   addon's, so by default it is in the turtle's bar. With that module off, or standing back, it
   is on the rim. Its help page says which.
-- On the rim its first place is 25 degrees clockwise from the turtle. Dragged, its angle is
+- On the rim its first place is 44 degrees clockwise from the turtle (25 until 2026-12-01: see
+  "Where the turtle sits" in `minimap-buttons.md`). Dragged, its angle is
   `LittleTurtleDB.modules.PartyQuests.buttonAngle`. It can't be dragged while it is in the bar.
 - The old key `minimapAngle` went to the turtle: see "Existing players" in `minimap-buttons.md`.
 

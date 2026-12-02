@@ -6,7 +6,7 @@
 --       name = "LittleTurtleMinimapButton",
 --       icon = "Interface\\AddOns\\LittleTurtle\\Media\\LogoRound",
 --       iconSize = 18,                                  -- optional
---       angle = function() return 215 end,              -- where it sits, in degrees
+--       angle = function() return 247 end,              -- where it sits, in degrees (0 right, 90 up)
 --       moved = function(degrees) end,                  -- a drag: keep the new angle
 --       click = function(button, mouseButton) end,      -- "LeftButton" or "RightButton"
 --       tooltip = function(button) end,                 -- fills and shows GameTooltip, where there is one
