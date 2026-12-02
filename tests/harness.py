@@ -7536,6 +7536,7 @@ do
   assert(readme:find("\n## Quest and vendor helpers\n", 1, true) and readme:find("| Modifier keys [Change] | Opens the Keybindings page |", 1, true) and readme:find("`/lt debug` switches them", 1, true))
   assert(curseforge:find("\n## About this addon\n[^#]*$"), "About this addon stays the last section")
 
+  do
   -- Baganator's profile ---------------------------------------------------------------------------
   -- Other addons' setup makes a Baganator profile "LittleTurtle" from its data file, through
   -- Baganator's public import, and puts each character on it (Modules\OtherAddonsBaganator.lua).
@@ -7914,6 +7915,95 @@ do
   assert(not readme:find("asks once which bag view", 1, true) and not curseforge:find("asks once which bag view", 1, true), "Baganator no longer asks for the view")
   assert(curseforge:find("LittleTurtle sets it up with categories, sorted when opened", 1, true) and curseforge:find("Baganator's welcome window still opens once", 1, true))
 
+  end
+
+  do
+  -- Questie's AceDB integration, using the real profile method signatures.
+  local function profileWorld(zoneSetting)
+    fresh({ Questie = true, QuestieDB = true, ShortestPathForever = true })
+    LittleTurtleDB = copy(only)
+    LittleTurtleDB.enabled.MapMarks = true
+    questieSlow = 1
+    local defaults = { townsfolkConfig = copy(questieDefaults) }
+    defaults.iconTheme, defaults.enableObjectives, defaults.migrationVersion = "questie", true, 17
+    for name, value in pairs({ trackerFontSizeQuest = 10, trackerFontSizeObjective = 10,
+      trackerFontSizeHeader = 12, trackerQuestPadding = 4, trackerShowPlayButtons = true,
+      trackerWidthRatio = 0.20, trackerHeightRatio = 0.50 }) do defaults[name] = value end
+    defaults.mapCoordinatesEnabled, defaults.questObjectiveColors = true, false
+    defaults.questMinimapObjectiveColors, defaults.hideIconsOnContinents = false, false
+    defaults.trackerShowOnlyCurrentZoneQuests = zoneSetting
+    defaults.nameplateEnabled, defaults.lowLevelStyle = true, 1
+    world.questieProfileDefaults, world.questieProfiles = defaults, {}
+  end
+
+  profileWorld(false)
+  login("Aly", { wait = false })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  assert(Questie.db.global.tutorialObjectiveTypeChosen == true)
+  runTimers()
+  local questieProfile = world.questieProfiles.LittleTurtle
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and questieProfile.migrationVersion == 17)
+  assert(questieThemes == 0 and world.cvars.questPOI == "1" and questieProfile.enableObjectives == true)
+  assert(questieProfile.iconTheme == "custom" and questieProfile.questObjectiveColors == true)
+  assert(questieProfile.trackerWidthRatio == 0.15 and questieProfile.trackerShowOnlyCurrentZoneQuests == true)
+  assert(questieProfile.mapCoordinatesEnabled == false and questieProfile.townsfolkConfig.Mailbox == false)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(helpPage("Other addons' setup"):find("LittleTurtle profile", 1, true))
+  pagesFit("Questie's named profile")
+  login("Bo")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and world.questieProfiles.LittleTurtle == questieProfile)
+  login("Aly"); Questie.db:SetProfile("Mine"); logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.18 end
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Mine" and world.questieProfiles.Mine.trackerWidthRatio == 0.20)
+  login("Bo")
+  assert(questieProfile.trackerWidthRatio == 0.18)
+  questieProfile.trackerWidthRatio = 0.19; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Bo"); assert(questieProfile.trackerWidthRatio == 0.19)
+  lt("disable mapmarks")
+  assert(questieProfile.townsfolkConfig.Mailbox == true and Questie.db:GetCurrentProfile() == "LittleTurtle")
+  lt("disable addons")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == questieProfile)
+
+  profileWorld(false)
+  local defaults = world.questieProfileDefaults
+  world.questieProfiles = nil
+  login("Aly")
+  assert(world.questie.townsfolkConfig.Mailbox == false and world.questie.trackerFontSizeHeader == 14)
+  world.questie.trackerFontSizeQuest = 15
+  logout()
+  world.questieProfiles = { Default = world.questie }
+  world.questieProfileDefaults = defaults
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
+  assert(world.questieProfiles.Default.trackerFontSizeHeader == 12 and world.questieProfiles.Default.trackerFontSizeQuest == 15)
+  assert(world.questieProfiles.Default.townsfolkConfig.Mailbox == true)
+  assert(Questie.db.profile.trackerFontSizeHeader == 14 and Questie.db.profile.townsfolkConfig.Mailbox == false)
+
+  profileWorld(nil)
+  world.questieProfiles.LittleTurtle = { trackerWidthRatio = 0.28 }
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle" and Questie.db.profile.trackerWidthRatio == 0.28)
+  assert(Questie.db.profile.trackerShowOnlyCurrentZoneQuests == nil)
+  profileWorld(false)
+  world.addons.Baganator = true
+  questieSlow = 20
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Default" and BAGANATOR_CURRENT_PROFILE == "LittleTurtle",
+    "waiting for Questie does not delay the Baganator profile")
+  runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle", "Questie switches after startup")
+
+  profileWorld(nil); world.questieSwitchFails = true
+  login("Aly")
+  assert(Questie.db:GetCurrentProfile() == "Default" and world.questieProfiles.LittleTurtle == nil and #errors == 0)
+  profileWorld(nil); login("Aly", { combat = true })
+  assert(Questie.db:GetCurrentProfile() == "Default")
+  combat = false; fire("PLAYER_REGEN_ENABLED"); runTimers()
+  assert(Questie.db:GetCurrentProfile() == "LittleTurtle")
+
+  end
   say("ADDONS OK")
 end
 ''')

@@ -51,16 +51,25 @@ end
 
 local function Switch(db, name)
     if Questie.started ~= true or (InCombatLockdown and InCombatLockdown()) then return false end
-    local ok = pcall(db.SetProfile, db, name)
-    return ok and Current(db) == name
+    pcall(db.SetProfile, db, name)
+    return Current(db) == name
 end
 
-local function TellQuestie()
-    if type(Questie.RefreshConfig) == "function" then pcall(Questie.RefreshConfig, Questie) end
-    if not (QuestieLoader and type(QuestieLoader.ImportModule) == "function") then return end
-    local ok, tracker = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieTracker")
-    if ok and type(tracker) == "table" and type(tracker.UpdateFormatting) == "function" then
-        pcall(tracker.UpdateFormatting, tracker)
+local function CallModule(name, method)
+    if type(QuestieLoader) ~= "table" or type(QuestieLoader.ImportModule) ~= "function" then return end
+    local ok, module = pcall(QuestieLoader.ImportModule, QuestieLoader, name)
+    if ok and type(module) == "table" and type(module[method]) == "function" then
+        pcall(module[method], module)
+    end
+end
+
+local function TellQuestie(changed)
+    if changed then
+        if type(Questie.RefreshConfig) == "function" then pcall(Questie.RefreshConfig, Questie) end
+        CallModule("QuestieTracker", "UpdateFormatting")
+    end
+    if Questie.db.profile.mapCoordinatesEnabled == false then
+        CallModule("QuestieCoords", "ResetMapText")
     end
 end
 
@@ -71,7 +80,7 @@ local function OldSettings(profile)
     local ledger = ns:Ledger(KEY, true)
     local entries = {}
     for id, past in pairs(backup) do
-        local key = id:match("^qtk%.(.+)$")
+        local key = type(id) == "string" and id:match("^qtk%.(.+)$")
         if id == "q.iconTheme" then key = "iconTheme" end
         if id == "q.enableObjectives" then key = "enableObjectives" end
         if key and type(past) == "table" then
@@ -138,15 +147,14 @@ function Q.Apply(state, force)
         for key, value in pairs(data) do
             local live = db.profile[key]
             if live ~= nil then
-                local result = shared:Manage(shared:How(force), "qp." .. key, live, value, function(target)
+                shared:Manage(shared:How(force), "qp." .. key, live, value, function(target)
                     db.profile[key] = target
                     changed = true
                 end)
-                if created and result == "same" then shared:Settle("qp." .. key, "same", value) end
             end
         end
     end
-    if other or changed then TellQuestie() end
+    if other or changed then TellQuestie(changed) end
     if marks then marks:RefreshManagedQuestie(force) end
     return other or created or changed
 end

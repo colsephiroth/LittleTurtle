@@ -954,6 +954,21 @@ local function Join(words)
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
+local questieWaiting, questieChecks = false, 0
+local function WatchQuestie()
+    if questieWaiting or questieChecks >= 30 or not C_Timer or not C_Timer.After then return end
+    questieWaiting, questieChecks = true, questieChecks + 1
+    C_Timer.After(2, function()
+        questieWaiting = false
+        if not M.enabled or not ns.questieSetup.Available() then return end
+        if ns.questieSetup.Ready() then
+            ns:SyncFeature(M.feature)
+        else
+            WatchQuestie()
+        end
+    end)
+end
+
 function M:Apply(state, force)
     for _, prompt in ipairs(PROMPTS) do Run(prompt, "pass", force, state) end
     -- Baganator's profile (Modules\OtherAddonsBaganator.lua): "imported", "pointed" or nothing
@@ -961,6 +976,7 @@ function M:Apply(state, force)
     if not okBags then ns:Debug("Other addons: Baganator", tostring(bags)) end
     bags = okBags and (bags == "imported" or bags == "pointed") and bags or nil
     local profileChanged, profileIssue = ns.questieSetup.Apply(state, force)
+    if not ns.questieSetup.Ready() then WatchQuestie() end
 
     -- What this session answered and has not said yet, by addon. What was answered before the
     -- pass is counted for it here, so that a pass that brings the feature up to date says so.
@@ -1062,7 +1078,9 @@ end
 -- released). The pass after login looks at the feature again when this is not what it was.
 function M:Surroundings()
     local around = {}
-    if ns.questieSetup.Available() then around[#around + 1] = "questie-profiles" end
+    if ns.questieSetup.Available() then
+        around[#around + 1] = ns.questieSetup.Ready() and "questie-profiles" or "questie-profiles:starting"
+    end
     for _, prompt in ipairs(PROMPTS) do
         local ok, found = pcall(prompt.find)
         if ok and found then
@@ -1172,8 +1190,6 @@ ns:RegisterFeature({
     title = M.title,
     help = "answer the other addons' first-time questions that are still open, and set their settings again",
     revision = 1,
-    ready = ns.questieSetup.Ready,
-    notReady = "Questie was still starting",
     targets = function() return ns.otherAddons end,
     baseline = function() return {} end, -- the release v2 had no such feature: it set none of this
     surroundings = function() return M:Surroundings() end,
