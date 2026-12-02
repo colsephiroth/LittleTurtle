@@ -8308,7 +8308,7 @@ do
   for _, words in ipairs({ "makes a Baganator profile called \"LittleTurtle\"", "Bags and bank as category groups", "The theme \"Blizzard Black\"", "sorted when they open", "Open Baganator's settings with `/bgr`",
     "A later character is pointed at the profile that is there", "used as it is. Nothing is written into it", "An update of LittleTurtle does not change it", "`/lt addons` makes the profile again",
     "goes back to the one it was on, after a reload", "Baganator's welcome window opens once on a new install", "A view picked in it lasts until your next login", "Not in the profile: where the windows are",
-    "`Modules\\OtherAddonsBaganatorData.lua`", "and the Baganator profile the character was on",
+    "`Modules\\OtherAddonsBaganatorData.lua`", "and the Questie and Baganator profile the character was on",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
   assert(not readme:find("asks once which bag view", 1, true) and not curseforge:find("asks once which bag view", 1, true), "Baganator no longer asks for the view")
   assert(curseforge:find("LittleTurtle sets it up with categories, sorted when opened", 1, true) and curseforge:find("Baganator's welcome window still opens once", 1, true))
