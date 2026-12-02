@@ -161,6 +161,8 @@
   of what the feature commands do, the other addons' questions are answered again, Spoken's
   subtitles are moved back, and a profile or layout of LittleTurtle's name that LittleTurtle
   has no note of is replaced, saved first.
+- What the player changed by hand is set again, the `theirs` marks go, the ledgers are written
+  anew, and what was waiting (`missed`) is taken.
 - A backup that exists is never written over (every feature saves first-write-wins), so the
   switch still gives back what was there before LittleTurtle.
 - A feature that is switched off stays off and is not touched: the command re-applies what is
@@ -181,7 +183,8 @@
 - A record holds `status` ("applied" or "failed"), `reason`, `note`, `backup`, `restoreError` after
   a restore that failed, and since 2026-12-01 `sig`, `rev` and `around` (what it was made against),
   `ours` and `theirs` (the character's ledger), `updateError` (why it could not be brought up to
-  date) and `unready` (it gave up waiting for the game).
+  date) and `unready` (it gave up waiting for the game). Since 2026-12-02 also `seen` and
+  `missed` (updates that are waiting, below).
 - The pass that runs after login does not try a failure again unless something has changed; the
   player can at any time (`/lt <feature>`, `/lt restore <feature>`, or the switch).
 - `introShown` beside `features` is what opens the help window once per character.
@@ -255,6 +258,8 @@
 - For what the account shares they are `LittleTurtleDB.account.ours[key]` and
   `LittleTurtleDB.account.theirs[key]`, for the character `state.ours` and `state.theirs` in the
   feature's record.
+- Since 2026-12-02 two more tables sit beside them, in the same places (`account.seen[key]`,
+  `account.missed[key]`, `state.seen`, `state.missed`): see "Updates that are waiting".
 - A value is kept as it is when it is a switch, a number or a text of at most 40 characters, and as
   `"#"` with its twelve-digit signature when it is a table or a longer text (`ns.Fingerprint`).
 - That keeps the saved data small: a whole layout, or a list in the OneForAll profile, is thirteen
@@ -299,6 +304,13 @@
   LittleTurtle had wanted for it: `ours[id]` goes when the thing becomes theirs. So it could not
   tell "you changed this, and nothing new came" from "you changed this, and this update has
   another value for it".
+- **What it keeps now** (`Ledger:Settle` in `Core/Setup.lua`):
+  - `seen[id]`: the newest value of LittleTurtle's that a thing of the player's was judged
+    against, as a fingerprint.
+  - `missed[id]`: `"new"` when that value is another one than last time, `"told"` once the chat
+    line has said so. It stays until the thing is LittleTurtle's again.
+- **What the first comparison is against**, when a thing is found to be the player's and
+  nothing is in `seen` yet:
 
 | The ledger | Compared with | So |
 | --- | --- | --- |
@@ -306,6 +318,20 @@
 | A record of v1 or v2 being taken over | What v2 had set (the baseline) | Only a value that has really moved on since v2 counts. A thing the player changed whose value today is v2's: nothing is claimed |
 | Neither is known: a ledger a beta left with the thing already in `theirs`, or a feature without a baseline | Today's value | Nothing is claimed at that login; it is written down, and the next change counts |
 
+- **Where only the whole can be told**, the feature passes the signature of what it bundles
+  (`bundle` in `Settle`), and a changed bundle is the update that is waiting:
+  - The installed layout the player edited or removed: the bundled text now against the one the
+    layout came from (`ours.bundle`; for v2, the baseline's). An edited v2 layout is told at
+    its first login with this version, because the bundled layout is no longer v2's.
+  - A character the player put on a profile of their own in OneForAll (`profile`), Questie
+    (`qp.active`) or Baganator (`bg.on`): the bundled profile's signature, which is remembered
+    while the character is still on LittleTurtle's profile too.
+  - Baganator's bundled profile is in the feature's signature since then, so that the pass
+    looks. For a character on LittleTurtle's Baganator profile a changed bundle still changes
+    nothing and says nothing (the profile can't be told from outside).
+  - Not counted: a character on another Edit Mode layout (it uses nothing of LittleTurtle's
+    there), and Forever Fishing's levels, whose target follows the player's own sound levels
+    (`derived`).
 
 ### Records from before the ledgers (v1 and v2)
 
@@ -323,7 +349,7 @@
 | It has the target | It becomes `ours` |
 | It is as v2 left it | It is LittleTurtle's: it gets the target the data files have now |
 | v2 did not set it | New to LittleTurtle: saved first, then set |
-| It differs from what v2 set | It becomes `theirs`, without a word: it is not counted for the chat line |
+| It differs from what v2 set | It becomes `theirs`. Not counted for the "left as you have it" sentence. Since 2026-12-02: where today's value is another one than v2's, an update is waiting for it, and that is said ("Updates that are waiting") |
 | v2 set it and the data files no longer have it | Given back like any released thing, if it is still as v2 left it |
 
 - **What v2 set** is kept frozen in `Modules/BaselineData.lua` (`ns.baseline`): v2's data files as
@@ -504,6 +530,8 @@
 - On a first run a thing that already holds LittleTurtle's value must be written into the
   ledger. Without that, a hand change the player makes later reads as "nobody set this", and
   the next login sets it.
+- `ns:Ledger` makes and saves an empty ledger when it is asked for outside an apply. Code that
+  only wants to look uses `ns:Ours`, `ns:Kept` and `ns:Missed`.
 - Everything LittleTurtle does by itself goes through the ledger and only moves what is still
   LittleTurtle's (`force` false: the first apply on a character, a try again after a failure,
   bringing up to date).

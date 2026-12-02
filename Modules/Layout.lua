@@ -303,10 +303,12 @@ function M:Apply(state, force)
         shared:Settle("layout", "same", bundledPrint)
         shared:Settle("bundle", "same", Bundle())
     elseif layoutVerdict then
-        shared:Settle("layout", layoutVerdict)
         -- Taken over from v1 or v2 as the player's own: it came from the layout those bundled,
         -- so a newer bundled one is known to be newer (the help page says so).
         local from = layoutVerdict == "theirs" and shared:Before("bundle")
+        -- The player's own by now. Whether an update is waiting for it is told by the bundle:
+        -- the one it came from against the one LittleTurtle has now (Core\Setup.lua).
+        shared:Settle("layout", layoutVerdict, nil, Bundle(), from or shared:Value("bundle"))
         if from then shared:Settle("bundle", "same", from) end
     end
 
@@ -440,4 +442,6 @@ ns:RegisterFeature({
     apply = function(state, force) return M:Apply(state, force) end,
     restore = function(state) return M:Restore(state) end,
     describe = function(state) return M:Describe(state) end,
+    -- (what /lt reconcile does here: the whole layout, as /lt layout would)
+    reconciles = function() return "replaces your LittleTurtle layout with the new one; your edits to it go" end,
 })

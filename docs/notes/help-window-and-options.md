@@ -125,6 +125,7 @@ LittleTurtle > Keybindings (sub-page)
 - The tooltips still say what each is: the first names the OneForAll addon, the second keeps its
   sentence about OpenMap's sharing (a rule, see `other-addons.md`).
 
+## Added on 2026-12-02: the first run, an update that is waiting
 
 - **The sharing exception** shows as one line under "Left as you have it:" on the Other
   addons' setup page, only where the first-run rule would otherwise have set the thing:

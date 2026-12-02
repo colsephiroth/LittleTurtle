@@ -194,11 +194,16 @@ function B.Apply(state, force)
     local have, on = Stored() ~= nil, On()
     local account, mine = Ledger(true), Ledger(false)
 
+    -- (for a character on a profile of the player's own: a bundled profile that changes is an
+    -- update that is waiting for it, and /lt reconcile imports it again, as /lt addons would)
+    local bundle = ns.Signature(Bundle())
+    local waiting = ns:Reconciling() and ns:Missed(KEY, false)["bg.on"]
     local verdict = mine:Judge(mine:How(force), "bg.on", on, true)
     if verdict == "keep" then
-        mine:Settle("bg.on", "keep") -- the player has moved the character to another profile
+        mine:Settle("bg.on", "keep", true, bundle) -- the player has moved the character to another profile
         return nil
     end
+    if waiting then force = true end
     -- A profile of that name that LittleTurtle has no note of having made. On a first run
     -- (Core\Setup.lua) it is the player's own, or what an earlier install left behind: the
     -- bundled one is imported over it, also when the character is on it already, and the whole
@@ -207,7 +212,7 @@ function B.Apply(state, force)
     -- imported over.
     local takeover = have and account:Value("bg.profile") == nil and ns:FirstRun(true)
     if on and not force and not takeover then
-        mine:Settle("bg.on", "same", true)
+        mine:Settle("bg.on", "same", true, bundle)
         return nil
     end
 
@@ -224,7 +229,7 @@ function B.Apply(state, force)
         -- Not imported over: it is the player's, or another character's by now.
         BAGANATOR_CURRENT_PROFILE = name
         ns.reloadNeeded = true
-        mine:Settle("bg.on", "set", true)
+        mine:Settle("bg.on", "set", true, bundle)
         return "pointed"
     end
     local replaced = false
@@ -255,7 +260,7 @@ function B.Apply(state, force)
     if not clean then ns.reloadNeeded = true end
     account:Settle("bg.profile", "set", Bundle())
     account:Settle("bg.welcome", behind and "set" or "drop", true)
-    mine:Settle("bg.on", "set", true)
+    mine:Settle("bg.on", "set", true, bundle)
     return "imported"
 end
 

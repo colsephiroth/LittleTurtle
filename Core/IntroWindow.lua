@@ -38,7 +38,7 @@ end
 local LOGO = "Interface\\AddOns\\LittleTurtle\\Media\\Logo"
 local WIDTH, MIN_HEIGHT = 480, 360
 local CHROME = 176 -- the height of everything above and below the page's text
-local COLOURS = { applied = "|cff40ff40", failed = "|cffff4040", waiting = "|cffffd100", needs = "|cffffd100", stale = "|cffffd100", off = "|cff999999", notyet = "|cff999999" }
+local COLOURS = { applied = "|cff40ff40", failed = "|cffff4040", waiting = "|cffffd100", needs = "|cffffd100", stale = "|cffffd100", update = "|cffffd100", off = "|cff999999", notyet = "|cff999999" }
 
 local frame      -- built on first use
 local pages      -- { { title = "...", text = function() return "..." end }, ... }

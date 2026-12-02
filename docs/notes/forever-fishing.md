@@ -19,3 +19,7 @@
     LittleTurtle's scheme).
   - The facts are in `docs/notes/first-run-windows.md`.
   - OneForAll covers fishing only as a profession guide, so the casting side does not overlap.
+- **The first run (2026-12-02):** a level the player had saved in Forever Fishing is saved and
+  replaced on a first run (`setup-framework.md`); one they save later is left. The level
+  LittleTurtle writes follows the player's own sound levels, so another target for a level that
+  is the player's is never counted as an update that is waiting.

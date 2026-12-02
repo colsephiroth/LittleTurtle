@@ -172,7 +172,7 @@ judges each thing against that:
 | --- | --- |
 | Still as v2 left it | It is LittleTurtle's. It gets the new value if the setup has changed since |
 | Not something v2 set | New: what it was is saved first, then it is set |
-| Different from what v2 set | You changed it. It is left, and nothing is said about it |
+| Different from what v2 set | You changed it. It is left. Nothing is said about it, unless today's setup has another value for it than v2 had: then an update is waiting for it (see Updates) |
 
 - Nothing is applied again as a whole.
 - So what is new since v2 arrives by itself: the power bars on party frames, Questie's nameplate
