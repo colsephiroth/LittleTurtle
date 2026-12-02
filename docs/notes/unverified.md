@@ -644,3 +644,14 @@
 - **The tooltip's health bar**
   - That `SetAlpha(0)` lasts, at the mouse and in the corner, and through a unit frame's
     tooltip.
+- **The first run, `/lt defaults`, `/lt reconcile`** (2026-12-02; open item 17)
+  - That `LittleTurtleDB` really is empty at the first load of a new install, so that the
+    account's mark comes out true, and that the owner's own data gives false.
+  - A Questie profile of LittleTurtle's name filled in place: that Questie redraws with the
+    values, and that the values written back by the switch survive AceDB's stripping.
+  - A Baganator profile and an Edit Mode layout put back by the switch: both are written
+    behind the addon's or the game's back (`BAGANATOR_CONFIG.Profiles[name]`, and
+    `C_EditMode.SaveLayouts` from a restore). Both should show after a reload.
+  - OpenMap's `unexploredOwn` cleared from outside: that its map follows at the next refresh.
+  - The chat line for an update that is waiting, its length on one line of the chat frame, and
+    the two extra lines at the top of a feature's page in the help window.

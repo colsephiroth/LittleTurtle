@@ -166,6 +166,7 @@ local READY_TRIES = 10 -- how often, a second apart, the first pass waits for a 
 
 local pending = {}     -- pending[key] = true | "switch" | "again": waiting for combat to end
 local defaultsWaiting = false -- /lt defaults was typed in combat
+local reconcileWaiting = false -- and /lt reconcile
 local watcher = {}     -- owns this file's events
 local tries = 0
 
@@ -1075,6 +1076,10 @@ function ns:RunSetup()
         defaultsWaiting = false
         if C_Timer and C_Timer.After then C_Timer.After(0, function() ns:Defaults() end) else self:Defaults() end
     end
+    if reconcileWaiting then
+        reconcileWaiting = false
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() ns:Reconcile() end) else self:Reconcile() end
+    end
 
     -- A feature that LittleTurtle is about to apply or bring up to date by itself may have to
     -- wait for the game (Edit Mode's layouts arrive during login). The others wait with it, to
@@ -1230,6 +1235,53 @@ function ns:Defaults()
 end
 ns:RegisterCommand("defaults", function() ns:Defaults() end, "set everything back to LittleTurtle's setup")
 
+-- /lt reconcile: takes LittleTurtle's version of the things for which an update is waiting,
+-- and of nothing else (the owner, 2026-12-02: "a different command called reconcile which only
+-- applies littleturtles settings for the part that both the user changed and we've updated").
+-- Each feature that has such things (ns:Missed) is looked over as a pass after login does it,
+-- but for those things, which are set: what they held is saved first where nothing is saved
+-- yet, and they are LittleTurtle's again from then on. Every other hand change stays. Where
+-- only the whole can be told (an edited layout, a character on a profile of the player's own)
+-- the whole is replaced, as /lt <feature> would: the help window says so before. In combat it
+-- waits for the fight to end. One line in chat.
+function ns:Reconcile()
+    if InCombat() then
+        reconcileWaiting = true
+        self:RegisterEvent(watcher, "PLAYER_REGEN_ENABLED", function() ns:RunSetup() end)
+        self:Print("you're in combat. The waiting updates are taken when combat ends.")
+        return
+    end
+    local done, failed = {}, {}
+    for _, feature in ipairs(self.featureOrder) do
+        local state = self:FeatureState(feature.key)
+        if feature.module.enabled and state and state.status == "applied" and next(self:Missed(feature.key)) ~= nil and not Missing(feature) then
+            local summary = NewSummary()
+            reconciling = true
+            local ok, err = pcall(Update, feature, summary)
+            reconciling = false
+            if not ok then
+                failed[#failed + 1] = ("%s (%s)"):format(feature.title, tostring(err))
+            elseif #summary.failed > 0 then
+                failed[#failed + 1] = ("%s (%s)"):format(feature.title, summary.failed[1][2])
+            elseif next(self:Missed(feature.key)) ~= nil then
+                failed[#failed + 1] = ("%s (part of it could not be set; /lt %s sets all of it)"):format(feature.title, feature.key)
+            else
+                done[#done + 1] = feature.title
+            end
+        end
+    end
+    Untold(true) -- (what is still waiting has been said by now)
+    if #done + #failed == 0 then
+        self:Print("nothing to reconcile: no update is waiting for something you changed.")
+        return
+    end
+    local said = {}
+    if #done > 0 then said[#said + 1] = ("took LittleTurtle's version: %s."):format(Join(done)) end
+    if #failed > 0 then said[#said + 1] = ("Not done: %s."):format(table.concat(failed, ", ")) end
+    if #done > 0 and self.reloadNeeded then said[#said + 1] = "Type /reload to finish." end
+    self:Print(table.concat(said, " "))
+end
+ns:RegisterCommand("reconcile", function() ns:Reconcile() end, "take LittleTurtle's update for what you changed, and nothing else")
 
 -- /lt restore <feature|all>: the command form of switching a feature off.
 ns:RegisterCommand("restore", function(text)

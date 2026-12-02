@@ -6993,6 +6993,115 @@ do
     accountDefaults.showSwingTimer = nil; newVersion = nil
   end
 
+  do
+    -- An update that is waiting, and /lt reconcile ------------------------------------------------
+    -- The owner, 2026-12-02: "user has manually changed a setting which is both a part of what we
+    -- manage with littleturtle and that section has been updated ... tell the user that this is
+    -- the case and prompt them to reconcile if they want littleturtle's update".
+    -- /lt reconcile takes LittleTurtle's version of exactly those things: changed by the player
+    -- AND given another value by an update. Every other hand change stays.
+    local P = "|cff4fc37aLittleTurtle|r: "
+    local prompt = " waiting for what you changed. /lt reconcile takes LittleTurtle's version."
+    local function missed(key) return (LittleTurtleDB.account.missed or {})[key] end
+    newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+    -- (the two commands are in the list /lt prints, in plain words)
+    chat = {}; lt("commands")
+    assert(said("/lt defaults - set everything back to LittleTurtle's setup") and said("/lt reconcile - take LittleTurtle's update for what you changed, and nothing else"), table.concat(chat, " | ")); chat = {}
+    world.cvars.statusTextDisplay = "PERCENT"            -- a setting the later version has another value for
+    world.cvars.nameplateShowClassColor = "0"            -- and one it sets as before
+    logout(); newVersion = settingsV2; login("Aly")
+    assert(line() == P.."brought up to date: Game settings. Game settings has an update"..prompt, line())
+    identical(missed("settings"), { statusTextDisplay = "told" }, "only the setting with a new value is waiting")
+    identical(LittleTurtleDB.account.theirs, { settings = { statusTextDisplay = true, nameplateShowClassColor = true } })
+    local backups = plain(LittleTurtleDB.account.cvars)
+    assert(backups.statusTextDisplay == "NONE", "(what the setting was before LittleTurtle)")
+    -- page 1 of the help window says it in a word
+    lt("help"); assert(intro().body._text:find("Game settings: |cffffd100Update waiting|r", 1, true) or intro().body._text:find("Update waiting", 1, true), intro().body._text); pagesFit("an update that is waiting"); intro().close:Click()
+    -- in combat it waits for the fight to end, like the other commands
+    combat = true; chat = {}; lt("reconcile")
+    assert(line() == P.."you're in combat. The waiting updates are taken when combat ends." and world.cvars.statusTextDisplay == "PERCENT", line())
+    combat = false; chat = {}; fire("PLAYER_REGEN_ENABLED"); runTimers()
+    -- it takes LittleTurtle's value for that setting, and leaves the other hand change alone
+    assert(world.cvars.statusTextDisplay == "NUMERIC" and world.cvars.nameplateShowClassColor == "0", "/lt reconcile: the missed setting is LittleTurtle's, the other hand change stays")
+    identical(LittleTurtleDB.account.theirs, { settings = { nameplateShowClassColor = true } }); assert(missed("settings") == nil and LittleTurtleDB.account.ours.settings.statusTextDisplay == "NUMERIC" and status("settings") == "applied")
+    identical(plain(LittleTurtleDB.account.cvars), backups, "the backups of what was there before LittleTurtle are untouched")
+    assert(line() == P.."took LittleTurtle's version: Game settings. Type /reload to finish.", line())
+    -- with nothing waiting it says so
+    chat = {}; lt("reconcile"); assert(line() == P.."nothing to reconcile: no update is waiting for something you changed." and world.cvars.nameplateShowClassColor == "0", line())
+    logout(); login("Aly"); assert(line() == "", "and the next login says nothing")
+    -- an update that changes nothing the player touched, while an older hand change exists: no mention
+    logout(); newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "chatBubbles" then entry[2] = "1" end end end
+    login("Aly"); assert(line() == P.."brought up to date: Game settings. /lt help shows the details." and world.cvars.nameplateShowClassColor == "0" and missed("settings") == nil and status("settings") == "applied", line())
+    -- a second update that has a new value for the setting the player changed back: said again, once
+    world.cvars.statusTextDisplay = "PERCENT"
+    logout(); newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end end end
+    login("Aly"); assert(line() == P.."brought up to date: Game settings. Game settings has an update"..prompt and world.cvars.statusTextDisplay == "PERCENT", line())
+    logout(); login("Aly"); assert(line() == "" and status("settings") == "update", "once; it stays waiting")
+    -- /lt defaults sets everything, and nothing is waiting or reported afterwards
+    chat = {}; lt("defaults")
+    assert(world.cvars.statusTextDisplay == "VALUE" and world.cvars.nameplateShowClassColor == "1" and LittleTurtleDB.account.theirs == nil and LittleTurtleDB.account.missed == nil and LittleTurtleDB.account.seen == nil and status("settings") == "applied", "/lt defaults: everything, and nothing waits")
+    identical(plain(LittleTurtleDB.account.cvars), backups, "and the backups still hold what was there before LittleTurtle")
+    assert(line() == P.."back on LittleTurtle's setup: Game settings. Type /reload to finish.", line())
+    logout(); login("Aly"); assert(line() == "")
+    -- /lt settings clears it for its own feature
+    world.cvars.statusTextDisplay = "PERCENT"; logout(); newVersion = settingsV2; login("Aly"); assert(status("settings") == "update")
+    lt("settings"); assert(world.cvars.statusTextDisplay == "NUMERIC" and missed("settings") == nil and status("settings") == "applied", "/lt settings takes it too")
+    -- switched off and on: nothing is left of it
+    world.cvars.statusTextDisplay = "PERCENT"; logout(); newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end end end
+    login("Aly"); assert(status("settings") == "update"); lt("restore settings"); identical(LittleTurtleDB.account, {}, "the switch drops the notes with the ledger")
+
+    -- A ledger of a beta has no note of what a thing was last judged against. For a thing that was
+    -- the player's already, the first update with this version claims nothing (it can't know),
+    -- and writes the value down; the next update that changes it is said.
+    newVersion = nil; newWorld(); LittleTurtleDB = copy(settingsOnly); login("Aly")
+    world.cvars.statusTextDisplay = "PERCENT"; logout()
+    newVersion = function(ns) table.insert(ns.gameSettings, { "chatBubbles", "0", "chat bubbles off" }) end   -- (an update that does not touch it: it becomes the player's)
+    login("Aly"); assert(LittleTurtleDB.account.theirs.settings.statusTextDisplay == true and missed("settings") == nil)
+    LittleTurtleDB.account.seen = nil   -- as a beta left it
+    logout(); newVersion = settingsV2; login("Aly")
+    assert(line() == P.."brought up to date: Game settings. /lt help shows the details." and missed("settings") == nil and LittleTurtleDB.account.seen.settings.statusTextDisplay == "NUMERIC", "a beta's ledger: nothing is claimed, the value is written down: "..line())
+    logout(); newVersion = function(ns) settingsV2(ns) for _, entry in ipairs(ns.gameSettings) do if entry[1] == "statusTextDisplay" then entry[2] = "VALUE" end end end
+    login("Aly"); assert(line() == P.."Game settings has an update"..prompt, "and the next change of it is said: "..line())
+
+    -- The layout: only the whole can be told. An edited layout and a newer bundled one: the page
+    -- says what /lt reconcile replaces, and it does that, as /lt layout would.
+    newVersion = nil; newWorld(); LittleTurtleDB = copy(layoutOnly); login("Aly", { layout = 2 })
+    turtle().tweaked = true; logout(); newVersion = layoutV2; login("Aly")
+    assert(line() == P.."Interface layout has an update"..prompt and turtle().tweaked and status("layout") == "update", line())
+    chat = {}; lt("reconcile")
+    assert(turtle().length == first + 6 and not turtle().tweaked and layoutSaves == 1 and me.activeLayout == 3 and LittleTurtleDB.account.theirs == nil and missed("layout") == nil and status("layout") == "applied", "/lt reconcile installs the new layout over the edited one")
+    assert(line() == P.."took LittleTurtle's version: Interface layout. Type /reload to finish.", line())
+    assert(st("layout").backup.index == 2, "and the backup of the layout that was active before LittleTurtle stands")
+    logout(); login("Aly"); assert(line() == "" and layoutSaves == 0)
+    -- an edited layout while the bundled one is the same: nothing waits, and /lt reconcile leaves it
+    turtle().tweaked = true; logout(); login("Aly"); chat = {}; lt("reconcile")
+    assert(turtle().tweaked and line() == P.."nothing to reconcile: no update is waiting for something you changed.", line())
+
+    -- OneForAll: a value the player changed and the later version changes too is taken; a value
+    -- they changed that stays the same is left. And a character on a profile of its own, when
+    -- the bundled profile has changed: the whole, which the page says before.
+    newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly")
+    world.ofa.qol.lootFeedQuality = 3; world.ofa.qol.tipMouse = false   -- (the later profile has another value for the first, the same for the second)
+    logout(); newVersion = profileV2; login("Aly")
+    assert(line() == P.."brought up to date: Quest and vendor helpers. Quest and vendor helpers has an update"..prompt, line())
+    identical(missed("oneforall"), { ["qol.lootFeedQuality"] = "told" })
+    chat = {}; lt("reconcile")
+    assert(world.ofa.qol.lootFeedQuality == ns.oneForAllProfile.qol.lootFeedQuality and world.ofa.qol.tipMouse == false and world.ofa.profiles.LittleTurtle.qol.tipMouse == false, "the value with an update is LittleTurtle's; the other hand change stays")
+    identical(LittleTurtleDB.account.theirs, { oneforall = { ["qol.tipMouse"] = true } }); assert(missed("oneforall") == nil and status("oneforall") == "applied")
+    newVersion = nil; newWorld(); LittleTurtleDB = copy(ofaOnly); login("Aly"); logout()
+    world.ofa.profiles.Mine = { qol = { autoAccept = false }, windowAlpha = 1 }; me.ofa.profile = "Mine"
+    login("Aly"); assert(line() == "" and me.ofa.profile == "Mine" and st("oneforall").theirs == nil, "(a character moved to a profile of its own: nothing is looked at while nothing changed)")
+    logout(); newVersion = profileV2; login("Aly")
+    assert(me.ofa.profile == "Mine" and st("oneforall").theirs.profile == true and st("oneforall").missed.profile == "told", "on its own profile, and the bundled one has changed: that is waiting")
+    assert(line() == P.."brought up to date: Quest and vendor helpers. Quest and vendor helpers has an update"..prompt, line())
+    local t = page(5)
+    assert(begins(t, "|cffffd100An update is waiting for something you changed.|r\n- /lt reconcile puts this character on LittleTurtle's profile, with its new values.\n\n"), t); intro().close:Click()
+    chat = {}; lt("reconcile")
+    assert(me.ofa.profile == "LittleTurtle" and world.ofa.qol.brandNew == true and st("oneforall").theirs == nil and st("oneforall").missed == nil and st("oneforall").backup.profile == "Default", "/lt reconcile puts the character on LittleTurtle's profile; the first backup stands")
+    assert(line() == P.."took LittleTurtle's version: Quest and vendor helpers. Type /reload to finish." and world.ofa.profiles.Mine.qol.autoAccept == false, "(the player's own profile is not written): "..line())
+    newVersion = nil
+  end
+
   say("UPDATE OK")
 end
 ''')
@@ -7937,13 +8046,18 @@ do
     -- Spoken's settings
     "\"Read Quest Lines Once per Account\" on", "\"Show Story Beside Map\" off, \"Include Places Found Before\" off", "\"Stop When Book Closes\" on", "above the cast bar, and \"Lock Position\" on",
     "A place you had dragged them to before the first run is saved and comes back with the switch",
-    -- the first run (2026-12-02)
+    -- The first run (2026-12-02): what a player already had is LittleTurtle's after it, saved
+    -- first; what a first run is; the earlier accounts; the exception about sharing
     "### If you already had some of these addons", "On the first run you still get LittleTurtle's setup, not a mix", "What you had is saved first, and switching the step off gives it back",
     "\"First run\" means the first time LittleTurtle gets to a thing, on an account it has not set up before, or on a character that is new to it",
     "Switching a step off and on again is a first run again", "An account that LittleTurtle v1, v2 or a v3 beta set up keeps the earlier way",
     "If you had told OpenMap not to share where you are, sharing stays off", "LittleTurtle only ever answers it with \"no\"", "\"Location sharing: left off, as you had it\"",
     "A profile called \"LittleTurtle\" that was there already is replaced by LittleTurtle's on a first run", "On a first run every answer is given, also where you had answered the question yourself before",
+    -- /lt defaults and /lt reconcile
     "| `/lt defaults` | Set everything back to LittleTurtle's setup", "A step that is switched off stays off", "What you had before LittleTurtle stays saved",
+    "| `/lt reconcile` | Take LittleTurtle's update for what you changed, and nothing else", "has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.",
+    "`/lt reconcile` takes LittleTurtle's version of exactly those things. Everything else you changed stays as you have it",
+    "a LittleTurtle layout you edited is replaced by the new one (your edits to it go)", "It is said once per update",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end   -- (a sentence may run over two lines there)
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
@@ -8245,6 +8359,20 @@ do
   bags().bag_view_width = 20; chat = {}; lt("addons")
   assert(bagsImports == 1 and onIt() and liveOn(NAME) and bags().bag_view_width == 12 and thanked() == 1 and st("addons").ours["bg.on"] == true and st("addons").theirs == nil and mine()["bg.profile"] ~= nil, "imported over the player's changes, when they ask")
   assert(st("addons").backup["bg.profile"].was == "Mine", "the first backup stands")
+  -- An update that is waiting for a character the player moved to another Baganator profile, when
+  -- the bundled profile changes: said once, and /lt reconcile imports the bundled profile again
+  -- and puts the character on it, as /lt addons would
+  mineWorld(); login("Aly", { bags = "Mine" }); profiles().Other = { seen_welcome = 1 }; BAGANATOR_CURRENT_PROFILE = "Other"; logout()
+  newVersion = function(ns) ns.baganatorProfile.reduce_spacing = not ns.baganatorProfile.reduce_spacing end
+  login("Aly")
+  assert(BAGANATOR_CURRENT_PROFILE == "Other" and bagsImports == 0 and st("addons").theirs["bg.on"] == true and st("addons").missed["bg.on"] == "told", "on a profile of its own, and the bundled one has changed: waiting")
+  assert(said("Other addons' setup has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version."), table.concat(chat, " | "))
+  login("Aly"); assert(#chat == 0, "once")
+  chat = {}; lt("reconcile")
+  assert(bagsImports == 1 and onIt() and liveOn(NAME) and bags().reduce_spacing == ns.baganatorProfile.reduce_spacing and st("addons").missed == nil and st("addons").theirs == nil, "/lt reconcile: imported again, the character on it")
+  assert(st("addons").backup["bg.profile"].was == "Mine" and said("took LittleTurtle's version: Other addons' setup."), table.concat(chat, " | "))
+  newVersion = nil
+
   -- Baganator is not loaded when the feature is switched off: the pointer can't be written, the
   -- backup stays, and /lt restore addons finishes it at a login that has Baganator
   mineWorld(); login("Aly", { bags = "Mine" }); world.addons.Baganator = nil; login("Aly"); chat = {}
@@ -8869,6 +8997,7 @@ do
   identical(now, had, "everything off: the player's own setup is back, every value of it")
   identical(LittleTurtleDB.account, {}, "and LittleTurtle keeps nothing"); clean("everything off")
   login("Bo"); settle(); assert(OpenMapCharDB.worldmap.unexploredOwn == true and me.activeLayout == 2 and me.ofa.profile == "Default", "the second character puts its own things back at its next login")
+
   -- /lt defaults ----------------------------------------------------------------------------------
   -- The owner, 2026-12-02: "one of our commands should apply everything as if it were a first
   -- run". After hand changes in every feature and in each other addon it sets all of it to
@@ -8912,6 +9041,33 @@ do
   -- with every part switched off there is nothing to do
   chat = {}; lt("defaults"); assert(#chat == 1 and chat[1]:find("every part is switched off", 1, true), chat[1])
 
+  -- An update that is waiting in Questie's profile, and /lt reconcile -----------------------------
+  -- A value of the profile the player changed, which a later version changes too: waiting, and
+  -- taken by /lt reconcile. One they changed that stays the same: left.
+  local waits = "Other addons' setup has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version."
+  profileWorld(); login("Aly"); settle()
+  profiles().LittleTurtle.trackerWidthRatio, profiles().LittleTurtle.trackerFontSizeQuest = 0.30, 20; logout()
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Aly"); settle()
+  assert(profiles().LittleTurtle.trackerWidthRatio == 0.30 and said(waits) and status("addons") == "update", table.concat(chat, " | "))
+  identical(LittleTurtleDB.account.missed, { addons = { ["qp.trackerWidthRatio"] = "told" } }, "the value with an update, not the other hand change")
+  login("Aly"); settle(); assert(#chat == 0, "said once")
+  chat = {}; lt("reconcile"); settle()
+  assert(profiles().LittleTurtle.trackerWidthRatio == 0.17 and profiles().LittleTurtle.trackerFontSizeQuest == 20 and LittleTurtleDB.account.missed == nil and status("addons") == "applied", "/lt reconcile takes that value and leaves the other")
+  identical(LittleTurtleDB.account.theirs, { addons = { ["qp.trackerFontSizeQuest"] = true } }); assert(said("took LittleTurtle's version: Other addons' setup."), table.concat(chat, " | ")); clean("reconcile in Questie's profile")
+  -- A character on a Questie profile of its own, when the bundled profile changes: the whole
+  -- is waiting, the page says what /lt reconcile does, and it puts the character on the profile
+  newVersion = nil; profileWorld(); login("Aly"); settle(); Questie.db:SetProfile("Mine"); profiles().Mine.trackerWidthRatio, profiles().Mine.migrationVersion = 0.25, 57; logout()
+  login("Aly"); settle(); assert(#chat == 0 and on() == "Mine", "(nothing while nothing of LittleTurtle's changed)")
+  newVersion = function(ns) ns.otherAddons.questieProfile.trackerWidthRatio = 0.17 end
+  login("Aly"); settle()
+  assert(on() == "Mine" and st("addons").missed["qp.active"] == "told" and said(waits), table.concat(chat, " | "))
+  assert(begins(helpPage("Other addons' setup"), "|cffffd100An update is waiting for something you changed.|r\n- /lt reconcile puts this character on LittleTurtle's profile, with its new values.\n\n"), helpPage("Other addons' setup"))
+  lt("help"); pagesFit("an update waiting for a character on its own Questie profile"); intro().close:Click()
+  chat = {}; lt("reconcile"); settle()
+  assert(on() == "LittleTurtle" and profiles().LittleTurtle.trackerWidthRatio == 0.17 and profiles().Mine.trackerWidthRatio == 0.25 and st("addons").missed == nil and st("addons").theirs == nil, "/lt reconcile: on LittleTurtle's profile, the player's own untouched")
+  assert(st("addons").backup["qp.active"] == "Default" and st("mapmarks").parts.questie[1] ~= "ownprofile" and profiles().LittleTurtle.townsfolkConfig.Mailbox == false, "the first backup stands, and Map marks follows"); clean("reconcile for a character on its own Questie profile")
+  newVersion = nil
   assert((questieReloadsEver or 0) == 0, "Questie never had to reload the UI in any of this")
   end
 
@@ -9258,6 +9414,22 @@ do
     local theirOwn = copy(own); theirOwn.play = false   -- (the play buttons were on Questie's default: that one is LittleTurtle's to set, as before)
     identical(tracker(), theirOwn, "and their tracker"); assert(world.questie.iconTheme == "questie" and levels().Sound_MusicVolume == 0.5 and levels().Sound_AmbienceVolume == 0.05, "their theme and their levels")
     assert(mine()["q.chosen"] == nil and mine()[tk("quest")] == nil and account()[tk("quest")] == nil and account()[tk("play")].was == true and not page():find("as you had it", 1, true), "nothing claimed, nothing saved, no line about sharing")
+
+    -- An update that is waiting for a value of a prompt (the tracker of a Questie without
+    -- profiles): changed by the player, and given another value by a later version. Said once,
+    -- and /lt reconcile takes it; another hand change, whose value stays the same, is left.
+    used(); login("Aly")
+    world.questie.trackerHeightRatio, world.questie.trackerFontSizeQuest = 0.9, 20
+    logout(); newVersion = function(ns) ns.otherAddons.questieTracker.trackerHeightRatio = 0.55 end
+    login("Aly")
+    assert(world.questie.trackerHeightRatio == 0.9 and #chat == 1 and chat[1]:find("Other addons' setup has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", 1, true), table.concat(chat, " | "))
+    identical(LittleTurtleDB.account.missed, { addons = { [tk("height")] = "told" } }); assert(status("addons") == "update")
+    logout(); login("Aly"); assert(#chat == 0, "once")
+    chat = {}; lt("reconcile")
+    assert(world.questie.trackerHeightRatio == 0.55 and world.questie.trackerFontSizeQuest == 20 and LittleTurtleDB.account.missed == nil and account()[tk("height")].was == 0.80, "/lt reconcile: that value; the other hand change and the backup stay")
+    identical(theirs(), { [tk("quest")] = true }); assert(chat[1]:find("took LittleTurtle's version: Other addons' setup.", 1, true), chat[1])
+    -- (the sharing exception holds for /lt reconcile too: it only ever sets what an update is waiting for)
+    newVersion = nil
     -- a value that was the player's already when a later version changes it: noticed too
     used(); login("Aly"); world.questie.trackerHeightRatio = 0.9
     logout(); login("Aly"); assert(#chat == 0 and theirs()[tk("height")] == true and LittleTurtleDB.account.missed == nil, "(the player's own from here on; nothing waits)")
@@ -9944,6 +10116,12 @@ do
     "the yellow question mark",                                                                                  -- the party quest button
   }) do assert(readme:find(words, 1, true), "the README does not say: "..words) end
   for _, words in ipairs({ "Minimap buttons", "turtle button", "Left-click it to show them", "Right-click it for LittleTurtle's options", "yellow question mark" }) do
+    assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words)
+  end
+  -- the first run, and the two commands of 2026-12-02
+  for _, words in ipairs({ "On the first run you get LittleTurtle's setup, also over settings you had made in them", "Location sharing you had declined stays off",
+    "| `/lt defaults` | Set everything back to LittleTurtle's setup |", "| `/lt reconcile` | Take LittleTurtle's update for something you changed, and nothing else |",
+    "If an update has a new value for something you changed, it says so once, and `/lt reconcile` takes it" }) do
     assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words)
   end
   local aboutAt, last = curseforge:find("\n## About this addon", 1, true), 0

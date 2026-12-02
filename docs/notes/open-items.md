@@ -421,7 +421,26 @@
   - (h) **Sound.** Music and ambience at 100%, 128 channels and sound in the background are
     kept for the machine by the settings dump: they hold for every character on it.
 
+## 17. The first run, `/lt defaults` and `/lt reconcile` (new 2026-12-02)
 
+- Built on 2026-12-02 on the branch `first-run-overwrite`, harness only: the first run takes
+  over what a player already had in the other addons, `/lt defaults`, the chat line for an
+  update that is waiting, `/lt reconcile`. All of it: `setup-framework.md`.
+- **Left with the owner: the sharing exception.** The owner's instruction was general ("we
+  definitely should trample the other addon's settings with our own"). The assistant made one
+  exception, because it is a privacy matter, and it waits for the owner's word:
+  - (a) OpenMap's "Share where you are" stays off where the player had been asked and had said
+    no. Never asked: on, as the owner decided on 2026-12-01. Said yes: stays on.
+  - (b) QuestieTrace's consent is never written once the player has answered. LittleTurtle
+    only ever writes "no"; a "yes" given before stays.
+  - (c) OpenMap's "Send new pins to group" has no question and is off by default, so an
+    earlier "no" can't be found: it is switched on at a first run, as before. `/lt defaults`
+    leaves it off once the player has switched it off after LittleTurtle. `/lt mapmarks` still
+    switches it on again, as it always did: say so if it should not.
+  - `/lt defaults` and `/lt reconcile` keep to (a) and (b) too.
+  - The page says it in one line where it applies. It is one switch in the code
+    (`ns.keepEarlierNo` in `Core/Setup.lua`): set it to false and the first run sets these
+    like everything else.
 - **Also the owner's to say:**
   - (d) An account an earlier version set up (the owner's own included) keeps the earlier
     behaviour for good, until `/lt defaults`. That is how "an update never tramples" was read.
@@ -435,3 +454,16 @@
   - (h) The chat line when the player's own choice of modifier keys wants a key they bound by
     hand: "Keybindings has an update waiting for what you changed." It is true, but the
     "update" is their own choice.
+- **To check first in game:**
+  - Delete `LittleTurtle.lua` from the saved variables (or use a new account) with the other
+    addons already set up, log in: no window of theirs, their settings are LittleTurtle's,
+    `/dump LittleTurtleDB.firstRun` shows `account = true`. Switch Other addons' setup off: what
+    was there is back.
+  - On the owner's own account `/dump LittleTurtleDB.firstRun` shows `account = false`, and a
+    login changes nothing. `/lt defaults` there, then `/lt restore all`.
+  - With OpenMap's sharing declined beforehand: it stays off, and the help page says "Location
+    sharing: left off, as you had it".
+  - Edit the LittleTurtle layout in Edit Mode, then install a build with another layout text:
+    one line with `/lt reconcile`, "Update waiting" on page 1, and `/lt reconcile` replaces it.
+  - The profiles of that name put back by the switch: Baganator's and the layout's show after
+    a reload; `C_EditMode.SaveLayouts` is called from the restore, which no earlier build did.

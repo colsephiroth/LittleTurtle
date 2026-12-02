@@ -55,7 +55,8 @@ Use the CurseForge app so these are installed automatically.
 - **No coordinates:** the coordinates on the map and the minimap are off, in the game, OpenMap and Questie.
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
 - **Tooltip:** at your mouse it goes away as soon as you point elsewhere, where the game would fade it slowly. The health bar under it is hidden. A switch for each in the options.
-- **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is.
+- **Already use some of these addons?** On the first run you get LittleTurtle's setup, also over settings you had made in them. What you had is saved, and switching the step off gives it back. Location sharing you had declined stays off.
+- **Updates:** nothing to do. LittleTurtle brings its setup up to date by itself at your next login and leaves what you changed by hand as it is. If an update has a new value for something you changed, it says so once, and `/lt reconcile` takes it.
 
 ## Commands
 
@@ -71,6 +72,7 @@ Use the CurseForge app so these are installed automatically.
 | `/lt mapmarks` | Apply the map marks again |
 | `/lt addons` | Answer the other addons' open questions and set their settings again |
 | `/lt defaults` | Set everything back to LittleTurtle's setup |
+| `/lt reconcile` | Take LittleTurtle's update for something you changed, and nothing else |
 | `/lt share` | Offer your quests for this area to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |

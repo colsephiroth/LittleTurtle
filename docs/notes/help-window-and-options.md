@@ -131,6 +131,12 @@ LittleTurtle > Keybindings (sub-page)
   addons' setup page, only where the first-run rule would otherwise have set the thing:
   "- Location sharing: left off, as you had it", "- QuestieTrace: left on, as you had it". With
   sharing declined the page no longer says "sharing on" for OpenMap.
+- **An update that is waiting** (`setup-framework.md`): page 1 shows "Update waiting" in yellow
+  for the feature (the kind `update`), and its page starts with "An update is waiting for
+  something you changed." and "- /lt reconcile <what it does>." Two more lines on a page that
+  is near its limit: the fit checks pass with the longest pages there are.
+- Page 1 names no command, so `/lt defaults` and `/lt reconcile` are not on it. They are in
+  `/lt commands`, the README and the CurseForge description.
 - Nothing lists what a first run replaced. "Switch any part off ... to get back what you had"
   on page 1 covers it.
 
