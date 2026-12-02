@@ -4,12 +4,6 @@ A better out-of-the-box experience for World of Warcraft: Forever.
 
 Install this one addon with the CurseForge app. It brings a few recommended addons with it and sets up your interface the first time you log in. Everything it changes can be switched back off, and it keeps the standard Blizzard look.
 
-## About this addon
-
-- I made this with Claude Fable 5.2 for my friends and I. We are new players, and it gives us all the same setup the easy way.
-- You are welcome to use it and to suggest changes.
-- It is tuned for a good out-of-the-box experience for players who will probably never hit level 60, not for endgame play.
-
 ## What it sets up
 
 Once per character, on first login:
@@ -65,3 +59,9 @@ Use the CurseForge app so these are installed automatically.
 | `/lt addons` | Answer the other addons' open questions and set their settings again |
 | `/lt share` | Offer all your quests to the party |
 | `/lt list` | Show which parts are switched on |
+
+## About this addon
+
+- I made this with Claude Fable 5.2 for my friends and I. We are new players, and it gives us all the same setup the easy way.
+- You are welcome to use it and to suggest changes.
+- It is tuned for a good out-of-the-box experience for players who will probably never hit level 60, not for endgame play.
