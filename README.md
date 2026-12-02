@@ -51,10 +51,11 @@ A few seconds after a character's first login, once the world has loaded and you
 | Game settings | Shows action bars 2 and 3 and sets the game options listed under Game settings | The old value of every option it changes, and whether the bars were shown |
 | Quest and vendor helpers | Switches OneForAll to the "LittleTurtle" profile | The profile the character was on |
 | Map marks | Gives each kind of mark one addon (see Map marks) | The old value of every setting it changes |
-| Other addons' setup | Answers the other addons' first-time questions, sets Forever Fishing's sound levels and Questie's tracker, and puts Baganator on a profile of its own (see Other addons' setup) | What each of those settings held, and the Baganator profile the character was on |
+| Other addons' setup | Answers the other addons' first-time questions, sets Forever Fishing's sound levels and a few of Spoken's settings, and puts Questie and Baganator on a profile of their own (see Other addons' setup) | What each of those settings held, and the Questie and Baganator profile the character was on |
 
 - Other addons' setup also acts earlier than that: while the game loads LittleTurtle and at login, which
   is when the other addons decide whether to show their first-time windows.
+- Questie's profile follows a little later, when Questie has finished starting.
 - Then the help window opens, once per character.
 - A step that could not be applied says why. It is not tried again at every login. It is tried
   again when LittleTurtle is updated, when what it was missing has arrived, and with `/lt <step>`.
@@ -124,7 +125,8 @@ For each step that means:
   - OneForAll's quest marks on nameplates go off: Questie's come back.
 - **Other addons' setup:** each answer on its own. An addon that arrives later has its questions answered
   at your next login. Forever Fishing's levels are written again when Forever Fishing has reset
-  them. The Baganator profile is yours once it is made: an update does not change it.
+  them. Each value of Questie's profile on its own. The Baganator profile is yours once it is
+  made: an update does not change it.
 
 ### Coming from v1 or v2
 
@@ -145,9 +147,9 @@ judges each thing against that:
   before LittleTurtle, unless you have changed them yourself since.
 - The Other addons' setup step is new as a whole. It is applied at your first login with it, and only
   answers what you have not answered yourself.
-- Questie's tracker gets its new text sizes, width and height and loses its play buttons at your
-  next login, also on a character that is already set up. That holds for a setting a later version
-  adds too, like the width and the height: no command is needed.
+- Questie and Baganator get their "LittleTurtle" profiles at your next login, also on a character
+  that is already set up, and the townsfolk pins v2 had switched off in your own Questie profile
+  come back there. That holds for a setting a later version adds too: no command is needed.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
   `/lt keybinds`.
 
@@ -157,12 +159,14 @@ judges each thing against that:
   `/lt`).
 - Switching one off puts back what was there before: the layout that was active, every key
   LittleTurtle changed, the old value of each option, the OneForAll profile, who drew which mark,
-  and the other addons' questions unanswered again.
+  the other addons' questions unanswered again, and the Questie and Baganator profile the
+  character was on.
 - Switching it on again saves what is there at that moment and applies the step again.
 - `/lt restore <step>` and `/lt restore all` do the same as switching off.
 - The switches are for the whole account. A character you are not logged in on puts its own things
   back the next time it logs in.
-- The LittleTurtle layout and OneForAll profile stay installed, so you can still pick them by hand.
+- The LittleTurtle layout and the LittleTurtle profiles of OneForAll, Questie and Baganator stay
+  installed, so you can still pick them by hand.
 - A layout or OneForAll profile you have chosen yourself since is not changed back.
 - Nothing is changed in combat. It waits until combat ends and says so in chat.
 
