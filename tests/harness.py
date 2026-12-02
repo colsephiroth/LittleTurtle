@@ -6994,7 +6994,8 @@ do
       return systems
     end
     local v2, now = decode(ns.baseline.layoutString), decode(ns.layoutString)
-    assert(#v2 == 59 and #now == 59 and #ns.layoutString == #ns.baseline.layoutString)
+    -- (two bytes shorter than v2's since 2026-12-02: "-6.0" became "0.0" and "660.0" became "-1.0")
+    assert(#v2 == 59 and #now == 59 and #ns.layoutString == #ns.baseline.layoutString - 2)
     local changed, moved = {}, {}
     for i, system in ipairs(now) do
       local before = v2[i]
@@ -7007,8 +7008,10 @@ do
       end
     end
     identical(changed, { "29 0: setting 2 from 0 to 1", "29 1: setting 2 from 0 to 1", "29 2: setting 2 from 0 to 1" }, "exactly the three swing bars' visibility changed, to in combat")
-    -- and one system is somewhere else than in v2: the cast bar (2026-12-02, further down)
-    identical(moved, { "1 -1: 0 4 4 UIParent -6.0 -194.0 -1 to 0 4 4 UIParent -5.0 -225.5 -1" }, "exactly the cast bar moved")
+    -- and two systems are somewhere else than in v2: the cast bar and the party frames
+    -- (2026-12-02, further down)
+    identical(moved, { "1 -1: 0 4 4 UIParent -6.0 -194.0 -1 to 0 4 4 UIParent 0.0 -225.5 -1",
+      "3 3: 0 0 0 UIParent 660.0 -787.0 -1 to 0 1 1 UIParent -1.0 -787.0 -1" }, "exactly the cast bar and the party frames moved")
     -- the swing timer itself is still switched on by Game settings, and v2's data is as it was
     local on, onInV2
     for _, line in ipairs(ns.gameSettings) do if line[1] == "showSwingTimer" then on = line[2] end end
@@ -7076,24 +7079,56 @@ do
     -- The cast bar just above the party frames, Spoken's subtitles just above the cast bar ------
     -- The owner, 2026-12-02, after the beta: "i want the bottom of the spoken window to be just
     -- above the cast bar, and the cast bar to be just above the party frames". In the bundled
-    -- layout only the cast bar's two offsets changed (system 1: CENTER of the screen, -6, -194
-    -- before; `moved` above). The sums, in UIParent units on a UI 1920 x 1080, y from the top:
+    -- layout the cast bar's two offsets changed (system 1: CENTER of the screen, -6, -194
+    -- before; `moved` above).
+    -- The party row and the cast bar in the screen's middle. That build put the cast bar at -5,
+    -- taking the party frames (TOPLEFT 660, -787) for a row from x 660 to 1250, 5 left of the
+    -- action bars. The owner, the same day: "fix that party row and cast bar". By the game's
+    -- source the row was not there: the entry places the system's frame (PartyFrame), which
+    -- holds the title "Party" (14 high) and under it the row, 6 in from its left edge, and it
+    -- is only as wide as the members that are there (118 each, and 10 around them). Hung from
+    -- its top left corner a full party's row was 666 to 1256 and a smaller party's further
+    -- left. Now the entry hangs from the screen's top centre (TOP to TOP, -1, -787), so the row
+    -- is in the middle for every party size and every screen width, and the cast bar is at 0.
+    -- The sums, in UIParent units on a UI 1920 x 1080, y from the top:
     do
       local function system(id) for _, s in ipairs(now) do if s.id == id then return s end end end
       local cast, party = system("1 -1"), system("3 3")
       local cx, cy = cast.place:match("^0 4 4 UIParent (%S+) (%S+) %-1$")
-      local px, py = party.place:match("^0 0 0 UIParent (%S+) (%S+) %-1$")
+      local px, py = party.place:match("^0 1 1 UIParent (%S+) (%S+) %-1$")
       cx, cy, px, py = tonumber(cx), tonumber(cy), tonumber(px), tonumber(py)
-      -- the party row: raid-style (setting 4), in a row (6), five frames of 118 x 72 (the
-      -- sliders count from 72 and from 36), from x 660 to 1250, its top at y 787
-      assert(party.settings[4] == 1 and party.settings[6] == 1 and 72 + party.settings[10] == 118 and 36 + party.settings[11] == 72 and px == 660 and py == -787)
+      -- the party frames: raid-style (setting 4), in a row (6), frames of 118 x 72 (the sliders
+      -- count from 72 and from 36), the border shown (12), at 100% (16: steps of 5 from 100)
+      assert(party.settings[4] == 1 and party.settings[6] == 1 and 72 + party.settings[10] == 118 and 36 + party.settings[11] == 72 and party.settings[12] == 1 and party.settings[16] == 0)
+      assert(px == -1 and py == -787, "TOP of the party frames to the TOP of the screen")
+      -- the system's frame with n members: 6 left of the row (the border's side), the row, 4
+      -- more for the border (`PartyFrameMixin:UpdatePaddingAndLayout`, `CompactRaidGroup_UpdateLayout`);
+      -- the border stands 2 past the row on each side
+      for members = 1, 5 do
+        local width = 6 + members * 118 + 4
+        local left = 960 + px - width / 2
+        local first, last = left + 6, left + 6 + members * 118
+        assert((first + last) / 2 == 960 and ((first - 2) + (last + 2)) / 2 == 960, "the row of "..members.." is in the middle of the screen")
+        -- where the earlier anchor (TOPLEFT 660) had it: in the middle for no party size
+        assert((660 + 6 + 660 + 6 + members * 118) / 2 ~= 960)
+      end
+      assert(960 + px - (6 + 5 * 118 + 4) / 2 + 6 == 665 and 665 == (1920 - 590) / 2, "a full party's row is from x 665 to 1255")
+      -- on a screen of any width the anchor is its top centre: nothing in the entry counts from an edge
+      assert(party.place:find("^0 1 1 UIParent ") and cast.place:find("^0 4 4 UIParent "))
       -- the cast bar: 208 x 11 at its least size (setting 0), not locked under the player frame
       -- (1); the box with the spell's name hangs 12 under it and the border stands 2 around it
       assert(cast.settings[0] == 0 and cast.settings[1] == 0)
       local barTop = 540 - cy - 11 / 2
       local boxBottom, borderTop = barTop + 11 + 12, barTop - 2
-      assert(barTop == 760 and boxBottom == 783 and -py - boxBottom == 4, "the cast bar's name box ends four units above the party row, the gap the action bars have")
-      assert(960 + cx == px + 5 * 118 / 2, "and its middle is the party row's (x 955)")
+      -- (787 is the top of the system's frame, which is the top of the title "Party"; the row
+      -- itself starts 14 lower, at 801, and its border at 799)
+      assert(barTop == 760 and boxBottom == 783 and -py - boxBottom == 4, "the cast bar's name box ends four units above the party frames, the gap the action bars have")
+      assert(cx == 0 and 960 + cx - 208 / 2 == 856, "and its middle is the screen's, which is the party row's: x 856 to 1064")
+      -- the action bars the two now line up with were at 0 all along
+      for _, id in ipairs({ "0 0", "0 11" }) do assert(system(id).place:find("^0 4 4 UIParent 0%.0 "), id) end
+      -- and what else is in the middle is on 0 too, or a pair about it
+      local playerX, targetX = system("3 0").place:match("^0 1 1 UIParent (%S+) "), system("3 1").place:match("^0 1 1 UIParent (%S+) ")
+      assert(tonumber(playerX) == -398 and tonumber(targetX) == 398 and ns.layoutLootRolls.x == -398)
       -- Spoken's subtitles hang from their top edge, `top` above the bottom of the screen, and
       -- are at most 126 high by themselves (four lines of text): they end four above the cast
       -- bar's border, and one line (81 high) ends higher
@@ -7102,13 +7137,19 @@ do
       assert(subtitle.x == 0 and top == 628 and borderTop - (top + 126) == 4 and top + 81 < borderTop, "four lines of subtitles end four units above the cast bar")
       assert(top > 540, "under the middle of the screen, not on it")
     end
-    -- The layout an install has before this change is v2's (v2, and the betas up to v3-beta4:
-    -- every case above already ends on `newest`, which has the cast bar's new place) or the one
-    -- with the swing timer's change alone, which was on main and in no release:
-    local function beforeCastBar(ns)
-      local text, count = ns.layoutString:gsub(" 1 %-1 0 4 4 UIParent %-5%.0 %-225%.5 %-1 ", " 1 -1 0 4 4 UIParent -6.0 -194.0 -1 ")
-      assert(count == 1); ns.layoutString = text
+    -- The layout an install has before these changes is v2's (v2, and the betas up to v3-beta4:
+    -- every case above already ends on `newest`, which has the new places), the one with the
+    -- swing timer's change alone, or the one with the cast bar at -5, -225.5 over a party row
+    -- that was thought to be there (`current`); the last two were on main and in no release:
+    local function earlier(castBar)
+      return function(ns)
+        local text, count = ns.layoutString:gsub(" 1 %-1 0 4 4 UIParent 0%.0 %-225%.5 %-1 ", function() return " 1 -1 0 4 4 UIParent "..castBar.." -1 " end)
+        assert(count == 1)
+        text, count = text:gsub(" 3 3 0 1 1 UIParent %-1%.0 %-787%.0 %-1 ", " 3 3 0 0 0 UIParent 660.0 -787.0 -1 ")
+        assert(count == 1); ns.layoutString = text
+      end
     end
+    local beforeCastBar, current = earlier("-6.0 -194.0"), earlier("-5.0 -225.5")
     local waiting = "|cff4fc37aLittleTurtle|r: Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version."
     -- untouched: replaced at the next login, once, with one line
     swingWorld(); newVersion = beforeCastBar; login("Aly", { layout = 2 }); local between = turtle().sum
@@ -7128,8 +7169,30 @@ do
     swingWorld(); newVersion = asV2; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true; logout(); legacy()
     newVersion = nil; login("Aly"); assert(turtle().sum == older and turtle().tweaked and line():find("Interface layout has an update waiting for what you changed. /lt reconcile takes LittleTurtle's version.", 1, true), line())
     chat = {}; lt("reconcile"); assert(turtle().sum == newest and not turtle().tweaked, "v2, edited: /lt reconcile")
-    -- the frozen baseline still has the cast bar where v2 had it
+    -- The layout of main before the row and the cast bar went to the middle (`current`): the
+    -- same paths. Untouched: replaced at the next login, once, with one line, for the account
+    swingWorld(); newVersion = current; login("Aly", { layout = 2 }); local offCentre = turtle().sum
+    assert(offCentre ~= newest and offCentre ~= older and offCentre ~= between and #ns.layoutString == #ns.baseline.layoutString, "that layout is none of the others")
+    assert(ns.layoutString:find(" 1 -1 0 4 4 UIParent -5.0 -225.5 -1 ##$#%# ", 1, true) and ns.layoutString:find(" 3 3 0 0 0 UIParent 660.0 -787.0 -1 ", 1, true))
+    login("Bo"); newVersion = nil; login("Aly")
+    assert(turtle().sum == newest and layoutSaves == 1 and #world.layouts == 1 and me.activeLayout == 3 and line() == upToDateLayout and #errors == 0, line())
+    login("Aly"); assert(line() == "" and layoutSaves == 0, "once")
+    login("Bo"); assert(line() == "" and layoutSaves == 0 and me.activeLayout == 3 and turtle().sum == newest, "for the account")
+    -- edited in Edit Mode: left, said once, and /lt reconcile takes the new layout
+    swingWorld(); newVersion = current; login("Aly", { layout = 2 }); world.layouts[1].tweaked = true
+    newVersion = nil; login("Aly")
+    assert(turtle().sum == offCentre and turtle().tweaked and layoutSaves == 0 and line() == waiting, "an edited layout keeps its party frames and cast bar, and the update is said: "..line())
+    login("Aly"); assert(line() == "" and turtle().sum == offCentre, "said once")
+    chat = {}; lt("reconcile"); assert(turtle().sum == newest and not turtle().tweaked and layoutSaves == 1 and me.activeLayout == 3, "/lt reconcile installs the layout with both in the middle")
+    login("Aly"); assert(line() == "" and layoutSaves == 0)
+    -- the layout switched off: never looked at
+    swingWorld(); newVersion = current; login("Aly", { layout = 2 }); lt("disable layout")
+    newVersion = nil; login("Aly"); assert(turtle().sum == offCentre and layoutSaves == 0 and line() == "")
+    -- a new install has the new layout at once, and a beta's or v2's untouched one is replaced
+    -- by it (the first cases of this block: they end on `newest`)
+    -- the frozen baseline still has the cast bar and the party frames where v2 had them
     assert(ns.baseline.layoutString:find(" 1 -1 0 4 4 UIParent -6.0 -194.0 -1 ##$#%# ", 1, true) and not ns.baseline.layoutString:find("-225.5", 1, true))
+    assert(ns.baseline.layoutString:find(" 3 3 0 0 0 UIParent 660.0 -787.0 -1 '$(#)$-Q.G/$1#3#5$6(7A8&9* ", 1, true) and not ns.baseline.layoutString:find(" 3 3 0 1 1 ", 1, true))
     accountDefaults.showSwingTimer = nil; newVersion = nil
   end
 

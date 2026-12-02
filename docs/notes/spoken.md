@@ -120,6 +120,14 @@
   bar and a short one leaves air. The owner's "bottom just above the cast bar" is met exactly
   only at four lines; with fewer lines the bottom is higher, because the window can only be
   held by its top.
+- **Across** (since the same day's second change, "The party row and the cast bar in the
+  middle" in `bundled-data.md`): the subtitles (x 680 to 1240 at most), the cast bar (856
+  to 1064) and a full party's row (665 to 1255) all have the screen's middle, 960, for
+  theirs. Before that the cast bar was at 851 to 1059, 5 left of the subtitles. `x = 0` did
+  not change.
+- **Down**, a correction from the same note: 787 is the top of the party frames' title
+  ("Party"); the frames themselves start at 801. The numbers below that say "the party
+  row (from y 787)" mean that title's top.
 - **What it covers.** x 680 to 1240 at most, y 628 to 754: the ground under the character,
   from 88 under the middle of the screen (540) down. Over the character's feet at most zoom
   levels; that is what the owner asked for. It is clear of the player frame (to x 678), the
