@@ -312,7 +312,7 @@
   - Every write rests on reading the other addons' source, and every timing on the order the game
     loads addons and runs their handlers in.
   - What is unverified, addon by addon, is at the end of `docs/notes/first-run-windows.md`.
-  - Questie's tracker (2026-12-01): that the six values written at PLAYER_LOGIN are what its
+  - Questie's tracker (2026-12-01): that the seven values written at PLAYER_LOGIN are what its
     first draw uses, and that `QuestieTracker:Update()` can be called from another addon. The
     list is at the end of "The tracker" in `questie.md`.
   - The tracker's width (2026-12-01), all from reading the source and two screenshots:
@@ -322,6 +322,19 @@
     - What the game uses as UI scale on other screens (0.64 at 1440p and above is from
       memory), and so how wide the tracker is there.
     - The sums are in "The tracker's width" in `questie.md`.
+  - The tracker's height (2026-12-01), all from reading the source and two screenshots:
+    - That the game's tracker is in its default place in LittleTurtle's layout, so that Edit
+      Mode's Height (800) is not used and the tracker runs to 96 above the bottom of the screen.
+    - `MinimapCluster:GetHeight()`, taken as 256 from its XML. The game sizes that frame from
+      its parts. Every unit it is off moves the game's bottom edge by one.
+    - That nothing else sits in the right-hand container above the tracker.
+    - That Questie's tracker starts where the game's would (275 from the top) while the player
+      has not moved it.
+    - That the mouse wheel scrolls Questie's tracker when the quests do not fit.
+    - What 0.66 does at UI scale 1, where it is taller than the room under the minimap.
+    - Check in game: `/dump ObjectiveTrackerFrame:GetHeight(), MinimapCluster:GetHeight(),
+      GetScreenHeight()` with Questie's tracker switched off. The sums expect 709, 256, 1080.
+    - The sums are in "The tracker's height" in `questie.md`.
   - Check first in game: a new install's first login with no window but Baganator's,
     `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
     entry has a name without its realm.

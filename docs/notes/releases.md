@@ -23,11 +23,18 @@
 
 ## History
 
+- Beta: `v3-beta3` (2026-12-01), released from 79773e7 to CurseForge's beta channel.
+  - On top of `v3-beta2`: the width of Questie's tracker (`trackerWidthRatio = 0.16`).
+  - After it, and not in a release: the tracker's height (`trackerHeightRatio = 0.66`).
+  - Stable `v3` still waits for the owner's word.
+- Beta: `v3-beta2` (2026-12-01), released from f458125 to CurseForge's beta channel.
+  - On top of `v3-beta1`: the tutorials are left as the game has them, and Other addons sets
+    Questie's tracker (four text sizes, no play buttons).
 - Beta: `v3-beta1` (2026-12-01), tagged at 6e96a1c at the owner's request and uploaded to
   CurseForge's beta channel.
   - It holds everything on `main` after `v2`. The list is under item 4 in `open-items.md`.
   - It still switched the tutorials off, like `v1` and `v2`. That was taken out after it
-    (2026-12-01).
+    (2026-12-01, in `v3-beta2`).
   - Stable `v3` waits for the owner's word, after they have tested the beta in game.
 - Released: `v2` (2026-12-01), at the owner's request.
   - On top of `v1`: OpenMap as the eighth CurseForge dependency, with Map marks switching off

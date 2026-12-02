@@ -214,7 +214,7 @@ python3 tests/harness.py .
     `trackerShows` (what the tracker was last drawn with; first at the end of Questie's
     start-up), `questieTracker.Update` counted in `trackerUpdates`, with `trackerError`,
     `trackerEarly` and `trackerInCombat`.
-    - The six values with their backup and ledger entries; written at PLAYER_LOGIN and not
+    - The seven values with their backup and ledger entries; written at PLAYER_LOGIN and not
       before; the first draw with them and no call; nothing else of the tracker written.
     - A beta record (the data without the tracker, as `newVersion`): set at the next login, one
       line, the help window shut, once; its second character first; a player with sizes of their
@@ -229,6 +229,12 @@ python3 tests/harness.py .
       `newVersion`): written at the next PLAYER_LOGIN, saved, in the ledger, one line, once; a
       dragged size (`TrackerWidth`, `TrackerHeight`) never written; a width of the player's
       own left, set by `/lt addons`, given back by the switch; changed back to 0.20 afterwards.
+    - The height, the same way one release later (the data of v3-beta3 as `newVersion`): written
+      at the next PLAYER_LOGIN, saved, in the ledger, one line, once; the second character; the
+      width's and the sizes' backups as they were; a dragged size never written, at login, at
+      `/lt addons` and at the switch; a height of the player's own left, set by `/lt addons`,
+      given back by the switch; changed back to 0.50 afterwards; a Questie without the key. A
+      v3-beta2 record gets the width and the height together.
 - `PARTY OK`: party quest sharing.
   - The Share button and the left-click as before.
   - The right-click (2026-12-01): sharing off and on through the module's saved switch, the options
@@ -339,6 +345,8 @@ python3 tests/harness.py .
 - And for the tracker's width (2026-12-01) with 5 (the thing taken out, a wrong default, another
   value in the data, `TrackerWidth` written with it, `open` without "not set before"): all 5
   failed.
+- And for the tracker's height (2026-12-01) with the same 5 (`TrackerHeight` for
+  `TrackerWidth`): all 5 failed.
   - Two can't be seen: the check that `Update` is a function (the error trap repeats it), and
     a thing in the code with no line in the data file (it does nothing).
 

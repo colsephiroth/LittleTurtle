@@ -13,8 +13,8 @@
 - The owner asked: "for the 3rd party addons is there any way we can silence/preselect their intro
   windows?" It writes the answer to each addon's first-time question into that addon's saved
   settings before the addon decides whether to ask, and sets Forever Fishing's sound levels.
-- Since 2026-12-01 it also sets six values of Questie's tracker (the sixth, the width, came
-  after v3-beta2). They are settings, not answers.
+- Since 2026-12-01 it also sets seven values of Questie's tracker (the sixth, the width, came
+  after v3-beta2; the seventh, the height, after v3-beta3). They are settings, not answers.
   The facts are in `questie.md` ("The tracker").
 - **The facts (which setting, when it is read, what was verified in which source file) are in
   `first-run-windows.md`. Read that before changing a prompt; do not copy it in here.**
@@ -38,6 +38,7 @@
 | Forever Fishing | "preconfigure it to have the other sounds at like 20%ish rather than muted": 20% for music, ambience and dialogue, or the player's own level where that is lower |
 | Questie's tracker, text sizes | "font size/style wise can we make the sizing more like the default tracker?", and "i want questies tracker" (it stays on): titles and objectives 12, header 14, padding 8 |
 | Questie's tracker, width | After trying the sizes in game: "that looks so much better thanks, i feel like it's too wide or the text doesn't wrap soon enough or something in comparison to the normal tracker": `trackerWidthRatio = 0.16` (Questie's 0.20). The sum is in `questie.md` |
+| Questie's tracker, height | After trying the width in game: "width looks good! lets make the height similar too": `trackerHeightRatio = 0.66` (Questie's 0.50). The sum is in `questie.md` |
 | Questie's tracker, focus buttons | "if we can make the focus buttons similar in size we should do that too": not done. Questie has no setting for them; they follow the title's text size. LittleTurtle does not resize Questie's frames |
 | Questie's tracker, play buttons | "yeah i want that spoken button on the quests gone": `trackerShowPlayButtons = false` |
 
@@ -63,7 +64,7 @@
     of one answer together or not at all.
   - This is stricter than the other features, which put every backup back.
 - **`/lt addons`** sets the settings again and never answers a question a second time.
-- **Questie's tracker** is two prompts, `q.tracker` (the four sizes and the width) and `q.play` (the play
+- **Questie's tracker** is two prompts, `q.tracker` (the four sizes, the width and the height) and `q.play` (the play
   buttons), so that the help page can say each by itself. Both are written at "login".
   - Why "login" and not "loaded": at PLAYER_LOGIN every addon has loaded, so Questie's settings
     are real whatever the load order. Questie's start-up only begins in its own PLAYER_LOGIN
@@ -97,6 +98,10 @@
   - A width the player had chosen is left, with nothing recorded. `/lt addons` sets it.
   - No `revision` bump: the data file changed, and the signature notices that.
   - Tested with the data of v3-beta2 as `newVersion` (`beta2` in the ADDONS block).
+  - The height (2026-12-01) is the second setting added this way. A v3-beta3 install has the
+    sizes, the play buttons and the width; `qtk.trackerHeightRatio` is new to it. Tested with
+    the data of v3-beta3 as `newVersion` (`beta3`). A v3-beta2 install gets the width and the
+    height at the same login, with one line.
 - **OneForAll's news** have no setting: its `ShowNews` function is replaced by one that does nothing
   from ADDON_LOADED until 10 seconds after PLAYER_LOGIN. Nothing is saved for it.
 - **Never breaks another addon.** Every prompt runs in `pcall`; a missing addon, table or function
@@ -120,7 +125,8 @@
   file. A Questie that changes a default makes that value "the player's own": it is then left.
 - A tracker key that Questie does not have (nil) is not written.
 - `TrackerWidth` and `TrackerHeight` (the size a player drags the tracker to) are never written.
-  The harness checks that with a dragged size, at login, at `/lt addons` and at the switch.
+  The harness checks that with a dragged size, at login, at `/lt addons` and at the switch, for
+  the width and again for the height.
 - The sharing disclosure. The harness asserts it on the page, in the chat line and in both docs.
 - `tests/harness.py` models every one of these addons from the notes (`world.prompts`). When an
   addon changes, change the notes, the mock and the prompt together.
