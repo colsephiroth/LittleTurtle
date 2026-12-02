@@ -5136,6 +5136,17 @@ do
     identical(data().coordinates, { { player, "0" }, { cursor, "0" }, { minimap, "0" } }, "the game's three coordinate settings, off")
     identical(data().guidance, { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true }, "Shortest Path's guidance")
 
+    -- A new install of OpenMap has no "When reopening the map" saved yet (it reads a missing one
+    -- as "player"): the setting is still set, with that as what was there. Its minimap button
+    -- follows at once, through the function its own menu runs for it.
+    marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks); world.openMapFresh = true; login("Aly", { wait = false })
+    assert(OpenMapDB.worldmap.reopenView == nil and openMapButton == false, "(a new OpenMap: nothing saved for it, no minimap button)")
+    runTimers()
+    assert(OpenMapDB.worldmap.reopenView == "zoom" and store().openmap.reopenView == "player" and openMapButton == true and openMapLaunchers == 1, "a new OpenMap: reopening is set, and its minimap button is shown at once")
+    assert(OpenMapDB.worldmap.zoomHidePinsOff == true and OpenMapDB.worldmap.softenOff == true, "with OpenMap's two markers, so that its second login does not undo two of them")
+    login("Aly"); assert(OpenMapDB.worldmap.soften == true and OpenMapDB.worldmap.zoomHidePins == true and OpenMapDB.worldmap.reopenView == "zoom" and #chat == 0, "a new OpenMap's second login: nothing is undone")
+    lt("restore mapmarks"); assert(OpenMapDB.worldmap.reopenView == "player" and OpenMapDB.worldmap.minimapButton == false and openMapButton == false, "off: back, and the button goes")
+
     -- With OpenMap, its map built: it holds the player's "1" aside at login
     guideWorld(); first(function() assert(world.cvars[player] == "0" and held()[player] == "1" and held()[cursor] == nil, "(OpenMap holds the two while its own coordinates show)") end)
     assert(OpenMapDB.worldmap.coords == false and next(held()) == nil, "OpenMap's coordinates are off, and it has let go")
@@ -8507,6 +8518,14 @@ do
   assert(on() == "Default" and questieSwitches == 0, "combat at the moment Questie has started: it waits"); clean("combat later")
   combat = false; fire("PLAYER_REGEN_ENABLED"); settle(); assert(on() == "LittleTurtle"); clean("combat later, over")
 
+  -- Switched off while Questie is still starting (right after a login): no switch then either.
+  -- It is said, the backup stays, and /lt restore addons finishes it once Questie has started.
+  profileWorld(); login("Aly"); settle(); login("Aly", { wait = false }); assert(Questie.started == false and on() == "LittleTurtle")
+  lt("disable addons")
+  assert(questieSwitches == 0 and on() == "LittleTurtle" and st("addons").restoreError ~= nil and st("addons").backup["qp.active"] == "Default" and said("Questie could not switch back"), "off before Questie has started: it waits: "..table.concat(chat, " | "))
+  clean("switched off too early"); settle(); lt("restore addons")
+  assert(on() == "Default" and st("addons") == nil, "and /lt restore addons finishes it"); clean("switched off, finished later")
+
   -- Questie refuses the switch: nothing is left behind, no error, and the feature stays applied
   profileWorld(); world.questieSwitchFails = true; login("Aly"); settle()
   assert(on() == "Default" and profiles().LittleTurtle == nil and st("addons").status == "applied" and st("addons").backup["qp.active"] == nil and #errors == 0, "a switch that fails leaves nothing")
@@ -8755,6 +8774,14 @@ do
     gameWorld(); world.cvars.pingMode, world.cvars.occludedSilhouettePlayer = nil, nil; login("Aly", own)
     assert(world.cvars.SoftTargetInteract == "3" and world.cvars.pingMode == nil and st("settings").status == "applied" and #errors == 0, "a client without two of them")
     assert(helpPage("Game settings"):find("Relaxed Ping mode", 1, true), "and the page names what is missing")
+
+    -- The ping key (the keybinding feature): mouse button 5, and off the key it had. Which key
+    -- the game gives ping on Forever is not known; here the player's account has it on Ctrl-G.
+    fresh({}); LittleTurtleDB = { enabled = { Layout = false, GameSettings = false, OneForAllSetup = false, MapMarks = false, OtherAddons = false } }
+    world.bindings["CTRL-G"] = "TOGGLEPINGLISTENER"; login("Aly")
+    assert(bound.BUTTON5 == "TOGGLEPINGLISTENER" and bound["CTRL-G"] == nil and select("#", GetBindingKey("TOGGLEPINGLISTENER")) == 1, "ping is on mouse button 5, and on no other key")
+    assert(helpPage("Keybindings"):find("\n- Mouse button 5: ping\n", 1, true), helpPage("Keybindings"))
+    lt("restore keybinds"); assert(bound["CTRL-G"] == "TOGGLEPINGLISTENER" and bound.BUTTON5 == nil, "off: ping is back on its own key")
 
     -- Music and ambience while Forever Fishing's mix is on: neither judged nor saved. They
     -- follow at the next login outside the mix.
