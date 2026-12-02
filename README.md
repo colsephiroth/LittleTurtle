@@ -179,7 +179,7 @@ judges each thing against that:
 | `/lt oneforall` | The same for OneForAll: its LittleTurtle profile is put back to the bundled version |
 | `/lt mapmarks` | The same for the map marks |
 | `/lt addons` | Switch Other addons' setup on, answer what is still open, and set its settings again (see Other addons' setup) |
-| `/lt share` | Offer every shareable quest in your log to the party |
+| `/lt share` | Offer the quests for the area you are in to the party (or all of them: see Party quest sharing) |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show modules and whether they are on |
 | `/lt enable\|disable\|toggle <module>` | Switch a module (for a setup step: apply it, or put back what was there) |
@@ -209,13 +209,14 @@ The main page has only on/off switches and two buttons:
 | **Party quest sharing** | |
 | Share quests with my party | Sharing on or off, the same switch as the question mark button's right-click |
 | Share button on new quests | A Share button for each quest you accept |
+| Only quests for this area | The question mark button and `/lt share` offer the quests for the area you are in, not the whole log |
 | Question mark button | Shows or hides the question mark button |
 | **Tooltip** | |
 | Hide the mouse tooltip at once | At your mouse, the tooltip goes away as soon as you point elsewhere (see Quest and vendor helpers) |
 
 - A row that depends on another sits under it, and is grey while that one is off: Modifier keys
   under Keybindings, Keep other buttons behind it under Turtle button, Share button on new quests
-  under Share quests with my party.
+  and Only quests for this area under Share quests with my party.
 - The Keybindings page (LittleTurtle > Keybindings in the list on the left, or the Change button)
   has a dropdown each for Action bar 1, Action bar 2, Action bar 3 and the Pet/Stance/Totem bar:
   None, Ctrl, Shift or Alt. They are grey while Keybindings is off.
@@ -657,7 +658,7 @@ Good to know:
 - It takes a click because the game only lets an addon share a quest from a mouse click, and not
   in combat. So it can't be fully automatic.
 - Its button has the yellow question mark:
-  - Left-click offers every shareable quest in your log. `/lt share` does the same.
+  - Left-click offers the shareable quests for the area you are in. `/lt share` does the same.
   - Right-click switches sharing on or off. One line in chat says which.
   - It is an ordinary minimap button, so it sits with the other addons' buttons behind the turtle
     button. With Minimap buttons switched off it is on the minimap, and drag moves it.
@@ -670,6 +671,15 @@ Good to know:
 - "Question mark button" in the options hides the button itself.
 - "Share button on new quests" in the options: untick it to share only with the question mark
   button and `/lt share`.
+- "Only quests for this area" in the options: untick it to offer every shareable quest in your
+  log. It is on by default, because a full log floods the party.
+  - A quest is for this area when your quest log files it under the zone you are in, or when
+    the game marks something to do for it on the map you are on. A city or a cave inside a zone
+    counts as that zone.
+  - Class and profession quests are filed under no zone, so they are left out.
+  - When none of your quests are for the area, one line in chat says so.
+  - The Share button for a quest you have just accepted is not limited.
+  - On a game version that can't say where a quest belongs, all of them are offered.
 - Nothing of the game's is changed by this, so there is nothing to put back.
 
 ## Adding a feature

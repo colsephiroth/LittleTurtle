@@ -11,8 +11,11 @@
 -- which is one for the account like every module's.
 -- Its minimap button wears the game's yellow quest question mark (the owner, 2026-12-01: "the
 -- party quest icon should be the yellow question mark"). Left-click offers your quests to the
--- party (shares the next waiting quest, or queues every shareable quest in your log), right-click
--- switches sharing on or off. While it is off the button stays, dimmed, and a left-click only
+-- party (shares the next waiting quest, or queues the shareable quests in your log), right-click
+-- switches sharing on or off. Which quests: those for the area you are in, unless "Only quests
+-- for this area" is unticked (the owner, 2026-12-01: "lets also make the quest sharing limited
+-- to the current area too"; a full log of 28 quests across many zones floods the party). The
+-- Share button for a quest you have just accepted is not limited. While it is off the button stays, dimmed, and a left-click only
 -- says so; "Minimap button" in the options hides the button itself. Command: /lt share.
 -- It is an ordinary minimap button: the Minimap buttons module collects it behind the turtle
 -- button like any other addon's, and with that module off it sits on the minimap's rim. (Until
@@ -26,6 +29,7 @@ local M = ns:NewModule("PartyQuests", {
     defaultEnabled = true,
     options = {
         { key = "active", name = "Share button on new quests", tooltip = "In a party, show a Share button for each quest you accept. Off: only the question mark button and /lt share offer quests.", default = true },
+        { key = "area", name = "Only quests for this area", tooltip = "The question mark button and /lt share offer only the quests for the area you are in. Off: all your quests.", default = true },
         { key = "minimap", name = "Question mark button", tooltip = "Shows the yellow question mark button on the minimap. It stays, dimmed, while sharing is off.", default = true },
     },
 })
@@ -177,26 +181,134 @@ function M:OnQuestAccepted(_, ...)
     if Queue(questID) then UpdatePrompt() end
 end
 
--- Queues every quest in the log that can be shared and that someone in the party lacks.
+------------------------------------------------------------------------------------------------
+-- The area the player is in, and which quests are for it
+--
+-- Two things say that a quest is for this area, and either is enough:
+--   its header in the quest log, which is the zone the quest is filed under, is the name of
+--     the zone the player is in (the game's zone text, or the name of the map the player is on
+--     or of a zone above it: a city or a cave inside a zone counts as that zone too);
+--   the game says the quest has something to do on the map the player is on, or on a zone
+--     above it (C_QuestLog.GetQuestsOnMap): a quest that is filed under another zone and has
+--     its objective here.
+-- Class and profession quests are filed under their category, which is no zone: they are left
+-- out, unless the game puts their objective on this map.
+-- Where this client can't say where the player is, or which quests are where, every quest is
+-- offered as before: better too many than an error or nothing.
+
+local function Try(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a = pcall(fn, ...)
+    if ok then return a end
+end
+
+-- The names the area goes by (lower case, as a set) and the maps it is on, innermost first.
+local function Area()
+    local names, maps = {}, {}
+    local function Name(text)
+        if type(text) == "string" and text ~= "" then names[text:lower()] = true end
+    end
+    Name(Try(GetRealZoneText))
+    Name(Try(GetZoneText))
+    if C_Map then
+        local zone = (Enum and Enum.UIMapType and Enum.UIMapType.Zone) or 3
+        local id = Try(C_Map.GetBestMapForUnit, "player")
+        -- the map the player is on, then the maps above it while they are still zones (not the
+        -- continent or the world)
+        while type(id) == "number" and id > 0 and #maps < 6 do
+            local info = Try(C_Map.GetMapInfo, id)
+            info = type(info) == "table" and info or nil
+            if #maps > 0 and not (info and type(info.mapType) == "number" and info.mapType >= zone) then break end
+            maps[#maps + 1] = id
+            if info then Name(info.name) end
+            id = info and info.parentMapID
+        end
+    end
+    return names, maps
+end
+
+-- The quests the game puts on these maps, as a set; nil when this client can't say.
+local function QuestsOnMaps(maps)
+    if not (C_QuestLog and type(C_QuestLog.GetQuestsOnMap) == "function") or #maps == 0 then return nil end
+    local here, answered = {}, false
+    for _, id in ipairs(maps) do
+        local ok, list = pcall(C_QuestLog.GetQuestsOnMap, id)
+        if ok then
+            answered = true -- (the game returns nothing at all for a map without quests)
+            if type(list) == "table" then
+                for _, entry in ipairs(list) do
+                    if type(entry) == "table" and type(entry.questID) == "number" then here[entry.questID] = true end
+                end
+            end
+        end
+    end
+    return answered and here or nil
+end
+
+-- The quests in the log, each with the title of the header it is under: { { id, header }, ... }.
+local function LogQuests()
+    local quests, header, headers = {}, nil, 0
+    local count = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries()) or 0
+    for index = 1, count do
+        local info = C_QuestLog.GetInfo(index)
+        if info and info.isHeader then
+            header = type(info.title) == "string" and info.title ~= "" and info.title:lower() or nil
+            if header then headers = headers + 1 end -- (a header without a name tells nothing)
+        elseif info and not info.isHidden and info.questID then
+            quests[#quests + 1] = { id = info.questID, header = header }
+        end
+    end
+    return quests, headers
+end
+
+-- The quests of the log that are for the area the player is in; the second value is false
+-- when that can't be told on this client, and then they are all of them.
+local function ForThisArea(quests, headers)
+    local names, maps = Area()
+    local here = QuestsOnMaps(maps)
+    local byHeader = next(names) ~= nil and headers > 0
+    if not (byHeader or here) then return quests, false end
+    local mine = {}
+    for _, quest in ipairs(quests) do
+        if (byHeader and quest.header and names[quest.header]) or (here and here[quest.id]) then
+            mine[#mine + 1] = quest
+        end
+    end
+    return mine, true
+end
+
+-- Queues the quests in the log that can be shared and that someone in the party lacks: those
+-- for the area the player is in, or all of them with "Only quests for this area" unticked.
 function M:QueueAll()
     if not InParty() then
         self:Print("you are not in a party.")
         return 0
     end
+    local quests, headers = LogQuests()
+    local limited = false
+    if self.db.area and #quests > 0 then
+        local ok, mine, told = pcall(ForThisArea, quests, headers)
+        if ok and told then
+            quests, limited = mine, true
+            if #quests == 0 and #pending == 0 then
+                self:Print("none of your quests are for this area.")
+                return 0
+            end
+        end
+    end
     local added = 0
-    local count = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetNumQuestLogEntries()) or 0
-    for index = 1, count do
-        local info = C_QuestLog.GetInfo(index)
-        if info and not info.isHeader and not info.isHidden and info.questID
-                and IsShareable(info.questID) and SomeoneNeeds(info.questID) then
-            if Queue(info.questID) then added = added + 1 end
+    for _, quest in ipairs(quests) do
+        if IsShareable(quest.id) and SomeoneNeeds(quest.id) then
+            if Queue(quest.id) then added = added + 1 end
         end
     end
     UpdatePrompt()
+    local area = limited and " for this area" or ""
     if #pending == 0 then
-        self:Print("nothing to share: your party already has every quest you can share.")
+        self:Print(limited and "nothing to share: your party already has every quest for this area that you can share."
+            or "nothing to share: your party already has every quest you can share.")
     else
-        self:Print(("%d quest%s ready. Click the Share button once for each."):format(#pending, #pending == 1 and "" or "s"))
+        self:Print(("%d quest%s%s ready. Click the Share button once for each."):format(#pending, #pending == 1 and "" or "s", area))
     end
     return added
 end
@@ -228,7 +340,7 @@ local function ShowTooltip(self)
     GameTooltip:AddLine("LittleTurtle")
     GameTooltip:AddLine(M.title .. ": " .. (M.enabled and "|cff40ff40On|r" or "|cff999999Off|r"), 1, 1, 1)
     if M.enabled then
-        GameTooltip:AddLine("Left-click: offer all your quests", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(M.db.area and "Left-click: offer this area's quests" or "Left-click: offer all your quests", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Right-click: switch sharing off", 0.8, 0.8, 0.8)
     else
         GameTooltip:AddLine("Right-click: switch sharing on", 0.8, 0.8, 0.8)
@@ -336,12 +448,13 @@ ns:RegisterIntroPage({
             or "- The Share button for accepted quests is switched off in the options."
         if M.db.minimap then
             local buttons = ns.modules.MinimapButtons
-            lines[#lines + 1] = "- Left-click the yellow question mark button to offer all your quests."
+            lines[#lines + 1] = M.db.area and "- Left-click the yellow question mark button to offer the quests for the area you are in."
+                or "- Left-click the yellow question mark button to offer all your quests."
             lines[#lines + 1] = "- Right-click it to switch sharing on or off."
             lines[#lines + 1] = buttons and buttons:Collecting() and "- It is with the other addon buttons, behind the turtle button."
                 or "- It is on the minimap."
         else
-            lines[#lines + 1] = "- /lt share offers all your quests."
+            lines[#lines + 1] = M.db.area and "- /lt share offers the quests for the area you are in." or "- /lt share offers all your quests."
             lines[#lines + 1] = "- The question mark button is hidden. Show it in the options."
         end
         return table.concat(lines, "\n")
@@ -349,7 +462,7 @@ ns:RegisterIntroPage({
 })
 
 -- /lt share stays while sharing is off, and then says so, like the left-click.
-ns:RegisterCommand("share", function() M:Offer(false) end, "offer all my quests to the party")
+ns:RegisterCommand("share", function() M:Offer(false) end, "offer my quests to the party (those for this area, or all: see the options)")
 
 -- The minimap button does not wait for the module to be switched on: it is made at login, also
 -- while sharing is off.
