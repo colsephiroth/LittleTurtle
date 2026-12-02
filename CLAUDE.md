@@ -388,6 +388,14 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Whether `SpokenAll` stays in the `.toc` (open item 2).
   - The lettered decisions under open items 6, 8, 9, 10 and 12.
 
+## December 2 setup
+
+- Questie and Baganator use named LittleTurtle profiles. Settings, migration and restore are
+  documented in the README and the Questie and Baganator notes.
+- Map marks sets the OpenMap choices, including group pin sharing, and coordinates and Shortest
+  Path guidance. Spoken and game settings use the December 2 choices. See `docs/notes/unverified.md`
+  for the in-game checks.
+
 ## Open items
 
 - The full text of each, with the steps to do in game and the decisions left with the owner, is

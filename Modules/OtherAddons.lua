@@ -7,8 +7,10 @@
 -- A new player was met by a row of windows from the addons LittleTurtle installs: OneForAll's
 -- setup, Questie's objective chooser, QuestieTrace's consent, Spoken's welcome, two questions on
 -- OpenMap's map. This feature writes the answer into each addon's saved settings before the
--- addon decides whether to ask. Baganator's welcome is left alone (the owner: "for baganator
--- just leave it's popup for now"), and so are the "a newer version is available" notices.
+-- addon decides whether to ask. The "a newer version is available" notices are left alone.
+-- Baganator gets a profile (the owner, 2026-12-02: "i do want pre-set baganator"); that part is
+-- Modules\OtherAddonsBaganator.lua (ns.bags), called from here, and its welcome window still
+-- opens once on a new install.
 --
 -- Every question or setting is a "prompt" below. Each names the moment it has to be answered at:
 --   "loaded"  LittleTurtle's ADDON_LOADED: the addon decides in its PLAYER_LOGIN handler
@@ -59,13 +61,6 @@ local function AddOnLoaded(name)
     if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return true end -- can't ask: its globals decide
     local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
     return not ok or loaded == true
-end
-
--- True when the game says the addon is loaded; false when it is not, or the game can't be asked.
-local function Installed(name)
-    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
-    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, name)
-    return ok and loaded == true
 end
 
 -- A game setting as text, or nil when this client has none of that name.
@@ -178,6 +173,10 @@ local function QuestieSaved()
     local global, profile = type(db) == "table" and db.global, type(db) == "table" and db.profile
     if type(global) ~= "table" or type(profile) ~= "table" then return nil, "unknown" end
     return { global = global, profile = profile }
+end
+
+local function LegacyQuestieSaved()
+    if not ns.questieSetup.Available() then return QuestieSaved() end
 end
 
 local function QuestieModule(name)
@@ -293,6 +292,26 @@ local function SpokenSaved()
     return db
 end
 
+local function SpokenModule(name)
+    local db, why = SpokenSaved()
+    if not db then return nil, why end
+    local modules = db.profile.Modules
+    local settings = type(modules) == "table" and modules[name]
+    if type(settings) == "table" then return settings end
+    return nil, "absent"
+end
+
+local function SpokenSetting(name, apply)
+    return { id = "spoken." .. name,
+        read = function(settings) return settings[name] end,
+        write = function(settings, value)
+            if apply and apply(value) == false then return false end
+            settings[name] = value
+        end,
+        target = function() return Line("spokenPlayback", name) end,
+        open = function(_, _, claimed) return not claimed end }
+end
+
 ------------------------------------------------------------------------------------------------
 -- Forever Fishing: the other sounds while fishing
 --
@@ -323,6 +342,11 @@ local function FishingMix(db)
     if type(record) == "table" and next(record) ~= nil then return true end
     local addon = ForeverFishing
     return type(addon) == "table" and addon.soundFocusSession and true or false
+end
+
+function ns:IsFishingMixActive()
+    local db = ForeverFishingSaved()
+    return db ~= nil and FishingMix(db)
 end
 
 local function Level(value)
@@ -413,7 +437,8 @@ local PROMPTS = {
         shown = function() return "ours" end,
     },
     {
-        key = "questie", addon = "Questie", label = "Questie's objective question", said = "Blizzard objectives",
+        key = "questie", addon = "Questie", label = "Questie's objective question",
+        said = function() return ns.questieSetup.Available() and "Blizzard and Questie objectives" or "Blizzard objectives" end,
         at = "login", shared = true, together = true,
         find = QuestieSaved,
         -- (Questie only asks on a client that has the game's own quest objectives)
@@ -429,7 +454,11 @@ local PROMPTS = {
         after = function(found, moment)
             if Questie.started ~= true then return end -- it reads these as it starts
             local told
-            if moment == "restore" then told = QuestieRedraw() else told = QuestieTheme(found.profile.iconTheme) end
+            if moment == "restore" or ns.questieSetup.Available() then
+                told = QuestieRedraw()
+            else
+                told = QuestieTheme(found.profile.iconTheme)
+            end
             if not told then WantReload() end
         end,
         things = {
@@ -440,11 +469,17 @@ local PROMPTS = {
             { id = "q.iconTheme",
               read = function(found) return found.profile.iconTheme end,
               write = function(found, value) found.profile.iconTheme = value end,
-              target = function() return Line("questie", "iconTheme") end },
+              target = function()
+                  if ns.questieSetup.Available() then return true, nil end
+                  return Line("questie", "iconTheme")
+              end },
             { id = "q.enableObjectives",
               read = function(found) return found.profile.enableObjectives ~= false end,
               write = function(found, value) found.profile.enableObjectives = value end,
-              target = function() return Line("questie", "enableObjectives") end },
+              target = function()
+                  if ns.questieSetup.Available() then return true, nil end
+                  return Line("questie", "enableObjectives")
+              end },
             { id = "q.questPOI",
               read = function() return GetVar("questPOI") end,
               write = function(_, value) return SetVar("questPOI", value) end,
@@ -454,7 +489,7 @@ local PROMPTS = {
     {
         key = "q.tracker", addon = "Questie", label = "Questie's tracker text", said = "tracker text sized like the game's",
         at = "login", shared = true, setting = true,
-        find = QuestieSaved,
+        find = LegacyQuestieSaved,
         after = QuestieTrackerRedraw,
         things = {
             TrackerThing("trackerFontSizeQuest", 10),
@@ -470,7 +505,7 @@ local PROMPTS = {
     {
         key = "q.play", addon = "Questie", label = "Questie's play buttons", said = "no play buttons",
         at = "login", shared = true, setting = true,
-        find = QuestieSaved,
+        find = LegacyQuestieSaved,
         after = QuestieTrackerRedraw,
         things = { TrackerThing("trackerShowPlayButtons", true) },
     },
@@ -629,6 +664,75 @@ local PROMPTS = {
         },
     },
     {
+        key = "spoken.questPlayback", addon = "Spoken", label = "Spoken quest playback",
+        at = "login", setting = true, shared = true,
+        find = function()
+            local addon = type(VoiceOver) == "table" and VoiceOver.Addon
+            local db = type(addon) == "table" and addon.db
+            if type(db) == "table" and type(db.global) == "table" then return db.global end
+            return nil, "absent"
+        end,
+        things = { SpokenSetting("SkipHeardQuestLines", function(value)
+            local addon = VoiceOver.Addon
+            if type(addon.SetSkipsHeardQuestLines) == "function" then
+                return pcall(addon.SetSkipsHeardQuestLines, addon, value == true)
+            end
+        end) },
+    },
+    {
+        key = "spoken.places", addon = "Spoken", label = "Spoken places",
+        at = "login", setting = true,
+        find = function() return SpokenModule("Places") end,
+        things = {
+            SpokenSetting("showMapPanel", function(value)
+                local places = type(SpokenEnv) == "table" and rawget(SpokenEnv, "SpokenPlaces") or SpokenPlaces
+                if type(places) == "table" and type(places.SetMapPanelShown) == "function" then
+                    return pcall(places.SetMapPanelShown, places, value)
+                end
+            end),
+            SpokenSetting("autoplayExplored"),
+        },
+    },
+    {
+        key = "spoken.readables", addon = "Spoken", label = "Spoken book playback",
+        at = "login", setting = true,
+        find = function() return SpokenModule("Readables") end,
+        things = { SpokenSetting("stopOnClose") },
+    },
+    {
+        key = "spoken.lock", addon = "Spoken", label = "Spoken narrator lock",
+        at = "login", setting = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if db and type(db.profile.Frame) == "table" then return db.profile.Frame end
+            return nil, why or "absent"
+        end,
+        things = { SpokenSetting("LockFrame") },
+    },
+    {
+        key = "spoken.subtitle", addon = "Spoken", label = "Spoken subtitles", said = "subtitles above the cast bar",
+        at = "login", shared = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if db and type(SpokenEnv.Subtitle) == "table" then return db.global end
+            return nil, why or "absent"
+        end,
+        things = {
+            { id = "spoken.Subtitle",
+              read = function(global) return type(global.Layout) == "table" and global.Layout.Subtitle or nil end,
+              write = function(global, value)
+                  if type(global.Layout) ~= "table" then global.Layout = {} end
+                  global.Layout.Subtitle = value and { top = value.top, x = value.x } or nil
+              end,
+              target = function() return Line("spokenPlayback", "Subtitle") end,
+              open = function(_, live, claimed) return live == nil and not claimed end },
+        },
+        after = function()
+            local subtitle = SpokenEnv and SpokenEnv.Subtitle
+            if subtitle and subtitle.frame and type(subtitle.Place) == "function" then pcall(subtitle.Place, subtitle) end
+        end,
+    },
+    {
         key = "ff", addon = "Forever Fishing", label = "Forever Fishing's sound levels",
         at = "pass", shared = true, setting = true,
         find = ForeverFishingSaved,
@@ -692,7 +796,7 @@ local PROMPTS = {
     },
 }
 
-local ADDONS = { "OneForAll", "Questie", "QuestieTrace", "OpenMap", "Spoken", "Shortest Path", "Forever Fishing" } -- the order of the help page
+local ADDONS = { "OneForAll", "Questie", "QuestieTrace", "OpenMap", "Spoken", "Shortest Path", "Forever Fishing", "Baganator" } -- the order of the help page
 
 ------------------------------------------------------------------------------------------------
 -- Judging and answering
@@ -709,6 +813,7 @@ end
 -- went through the game's variables and came back).
 local function Same(a, b)
     if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0005 end
+    if type(a) == "table" and type(b) == "table" then return ns.Fingerprint(a) == ns.Fingerprint(b) end
     return a == b
 end
 
@@ -935,6 +1040,7 @@ function M:Early(moment)
         -- the feature is switched off, so there has to be one from now on.
         if Store(true) then ns:EarlyState(KEY) end
     end
+    pcall(ns.bags.Early) -- Baganator's two view types, once, after its welcome window
 end
 
 -- "a", "a and b", "a, b and c"
@@ -943,8 +1049,29 @@ local function Join(words)
     return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
 end
 
+local questieWaiting, questieChecks = false, 0
+local function WatchQuestie()
+    if questieWaiting or questieChecks >= 30 or not C_Timer or not C_Timer.After then return end
+    questieWaiting, questieChecks = true, questieChecks + 1
+    C_Timer.After(2, function()
+        questieWaiting = false
+        if not M.enabled or not ns.questieSetup.Available() then return end
+        if ns.questieSetup.Ready() then
+            ns:SyncFeature(M.feature)
+        else
+            WatchQuestie()
+        end
+    end)
+end
+
 function M:Apply(state, force)
     for _, prompt in ipairs(PROMPTS) do Run(prompt, "pass", force, state) end
+    -- Baganator's profile (Modules\OtherAddonsBaganator.lua): "imported", "pointed" or nothing
+    local okBags, bags = pcall(ns.bags.Apply, state, force)
+    if not okBags then ns:Debug("Other addons: Baganator", tostring(bags)) end
+    bags = okBags and (bags == "imported" or bags == "pointed") and bags or nil
+    local profileChanged, profileIssue = ns.questieSetup.Apply(state, force)
+    if not ns.questieSetup.Ready() then WatchQuestie() end
 
     -- What this session answered and has not said yet, by addon. What was answered before the
     -- pass is counted for it here, so that a pass that brings the feature up to date says so.
@@ -966,12 +1093,15 @@ function M:Apply(state, force)
             end
         end
     end
-    if #names == 0 then return true end
+    if bags then names[#names + 1] = "Baganator" end
+    if profileChanged and not seen.Questie then names[#names + 1] = "Questie" end
+    if #names == 0 then return true, nil, profileIssue end
     local message = ("set up for you: %s."):format(Join(names))
+    if bags == "pointed" then message = message .. " Baganator shows its bags that way after a /reload." end
     if sharing then
         message = message .. " OpenMap now shares where you are with your guild and friends; /lt help says how to switch that off."
     end
-    return true, message
+    return true, message, profileIssue
 end
 
 -- Puts back what the feature wrote, where the thing still holds it. Returns false and why when
@@ -979,6 +1109,8 @@ end
 function M:Restore(state)
     LoudNews()
     local stuck = {}
+    local profileRestored, profileIssue = ns.questieSetup.Restore(state)
+    if not profileRestored then stuck[#stuck + 1] = profileIssue end
     for _, prompt in ipairs(PROMPTS) do
         local ok, why = pcall(function()
             local shared = prompt.shared
@@ -989,7 +1121,7 @@ function M:Restore(state)
                 if store[thing.id] ~= nil then any = true end
             end
             if not any then return end
-            local found = prompt.find()
+            local found = (prompt.key == "q.tracker" or prompt.key == "q.play") and QuestieSaved() or prompt.find()
             if not found then return "it is not loaded" end
 
             local ours, theirs = View(shared)
@@ -1022,6 +1154,10 @@ function M:Restore(state)
             stuck[#stuck + 1] = ("%s (%s)"):format(prompt.label, ok and why or "an error")
         end
     end
+    local okBags, whyBags = pcall(ns.bags.Restore, state)
+    if not okBags or whyBags then
+        stuck[#stuck + 1] = ("Baganator's profile (%s)"):format(okBags and whyBags or "an error")
+    end
     fresh, broken = {}, {}
     Tidy()
     if #stuck > 0 then
@@ -1037,6 +1173,9 @@ end
 -- released). The pass after login looks at the feature again when this is not what it was.
 function M:Surroundings()
     local around = {}
+    if ns.questieSetup.Available() then
+        around[#around + 1] = ns.questieSetup.Ready() and "questie-profiles" or "questie-profiles:starting"
+    end
     for _, prompt in ipairs(PROMPTS) do
         local ok, found = pcall(prompt.find)
         if ok and found then
@@ -1055,6 +1194,8 @@ function M:Surroundings()
             around[#around + 1] = token
         end
     end
+    local okBags, bags = pcall(ns.bags.Around)
+    if okBags and bags then around[#around + 1] = bags end
     return table.concat(around, " ")
 end
 
@@ -1091,10 +1232,25 @@ function M:Describe(state)
         end
         if prompt.key == "om.share" and (where == "open" or where == "later") then shares = "then" end
     end
+    -- Baganator's profile (Modules\OtherAddonsBaganator.lua)
+    local okBags, bags, welcome = pcall(ns.bags.State, applied)
+    if not okBags then bags = "unknown" end
+    if bags == "ours" or bags == "new" then
+        phrases.Baganator = { "categories, sorted when opened" }
+    elseif bags == "unknown" then
+        unset[#unset + 1] = "Baganator's bags: not in this version of it."
+    elseif bags == "undone" then
+        unset[#unset + 1] = "Baganator's bags: /lt addons tries again."
+    elseif bags == "theirs" then
+        own[#own + 1] = "Baganator"
+    end
     local map = OpenMapSaved()
     local okShare, sharing = pcall(function() return map ~= nil and map.friendsShare == true end)
     if okShare and sharing then shares = "now" end
 
+    if applied and ns.questieSetup.OnProfile() then
+        phrases.Questie = { "LittleTurtle profile. Your old profile is still in Questie." }
+    end
     local lines = { applied and "Set for you in the other addons, so they don't ask:" or "Sets these in the other addons, so they don't ask:" }
     for _, addon in ipairs(ADDONS) do
         if phrases[addon] then lines[#lines + 1] = ("- %s: %s"):format(addon, table.concat(phrases[addon], ", ")) end
@@ -1110,8 +1266,10 @@ function M:Describe(state)
             .. " your position, class and level with your guild and with friends who use OpenMap.\n"
             .. "- Switch it off: OpenMap's menu > More > Sharing > \"Share where you are\"."
     end
-    if Installed("Baganator") then
-        blocks[#blocks + 1] = "Left to you:\n- Baganator asks once which bag view you want."
+    if welcome then
+        -- (its welcome window was open when the profile was made: a view picked in it holds
+        -- for this session)
+        blocks[#blocks + 1] = "Left to you:\n- Baganator's welcome window: close it. A view picked there lasts until your next login."
     end
     blocks[#blocks + 1] = ns.Listed("Not set:", unset)
     blocks[#blocks + 1] = ns.Listed("Follows at your next login:", later)

@@ -31,7 +31,16 @@ local function GetVar(name)
     local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
     if not getter then return nil end
     local ok, value = pcall(getter, name)
-    if ok and value ~= nil then return tostring(value) end
+    if ok and value ~= nil then
+        if name == "Sound_MusicVolume" or name == "Sound_AmbienceVolume" then
+            return tostring(tonumber(value) or value)
+        end
+        return tostring(value)
+    end
+end
+
+local function FishingVolume(name)
+    return (name == "Sound_MusicVolume" or name == "Sound_AmbienceVolume") and ns:IsFishingMixActive()
 end
 
 -- True when the game keeps this setting per character. The others are shared by the account,
@@ -90,7 +99,7 @@ function M:Apply(state, force)
     local mine, shared = ns:Ledger(KEY, false), ns:Ledger(KEY, true)
     local how, sharedHow = mine:How(force), shared:How(force)
 
-    local applied, kept, missing, wanted = 0, 0, {}, {}
+    local applied, kept, missing, wanted, waiting = 0, 0, {}, {}, false
     local function Count(verdict, text)
         if verdict == "failed" then
             missing[#missing + 1] = text
@@ -103,9 +112,12 @@ function M:Apply(state, force)
 
     for _, entry in ipairs(ns.gameSettings) do
         local name, value = entry[1], entry[2]
-        local current = GetVar(name)
+        local fishing = FishingVolume(name)
+        local current = not fishing and GetVar(name) or nil
         wanted[name] = true
-        if current == nil then
+        if fishing then
+            waiting = true
+        elseif current == nil then
             missing[#missing + 1] = entry[3] or name
         else
             -- A setting the account shares was set from another character, if at all: it is only
@@ -151,11 +163,12 @@ function M:Apply(state, force)
     if kept > 0 then
         message = message .. (" %d left as you have set %s."):format(kept, kept == 1 and "it" or "them")
     end
+    if waiting then message = message .. " Music and ambience follow at your next login outside the fishing mix." end
     if #missing > 0 then
         local list = table.concat(missing, ", ")
         return true, message .. " Not available on this client: " .. list .. ".", "not on this client: " .. list
     end
-    return true, message .. " Some only show after a /reload."
+    return true, message .. " Some only show after a /reload.", waiting and "waiting for the fishing sound mix to end" or nil
 end
 
 function M:Restore(state)
@@ -165,7 +178,7 @@ function M:Restore(state)
     -- An entry is dropped once its value is back, so a second try only does what is left.
     local function PutBack(cvars)
         for name, old in pairs(cvars or {}) do
-            if SetVar(name, old) then
+            if not FishingVolume(name) and SetVar(name, old) then
                 cvars[name] = nil
                 restored = restored + 1
             else
@@ -186,10 +199,10 @@ function M:Restore(state)
         end
     end
 
-    ns:Forget(KEY) -- the account's settings are no longer LittleTurtle's
     if #stuck > 0 then
         return false, "these could not be set back: " .. table.concat(stuck, ", ")
     end
+    ns:Forget(KEY) -- the account's settings are no longer LittleTurtle's
     return true, ("%d settings are back on what they were before. Some only show after a /reload."):format(restored)
 end
 
@@ -197,6 +210,7 @@ end
 -- a later version of the game brings is then set by itself.
 function M:Surroundings()
     local missing = {}
+    if ns:IsFishingMixActive() then missing[#missing + 1] = "fishing mix" end
     for _, entry in ipairs(ns.gameSettings) do
         if GetVar(entry[1]) == nil then missing[#missing + 1] = entry[1] end
     end

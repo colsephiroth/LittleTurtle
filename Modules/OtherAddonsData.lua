@@ -29,6 +29,34 @@ ns.otherAddons = {
         questPOI = "1",
     },
 
+    -- Settings for the named profile. The legacy values below can still be read for restore.
+    questieProfile = {
+        enableObjectives = true,
+        iconTheme = "custom",
+        questObjectiveColors = true,
+        questMinimapObjectiveColors = true,
+        hideIconsOnContinents = true,
+        hideUnexploredMapIcons = true,
+        mapCoordinatesEnabled = false,
+        minimapCoordinatesEnabled = false,
+        showPartyQuestObjectives = false,
+        trackerFollowSuperTracking = true,
+        trackerShowOnlyCurrentZoneQuests = true,
+        hideCompletedQuestObjectives = true,
+        trackerColorObjectives = "whiteAndGreen",
+        trackerSortObjectives = "byProximity",
+        sizerHidden = true,
+        trackerShowQuestFocusButtons = false,
+        trackerShowPlayButtons = false,
+        trackerFadeMinMaxButtons = true,
+        trackerFontSizeQuest = 12,
+        trackerFontSizeObjective = 12,
+        trackerFontSizeHeader = 14,
+        trackerQuestPadding = 8,
+        trackerWidthRatio = 0.15,
+        trackerHeightRatio = 0.60,
+    },
+
     -- Questie's tracker, which replaces the game's: the text sizes of the game's own tracker
     -- (the owner: "can we make the sizing more like the default tracker?"). Quest titles and
     -- objectives 12 (Questie's default 10), the header 14 (12), and 8 between quests (4; the
@@ -81,6 +109,14 @@ ns.otherAddons = {
         welcomed = true,
         -- The chat line at every login that invites to rate voices: hidden.
         hideFeedback = true,
+    },
+    spokenPlayback = {
+        SkipHeardQuestLines = true,
+        showMapPanel = false,
+        autoplayExplored = false,
+        stopOnClose = true,
+        LockFrame = true,
+        Subtitle = { top = 528, x = 0 },
     },
 
     shortestPath = {

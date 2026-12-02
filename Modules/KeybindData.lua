@@ -55,6 +55,7 @@ ns.keybindData = {
     -- Other keys the feature sets: { key, command }. A command of false means "unbind this key".
     fixed = {
         { "G", "INTERACTTARGET" }, -- F, the default interact key, is an action button here
+        { "BUTTON5", "TOGGLEPINGLISTENER" },
         { "A", "STRAFELEFT" },     -- Q and E no longer strafe, so A and D do instead of turning
         { "D", "STRAFERIGHT" },
         -- The number row past 4 is freed up.
@@ -91,6 +92,7 @@ ns.keybindData = {
     unbindCommands = {
         "ACTIONPAGE1", "ACTIONPAGE2", "ACTIONPAGE3", "ACTIONPAGE4", "ACTIONPAGE5", "ACTIONPAGE6",
         "PREVIOUSACTIONPAGE", "NEXTACTIONPAGE",
+        "TOGGLEPINGLISTENER",
         "BONUSACTIONBUTTON1", "BONUSACTIONBUTTON2", "BONUSACTIONBUTTON3", "BONUSACTIONBUTTON4",
         "BONUSACTIONBUTTON5", "BONUSACTIONBUTTON6", "BONUSACTIONBUTTON7", "BONUSACTIONBUTTON8",
         "BONUSACTIONBUTTON9", "BONUSACTIONBUTTON10",
@@ -106,7 +108,7 @@ ns.keybindData.help = {
     commands = {
         INTERACTTARGET = "interact", STRAFELEFT = "strafe", STRAFERIGHT = "strafe",
         TOGGLEUI = "hide interface", SITORSTAND = "sit", TOGGLECHARACTER0 = "character",
-        NAMEPLATES = "nameplates", TARGETLASTHOSTILE = "last target", REPLY = "reply",
+        NAMEPLATES = "nameplates", TARGETLASTHOSTILE = "last target", REPLY = "reply", TOGGLEPINGLISTENER = "ping",
     },
 }
 

@@ -33,8 +33,8 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
-- **Questie** (with QuestieDB): quest givers and turn-ins on the map. LittleTurtle picks Blizzard objectives, so the game draws the objective areas. It also sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it.
-- **Baganator:** one bag window with search and an optional category view.
+- **Questie** (with QuestieDB): quest givers and turn-ins on the map. The LittleTurtle profile shows Questie icons and Blizzard objectives. It also sizes the text of Questie's quest tracker like the game's tracker, and takes the play buttons out of it.
+- **Baganator:** one bag window with search. LittleTurtle sets it up with categories, sorted when opened.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
 - **Forever Fishing:** one-button fishing, lure and gear handling, and a catch journal. It mutes music, ambience and dialogue while you fish. LittleTurtle sets them to 20% instead.
@@ -43,7 +43,7 @@ Use the CurseForge app so these are installed automatically.
 
 ## Good to know
 
-- **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie shows Blizzard objectives, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator still asks once which bag view you want.
+- **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie uses the LittleTurtle profile, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator's welcome window still opens once: close it.
 - **Location sharing:** one of those answers switches OpenMap's sharing on. OpenMap shares your position, class and level with your guild and with friends who use OpenMap. To switch it off: OpenMap's menu > More > Sharing > "Share where you are".
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
 - **Tooltip:** at your mouse it goes away as soon as you point elsewhere, where the game would fade it slowly. One switch in the options.
@@ -65,6 +65,9 @@ Use the CurseForge app so these are installed automatically.
 | `/lt share` | Offer your quests for this area to the party |
 | `/lt buttons` | List the minimap buttons the turtle button holds |
 | `/lt list` | Show which parts are switched on |
+
+OpenMap sends new pins and their notes to your party or raid and automatically adds pins they
+share. Turn either off under **Pins and quill** in OpenMap's menu.
 
 ## About this addon
 

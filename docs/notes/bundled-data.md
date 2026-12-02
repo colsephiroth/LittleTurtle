@@ -91,3 +91,15 @@
   own enum, so it should), that the bars appear when combat starts and go when it ends, and
   that an installed layout that was never edited still compares as untouched (the layout's
   measure, the first point under "Check first" in `CLAUDE.md`).
+
+
+## December 2 game settings
+
+Game settings sets the chosen targeting, camera, social, relaxed ping and audio options.
+Music and ambience are left alone during Forever Fishing's temporary mix and revisited on
+the next login outside it. Shared settings use the first account backup. Keybindings moves
+ping to mouse button 5 and handles another ping key as a displaced binding. Map marks manages
+the game's coordinate displays after OpenMap releases the world-map variables.
+
+The bundled OneForAll node-glow snapshot still belongs to that profile. Game settings enables
+the interact key directly. Test the interaction after changing OneForAll's node-glow setting.
