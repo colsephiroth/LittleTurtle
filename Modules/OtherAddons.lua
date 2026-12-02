@@ -293,6 +293,26 @@ local function SpokenSaved()
     return db
 end
 
+local function SpokenModule(name)
+    local db, why = SpokenSaved()
+    if not db then return nil, why end
+    local modules = db.profile.Modules
+    local settings = type(modules) == "table" and modules[name]
+    if type(settings) == "table" then return settings end
+    return nil, "absent"
+end
+
+local function SpokenSetting(name, apply)
+    return { id = "spoken." .. name,
+        read = function(settings) return settings[name] end,
+        write = function(settings, value)
+            if apply and apply(value) == false then return false end
+            settings[name] = value
+        end,
+        target = function() return Line("spokenPlayback", name) end,
+        open = function(_, _, claimed) return not claimed end }
+end
+
 ------------------------------------------------------------------------------------------------
 -- Forever Fishing: the other sounds while fishing
 --
@@ -323,6 +343,11 @@ local function FishingMix(db)
     if type(record) == "table" and next(record) ~= nil then return true end
     local addon = ForeverFishing
     return type(addon) == "table" and addon.soundFocusSession and true or false
+end
+
+function ns:IsFishingMixActive()
+    local db = ForeverFishingSaved()
+    return db ~= nil and FishingMix(db)
 end
 
 local function Level(value)
@@ -629,6 +654,75 @@ local PROMPTS = {
         },
     },
     {
+        key = "spoken.questPlayback", addon = "Spoken", label = "Spoken quest playback",
+        at = "login", setting = true, shared = true,
+        find = function()
+            local addon = type(VoiceOver) == "table" and VoiceOver.Addon
+            local db = type(addon) == "table" and addon.db
+            if type(db) == "table" and type(db.global) == "table" then return db.global end
+            return nil, "absent"
+        end,
+        things = { SpokenSetting("SkipHeardQuestLines", function(value)
+            local addon = VoiceOver.Addon
+            if type(addon.SetSkipsHeardQuestLines) == "function" then
+                return pcall(addon.SetSkipsHeardQuestLines, addon, value == true)
+            end
+        end) },
+    },
+    {
+        key = "spoken.places", addon = "Spoken", label = "Spoken places",
+        at = "login", setting = true,
+        find = function() return SpokenModule("Places") end,
+        things = {
+            SpokenSetting("showMapPanel", function(value)
+                local places = type(SpokenEnv) == "table" and rawget(SpokenEnv, "SpokenPlaces") or SpokenPlaces
+                if type(places) == "table" and type(places.SetMapPanelShown) == "function" then
+                    return pcall(places.SetMapPanelShown, places, value)
+                end
+            end),
+            SpokenSetting("autoplayExplored"),
+        },
+    },
+    {
+        key = "spoken.readables", addon = "Spoken", label = "Spoken book playback",
+        at = "login", setting = true,
+        find = function() return SpokenModule("Readables") end,
+        things = { SpokenSetting("stopOnClose") },
+    },
+    {
+        key = "spoken.lock", addon = "Spoken", label = "Spoken narrator lock",
+        at = "login", setting = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if db and type(db.profile.Frame) == "table" then return db.profile.Frame end
+            return nil, why or "absent"
+        end,
+        things = { SpokenSetting("LockFrame") },
+    },
+    {
+        key = "spoken.subtitle", addon = "Spoken", label = "Spoken subtitles", said = "subtitles above the cast bar",
+        at = "login", shared = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if db and type(SpokenEnv.Subtitle) == "table" then return db.global end
+            return nil, why or "absent"
+        end,
+        things = {
+            { id = "spoken.Subtitle",
+              read = function(global) return type(global.Layout) == "table" and global.Layout.Subtitle or nil end,
+              write = function(global, value)
+                  if type(global.Layout) ~= "table" then global.Layout = {} end
+                  global.Layout.Subtitle = value and { top = value.top, x = value.x } or nil
+              end,
+              target = function() return Line("spokenPlayback", "Subtitle") end,
+              open = function(_, live, claimed) return live == nil and not claimed end },
+        },
+        after = function()
+            local subtitle = SpokenEnv and SpokenEnv.Subtitle
+            if subtitle and subtitle.frame and type(subtitle.Place) == "function" then pcall(subtitle.Place, subtitle) end
+        end,
+    },
+    {
         key = "ff", addon = "Forever Fishing", label = "Forever Fishing's sound levels",
         at = "pass", shared = true, setting = true,
         find = ForeverFishingSaved,
@@ -709,6 +803,7 @@ end
 -- went through the game's variables and came back).
 local function Same(a, b)
     if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0005 end
+    if type(a) == "table" and type(b) == "table" then return ns.Fingerprint(a) == ns.Fingerprint(b) end
     return a == b
 end
 

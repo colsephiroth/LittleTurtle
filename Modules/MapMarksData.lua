@@ -19,6 +19,12 @@
 local _, ns = ...
 
 ns.mapMarks = {
+    coordinates = {
+        { "worldMapShowPlayerCoords", "0" },
+        { "worldMapShowCursorCoords", "0" },
+        { "minimapShowPlayerCoords", "0" },
+    },
+    guidance = { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true },
     -- Shortest Path Forever's town-services layer (ShortestPathForeverDB).
     shortestPath = {
         -- "Town service icons": "off", "capitals", "important" (capitals, plus trainers,
@@ -135,10 +141,30 @@ ns.mapMarks = {
     -- default). The owner, 2026-11-30: hidden, to match the bundled OneForAll profile, which has
     -- its Remove Fog off. This is the account's value; a character with its own choice ("Only for
     -- this character" in OpenMap's menu) keeps that.
+    -- The owner's own choices in OpenMap's menu, set for everyone (2026-12-02; the owner set them
+    -- by hand in game and asked for them as the setup): your arrow over every icon, the quest
+    -- badges of other zones off, no chat line about a newer OpenMap, new pins sent to the group
+    -- and the group's pins added, its coordinates off, other addons' icons resting while the map
+    -- zooms, the map fading to 80% while you move, softening and paper grain, the map reopening
+    -- on you at the zoom it was closed at, the places still to explore, its minimap button and
+    -- the sea chart round the world ("Responsive ocean & border").
+    -- This changed the owner's mind on four lines: playerArrowOnTop, allQuests and coords were
+    -- "left as the player has them" until then, and updateNotice was deliberately left alone.
+    -- pinsShareGroup and pinsGroupAdd share with other players: the pins a player drops, with
+    -- the note they typed, go to their party or raid, and the group's pins are added without
+    -- asking. That has to stay disclosed (the help page, the options tooltip, the README, the
+    -- CurseForge description), like "Share where you are".
+    -- `marker`: OpenMap forces that setting off once for every save that is not new, and
+    -- remembers that it did in this key (its mod.Migrate, 0.8.15). A new install skips that, so
+    -- at its second login the value LittleTurtle wrote would be undone: the marker is written
+    -- as true with the value. `unset`: OpenMap has no default for the setting and reads a
+    -- missing one as this; a line without `unset` whose setting is missing is one this version
+    -- of OpenMap does not have, and is skipped.
+    -- coords: while OpenMap's coordinates are on it holds two of the game's own coordinate
+    -- settings off. `coordinates` further down switches the game's off for good, after this.
     -- Not listed, and so left as the player has them: friends on the map, party and raid
-    -- members, your own arrow, the coordinates and its map pins (nobody else draws those), the
-    -- zone levels in its hover text (OneForAll's own stand back for them by themselves), the
-    -- quest-log badges from every zone (the game's own, under the game's own setting), its
+    -- members, whether your own arrow shows, its map pins themselves (nobody else draws those),
+    -- the zone levels in its hover text (OneForAll's own stand back for them by themselves), its
     -- routes, and its townsfolk and rare mobs (off until the player switches them on).
     openMap = {
         { "flight", false, "flight masters" },
@@ -147,6 +173,19 @@ ns.mapMarks = {
         { "guild", false, "guild members" },     -- its zone badges and dots: OneForAll draws the dots
         { "icons", true, "dungeon and raid entrances" },
         { "unexplored", "hide", "unexplored areas" },
+        { "playerArrowOnTop", true, "your arrow over every icon" },
+        { "allQuests", false, "quests from every zone" },
+        { "updateNotice", false, "its line about a newer OpenMap" },
+        { "pinsShareGroup", true, "new pins sent to your group" },
+        { "pinsGroupAdd", true, "your group's pins added" },
+        { "coords", false, "its coordinates" },
+        { "zoomHidePins", true, "other addons' icons resting while zooming", marker = "zoomHidePinsOff" },
+        { "moveFade", 0.8, "the fade while moving" },
+        { "soften", true, "softening and paper grain", marker = "softenOff" },
+        { "reopenView", "zoom", "reopening on you at the same zoom", unset = "player" },
+        { "explore", true, "places to explore" },
+        { "minimapButton", true, "its minimap button" },
+        { "chart", true, "the ocean and border" },
     },
 
     -- Questie's quest icons on the world map: the frame levels they are raised to, so that they

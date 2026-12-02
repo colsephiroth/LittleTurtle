@@ -92,7 +92,7 @@ local NAMES = { -- as players are told of them; the first is "Shortest Path Fore
 }
 local M = ns:NewModule("MapMarks", {
     title = "Map marks",
-    desc = "One addon draws each kind of mark on the map, the minimap and nameplates, so nothing shows twice. Off: every addon is set as you had it before.",
+    desc = "OpenMap sends new pins and notes to your party or raid and adds group pins. Change it under Pins and quill. Off: settings go back to how they were before.",
     defaultEnabled = true,
 })
 
@@ -856,12 +856,24 @@ local function RefreshOpenMap(db)
         -- UI, or failed to start) there is no knowing what it shows.
         return db.enabled == false
     end
+    -- Its minimap button does not wait for the map: the function its own menu runs for that
+    -- switch shows or hides the button as the setting says (a plain function, not a method).
+    local launcher = true
+    if type(map.RefreshLauncher) == "function" then launcher = (pcall(map.RefreshLauncher)) end
     local stitch = addon.MapStitch
     if type(stitch) ~= "table" or type(stitch.IsBuilt) ~= "function" then return false end
     local okBuilt, built = pcall(stitch.IsBuilt)
     if not okBuilt then return false end
-    if not built then return true end
-    return (pcall(map.Refresh, map))
+    if not built then return launcher end
+    return (pcall(map.Refresh, map)) and launcher
+end
+
+-- A setting as OpenMap reads it: one it keeps no default for (`unset` in the data file) counts
+-- as that value while nothing is stored. Nil for a setting this version of OpenMap does not have.
+local function OpenMapStored(db, line)
+    local value = db[line[1]]
+    if value == nil then value = line.unset end
+    return value
 end
 
 local function ApplyOpenMap(store, force)
@@ -885,10 +897,18 @@ local function ApplyOpenMap(store, force)
     for _, line in ipairs(ns.mapMarks.openMap) do
         local key, target = line[1], line[2]
         wanted["om." .. key] = true
-        if db[key] == nil then
+        local stored = OpenMapStored(db, line)
+        if stored == nil then
             unknown[#unknown + 1] = line[3] -- a setting this version of OpenMap does not have
         else
-            ledger:Manage(how, "om." .. key, OpenMapValue(db[key], target), target, Write(key), backup, key)
+            ledger:Manage(how, "om." .. key, OpenMapValue(stored, target), target, Write(key), backup, key)
+            -- OpenMap switches this setting off once for every save that is not new, and notes
+            -- that under `marker`. A new install has no such note, so its second login would
+            -- undo the value: the note is written with it. It is OpenMap's own bookkeeping, not
+            -- a setting: nothing is saved for it and it is not taken back.
+            if line.marker and target == true and db[key] == true and db[line.marker] ~= true then
+                db[line.marker] = true
+            end
         end
     end
     for _, id in ipairs(ledger:Ids()) do
@@ -918,6 +938,146 @@ local function RestoreOpenMap(store)
     end
     if changed and not RefreshOpenMap(db) then WantReload() end
     store.openmap = nil
+    return true
+end
+
+-- OpenMap temporarily holds the two world-map CVars at zero. Read its copy while it owns
+-- them, and write the game's CVars only after its refresh releases them.
+local function HeldCoordinates()
+    local saved = type(OpenMapCharDB) == "table" and OpenMapCharDB[OPENMAP_MODULE]
+    return type(saved) == "table" and type(saved.cvars) == "table" and saved.cvars or {}
+end
+
+local function CoordinateValue(name)
+    local get = C_CVar and C_CVar.GetCVar or GetCVar
+    if not get then return end
+    local ok, value = pcall(get, name)
+    if ok and value ~= nil then return tostring(value) end
+end
+
+local function WriteCoordinate(name, value)
+    local set = C_CVar and C_CVar.SetCVar or SetCVar
+    if not set then return false end
+    local ok, result = pcall(set, name, value)
+    return ok and result ~= false
+end
+
+local function ApplyCoordinates(store, force, previous)
+    local ledger = ns:Ledger(KEY, true)
+    local backup = store.coordinates or {}
+    local held, waiting = HeldCoordinates(), false
+    for _, line in ipairs(ns.mapMarks.coordinates or {}) do
+        local name, target = line[1], line[2]
+        if held[name] ~= nil then
+            waiting = true
+        else
+            local live = CoordinateValue(name)
+            if live ~= nil then
+                local alreadySaved = backup[name] ~= nil
+                local result = ledger:Manage(ledger:How(force), "coords." .. name, live, target,
+                    function(value) return WriteCoordinate(name, value) end, backup, name)
+                if result == "set" and not alreadySaved and previous[name] ~= nil then
+                    backup[name] = tostring(previous[name])
+                end
+            end
+        end
+    end
+    store.coordinates = next(backup) and backup or nil
+    return waiting
+end
+
+local function TrackerHost()
+    local host = type(ForeverCore) == "table" and ForeverCore.TrackerHost or ForeverTrackerHost
+    if type(host) == "table" and type(host.GetSettings) == "function" then
+        local ok, settings = pcall(host.GetSettings)
+        if ok and type(settings) == "table" then return host, settings end
+    end
+end
+
+local function TrackerPosition(settings)
+    if type(settings.x) == "number" and type(settings.y) == "number" then
+        return { x = settings.x, y = settings.y }
+    end
+    return { placement = settings.placement, attached = settings.attached ~= false }
+end
+
+local function WriteTrackerPosition(host, position)
+    if position.x ~= nil then
+        return type(host.SavePosition) == "function" and pcall(host.SavePosition, position.x, position.y)
+    elseif position.placement and type(host.SetPlacement) == "function" then
+        return pcall(host.SetPlacement, position.placement)
+    elseif type(host.SetAttached) == "function" then
+        return pcall(host.SetAttached, position.attached)
+    end
+    return false
+end
+
+local function ApplyGuidance(db, store, force)
+    local data = ns.mapMarks.guidance
+    if not data then return end
+    local ledger = ns:Ledger(KEY, true)
+    local backup, how = store.guidance or {}, ledger:How(force)
+    if db.arrowLabel ~= nil then
+        ledger:Manage(how, "guide.arrow", db.arrowLabel, data.arrowLabel, function(value)
+            if not SetShortestPath(db, "arrowLabel", value) then WantReload() end
+        end, backup, "arrow")
+    end
+    local host, settings = TrackerHost()
+    if host then
+        if type(host.SavePosition) == "function" and (host.SetPlacement or host.SetAttached) then
+            ledger:Manage(how, "guide.position", TrackerPosition(settings), data.tracker, function(value)
+                return WriteTrackerPosition(host, value)
+            end, backup, "position")
+        end
+        if type(host.SetLocked) == "function" then
+            ledger:Manage(how, "guide.locked", settings.locked == true, data.locked, function(value)
+                return pcall(host.SetLocked, value)
+            end, backup, "locked")
+        end
+    end
+    store.guidance = next(backup) and backup or nil
+end
+
+local function RestoreGuidance(store)
+    local backup = store.guidance
+    if not backup then return true end
+    local db, host, settings = ShortestPath(), TrackerHost()
+    local ledger = ns:Ledger(KEY, true)
+    if backup.arrow ~= nil then
+        if not db then return false, "it is not loaded" end
+        ledger:Release("guide.arrow", db.arrowLabel, function(value)
+            if not SetShortestPath(db, "arrowLabel", value) then WantReload() end
+        end, backup, "arrow")
+    end
+    if backup.position or backup.locked ~= nil then
+        if not host then return false, "the journey tracker is not available" end
+        if ledger:Release("guide.position", TrackerPosition(settings), function(value)
+            return WriteTrackerPosition(host, value)
+        end, backup, "position") == "failed" then return false, "could not restore the tracker position" end
+        if ledger:Release("guide.locked", settings.locked == true, function(value)
+            return type(host.SetLocked) == "function" and pcall(host.SetLocked, value)
+        end, backup, "locked") == "failed" then return false, "could not restore the tracker lock" end
+    end
+    store.guidance = nil
+    return true
+end
+
+local function RestoreCoordinates(store)
+    local backup = store.coordinates
+    if not backup then return true end
+    local held = HeldCoordinates()
+    for name, old in pairs(backup) do
+        if held[name] ~= nil then
+            if tostring(held[name]) == "0" then held[name] = old end
+        else
+            local current = CoordinateValue(name)
+            if current == nil or (current == "0" and not WriteCoordinate(name, old)) then
+                return false, "could not restore " .. name
+            end
+        end
+        backup[name] = nil
+    end
+    store.coordinates = nil
     return true
 end
 
@@ -1301,6 +1461,8 @@ function M:Apply(state, force)
     end
     local store = Store(true)
     local parts, earlier = {}, state.parts or {}
+    local previousCoordinates = {}
+    for name, value in pairs(HeldCoordinates()) do previousCoordinates[name] = value end
 
     -- Shortest Path first: if its marks can't be switched on, the other sources stay as they
     -- are. What a first try had already changed in Shortest Path is put back; a later try that
@@ -1314,6 +1476,7 @@ function M:Apply(state, force)
         end
         return false, ("Shortest Path's town marks couldn't be switched on (%s), so the other marks were left as they are"):format(parts.shortestpath[2])
     end
+    ApplyGuidance(db, store, force)
     parts.tracking = Run(ApplyTracking, state.backup, force)
     parts.questie = Run(ApplyQuestie, store, force)
     -- Questie's nameplate icons: without Questie there is no part for them (the line above has
@@ -1323,6 +1486,7 @@ function M:Apply(state, force)
     -- OpenMap is optional: while it is not loaded there is no part for it, and nothing is said.
     local openmap = Run(ApplyOpenMap, store, force)
     if openmap[1] ~= "absent" then parts.openmap = openmap end
+    local coordsWaiting = ApplyCoordinates(store, force, previousCoordinates)
     -- A part that failed before it changed anything was not set for the account.
     for _, name in ipairs({ "questie", "nameplates", "openmap" }) do
         if parts[name] and parts[name][1] == "failed" and not before[name] and store[name] and next(store[name]) == nil then
@@ -1350,6 +1514,10 @@ function M:Apply(state, force)
     self:QuestOrder(true) -- Questie's quest icons over the other marks; nothing saved, no part
 
     local note = Note(parts)
+    if coordsWaiting then
+        local waiting = "the game's map coordinates follow after OpenMap releases them"
+        note = note and (note .. "; " .. waiting) or waiting
+    end
     local message = "town marks now come from Shortest Path, on the map and the minimap, and the same marks are off everywhere else."
     if note then
         message = message .. " Except: " .. note .. "."
@@ -1420,6 +1588,7 @@ function M:Restore(state)
     -- The other sources come back before Shortest Path's marks go.
     local store = Store()
     if store then
+        Part("openmap", RestoreCoordinates, store)
         Part("openmap", RestoreOpenMap, store)
         Part("oneforall", RestoreOneForAll, store)
         Part("nameplates", RestoreNameplates, store)
@@ -1427,14 +1596,15 @@ function M:Restore(state)
     end
     Part("tracking", RestoreTracking, state.backup or {})
     if store then
+        Part("shortestpath", RestoreGuidance, store)
         Part("shortestpath", RestoreShortestPath, store)
         Tidy()
     end
 
-    ns:Forget(KEY) -- the account's parts are no longer LittleTurtle's
     if #stuck > 0 then
         return false, "these could not be set back: " .. table.concat(stuck, ", ")
     end
+    ns:Forget(KEY) -- the account's parts are no longer LittleTurtle's
     return true, "the marks on the map and the minimap are drawn as they were before."
 end
 
@@ -1451,6 +1621,11 @@ function M:Surroundings()
     if Tracking() then around[#around + 1] = "tracking" end
     if type(OneForAllDB) == "table" then around[#around + 1] = "oneforall:" .. OneForAllProfile() end
     if OpenMapSettings() then around[#around + 1] = "openmap" end
+    if TrackerHost() then around[#around + 1] = "journey-tracker" end
+    for _, line in ipairs(ns.mapMarks.coordinates or {}) do
+        local name = line[1]
+        if HeldCoordinates()[name] ~= nil then around[#around + 1] = name .. ":held" end
+    end
     for _, mark in ipairs(ns.mapMarks.oneForAllWithOpenMap) do
         if store and OpenMapDraws(store, state and state.parts and state.parts.openmap, mark.openMap) then
             around[#around + 1] = "draws:" .. mark.openMap
@@ -1579,6 +1754,14 @@ function M:Describe(state)
     if mapOn and not entrances then lines[#lines + 1] = "- The map itself: OpenMap" end
     lines[#lines + 1] = "- Everything else: OneForAll"
     local blocks = { table.concat(lines, "\n") }
+    local map = OpenMapSettings()
+    if mapOn and map and (map.pinsShareGroup == true or map.pinsGroupAdd == true) then
+        local sharing = {}
+        if map.pinsShareGroup then sharing[#sharing + 1] = "- New pins and their notes go to your party or raid." end
+        if map.pinsGroupAdd then sharing[#sharing + 1] = "- Pins from your group are added automatically." end
+        sharing[#sharing + 1] = "- Switch these off under OpenMap menu > Pins and quill."
+        blocks[#blocks + 1] = table.concat(sharing, "\n")
+    end
 
     -- Applied, and what it can't do without has gone since: the town marks are missing.
     local missing = self:Missing()
@@ -1627,7 +1810,7 @@ function M:Describe(state)
         end
     end
     if failed then unset[#unset + 1] = "/lt mapmarks tries again." end
-    blocks[#blocks + 1] = ns.Listed("Not set:", unset, 6)
+    blocks[#blocks + 1] = ns.Listed("Not set:", unset, mapOn and map and (map.pinsShareGroup or map.pinsGroupAdd) and 2 or 6)
 
     -- What the player has changed by hand since, which is left as they have it: named by its addon.
     local own = self:Own()
