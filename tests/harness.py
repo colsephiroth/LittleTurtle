@@ -8348,6 +8348,10 @@ do
     trackerShowOnlyCurrentZoneQuests = true, hideCompletedQuestObjectives = true, trackerColorObjectives = "whiteAndGreen", trackerSortObjectives = "byProximity",
     sizerHidden = true, trackerShowQuestFocusButtons = false, trackerShowPlayButtons = false, trackerFadeMinMaxButtons = true,
     trackerFontSizeQuest = 12, trackerFontSizeObjective = 12, trackerFontSizeHeader = 14, trackerQuestPadding = 8, trackerHeightRatio = 0.60, trackerWidthRatio = 0.15 }
+  do -- the data file has exactly these, and Questie's own coordinates at the minimap, which are off by default and stay off
+    local bundled = copy(wanted); bundled.minimapCoordinatesEnabled = false
+    identical(ns.otherAddons.questieProfile, bundled, "the profile's values in the data file: what was asked for, and nothing that must not be bundled")
+  end
   local fromMarks = { lowLevelStyle = 2 }   -- (and the nameplate icons, where OneForAll draws its own: further down)
   local pinsOff = { "Flight Master", "Innkeeper", "Mailbox" }
   local neverSet = { "TrackerLocation", "ldbDisplayText", "minimap", "tutorialShowRunesDone", "TrackerWidth", "TrackerHeight" }
