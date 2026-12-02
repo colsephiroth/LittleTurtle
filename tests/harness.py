@@ -422,13 +422,25 @@ local function barBit(name) local n = tonumber(tostring(name):match("^PROXY_SHOW
 -- whether it is shown, `mapButtonRefreshes` how often the callback ran.
 spfSetting = true; painted = {}
 local SPF_LEVEL, SPF_BUTTON = "ShortestPathForever_townServices", "ShortestPathForever_nearbyMapButton"
+-- Its "Arrow label" is a game Setting as well ("distance", "time" or "both"; UI/Settings.lua,
+-- 1.51.4), whose callback redraws the arrow: `arrowLabels` counts that. spfArrowSetting = false:
+-- a Shortest Path that has not registered it.
+local SPF_ARROW = "ShortestPathForever_arrowLabel"
+spfArrowSetting, arrowLabels = true, 0
 function Settings.GetSetting(name)
+  if name == SPF_ARROW then return ShortestPathForeverDB and spfSetting and spfArrowSetting and { name = name } or nil end
   if name == SPF_LEVEL then return ShortestPathForeverDB and spfSetting and { name = name } or nil end
   if name == SPF_BUTTON then return ShortestPathForeverDB and spfSetting and spfButtonSetting and { name = name } or nil end
   if proxyBars and barBit(name) then return { name = name } end
 end
 function Settings.GetValue(name) local bit = barBit(name) return tonumber(me.cvars.enableMultiActionBars) % (bit * 2) >= bit end
 function Settings.SetValue(name, value)
+  if name == SPF_ARROW then
+    assert(ShortestPathForeverDB and spfSetting and spfArrowSetting, "there is no setting named "..name)
+    assert(value == "distance" or value == "time" or value == "both", "the arrow label is one of three")
+    if ShortestPathForeverDB.arrowLabel ~= value then ShortestPathForeverDB.arrowLabel = value; arrowLabels = arrowLabels + 1 end
+    return
+  end
   if name == SPF_BUTTON then
     assert(ShortestPathForeverDB and spfSetting and spfButtonSetting, "there is no setting named "..name)
     assert(type(value) == "boolean", "the button is a switch")
@@ -1643,7 +1655,7 @@ do
     { "Modifier keys [Change]", "Pick the key you hold for each action bar: none, Ctrl, Shift or Alt." },
     { "Game settings", "Shows action bars 2 and 3 and turns on handy options such as auto-loot. Off: the values you had before come back." },
     { "Quest and vendor helpers", "Sets up the OneForAll addon: it accepts and turns in quests, sells junk and repairs. Off: back to the profile you had before." },
-    { "Map marks", "OpenMap sends new pins and notes to your party or raid and adds group pins. Change it under Pins and quill. Off: settings go back to how they were before." },
+    { "Map marks", "One addon draws each kind of mark, so nothing shows twice. OpenMap then sends the pins you drop to your group and adds theirs. Off: every addon is as you had it before." },
     -- (the one switch that makes an addon send something to other players says so where it is flipped)
     { "Other addons' setup", "Answers the other addons' first-time questions for you. OpenMap then shares where you are with guild and friends. Off: they are as you had them before." },
     { "Minimap buttons" },
@@ -4346,8 +4358,8 @@ do
   table.insert(toCome, 9, "- Dungeon entrances: OneForAll"); table.insert(toCome, 10, "- The map itself: OpenMap")
   reads(w.body._text, toCome, "OpenMap is there and its part is to come: OneForAll still draws the entrances")
   local withMap = marksPage(); table.insert(withMap, #withMap, "- Dungeon entrances and the map itself: OpenMap")
-  for _, line in ipairs({ "", "- New pins and their notes go to your party or raid.",
-    "- Pins from your group are added automatically.", "- Switch these off under OpenMap menu > Pins and quill." }) do
+  for _, line in ipairs({ "", "OpenMap sends your pins and their notes to your group, and adds theirs.",
+    "- Switch it off: OpenMap's menu > More > Sharing." }) do
     withMap[#withMap + 1] = line
   end
   -- /lt oneforall meanwhile: OpenMap's part is not set, so the entrances stay the profile's
@@ -4690,7 +4702,7 @@ do
   world.addons.ShortestPathForever = nil; ShortestPathForeverDB = nil
   local worst = helpPage("Map marks")
   assert(begins(worst, "|cffffd100Couldn't be brought up to date: this did not work") and worst:find("...|r\n- /lt mapmarks tries again.\n\n|cffffd100The town marks are missing: this needs Shortest Path.|r\n- Enable it again, or switch Map marks off.\n\nOne addon draws", 1, true)
-    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- and 4 more\n\n", 1, true)
+    and worst:find("\n\nNot set:\n- Minimap tracking: failed (this did not work at all and...).\n- Questie: failed (this did not work at all and...).\n- and 3 more\n- /lt mapmarks tries again.\n\n", 1, true)
     and worst:find("\n\nLeft as you have it:\n- Your changes in Shortest Path, the game's minimap tracking, Questie, OneForAll and OpenMap.\n- Unexplored areas stay shown: this character's own OpenMap choice.", 1, true)
     and worst:sub(-15) == "OpenMap choice.", worst)
   fits("everything gone wrong at once")
@@ -5079,33 +5091,133 @@ do
   some[9] = questIcon({ kind = "complete" }); assert(some[9]:GetName() == "QuestieFrame10")
   lt("restore mapmarks"); assert(#errors == 0); identical(levels(some), { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036, 2056 })
   marksWorld(withOpenMap); login("Aly")
-  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("OpenMap sends new pins and notes to your party or raid", 1, true), "the switch's tooltip")
+  assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true) and ns.modules.MapMarks.desc:find("OpenMap then sends the pins you drop to your group and adds theirs", 1, true), "the switch's tooltip: what it does, and what OpenMap then sends")
+  -- The game's own coordinates, and Shortest Path's guidance (the owner's list, 2026-12-02) -------
+  -- "coordinates -> disabled (in all applicable addons/settings)": the game's three settings go
+  -- to "0". OpenMap holds two of them at "0" itself while its own coordinates show, and keeps
+  -- the player's values aside: they are written after OpenMap has let go, so that what is saved
+  -- is the player's value and not OpenMap's "0".
+  -- Shortest Path: the arrow's label "both", and the journey tracker of the Forever addons loose
+  -- at the top left and locked, through the tracker's own functions (a value written into its
+  -- store is undone when the Forever addons reconcile their copies at login).
   do
-    marksWorld(withOpenMap); LittleTurtleDB = copy(onlyMarks)
     local player, cursor, minimap = "worldMapShowPlayerCoords", "worldMapShowCursorCoords", "minimapShowPlayerCoords"
-    world.cvars[player], world.cvars[cursor], world.cvars[minimap] = "1", "0", "1"
-    login("Aly", { wait = false })
-    assert(world.cvars[player] == "0" and OpenMapCharDB.worldmap.cvars[player] == "1", "OpenMap starts by holding the game's coordinates")
-    world.spf.arrowLabel = "distance"
-    local tracker = { placement = "under", attached = true, locked = false }
-    ForeverTrackerHost = {
-      GetSettings = function() return tracker end,
-      SavePosition = function(x, y) tracker.x, tracker.y, tracker.attached = x, y, false end,
-      SetPlacement = function(placement) tracker.placement, tracker.x, tracker.y, tracker.attached = placement, nil, nil, true end,
-      SetLocked = function(value) tracker.locked = value end,
-    }
-    runTimers()
-    assert(OpenMapDB.worldmap.coords == false and OpenMapCharDB.worldmap.cvars[player] == nil,
-      ("OpenMap coordinates: %s / held %s / refreshes %d / reason %s / errors %s"):format(tostring(OpenMapDB.worldmap.coords),
-        tostring(OpenMapCharDB.worldmap.cvars[player]), openMapRefreshes, tostring(st("mapmarks").reason), table.concat(errors, " | ")))
-    assert(world.cvars[player] == "0" and world.cvars[cursor] == "0" and world.cvars[minimap] == "0",
-      ("coordinate values: %s / %s / %s (%s)"):format(world.cvars[player], world.cvars[cursor], world.cvars[minimap], tostring(st("mapmarks").reason)))
-    identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "the original game values, before OpenMap held them")
-    assert(tracker.x == 0 and tracker.y == 0 and tracker.locked and world.spf.arrowLabel == "both")
+    local function coords() return { world.cvars[player], world.cvars[cursor], world.cvars[minimap] } end
+    local function held() return OpenMapCharDB and OpenMapCharDB.worldmap.cvars or {} end
+    -- the journey tracker (ForeverCore's TrackerHost, 1.51.4): plain functions; GetSettings hands
+    -- out its settings, and here a copy of them, so that only its own functions change anything
+    local tracker, calls
+    local function host()
+      tracker, calls = tracker or { placement = "under", attached = true, locked = false, scale = 1 }, { save = 0, place = 0, lock = 0 }
+      return {
+        GetSettings = function(...) assert(select("#", ...) == 0, "host.GetSettings()") return copy(tracker) end,
+        SavePosition = function(x, y) assert(type(x) == "number" and type(y) == "number", "host.SavePosition(x, y)") calls.save = calls.save + 1; tracker.x, tracker.y, tracker.attached = x, y, false end,
+        SetPlacement = function(value) assert(value == "under" or value == "left", "host.SetPlacement(place)") calls.place = calls.place + 1; tracker.placement, tracker.x, tracker.y, tracker.attached = value, nil, nil, value == "under" end,
+        SetAttached = function(value) calls.place = calls.place + 1; tracker.placement, tracker.x, tracker.y, tracker.attached = value and "under" or "left", nil, nil, value and true or false end,
+        SetLocked = function(value) assert(type(value) == "boolean", "host.SetLocked(true or false)") calls.lock = calls.lock + 1; tracker.locked = value end,
+      }
+    end
+    -- o.map = false: without OpenMap. The player has their own coordinates: on the map for
+    -- themselves, off for the cursor, on at the minimap. The arrow's label is Shortest Path's default.
+    local function guideWorld(o)
+      o = o or {}
+      marksWorld(o.map == false and everything or withOpenMap); LittleTurtleDB = copy(onlyMarks)
+      if o.map == false then world.addons.OpenMap = nil end
+      world.cvars[player], world.cvars[cursor], world.cvars[minimap] = "1", "0", "1"
+      tracker = nil; ForeverCore, ForeverTrackerHost = { TrackerHost = host() }, nil
+      arrowLabels = 0
+    end
+    local function first(o) login("Aly", { wait = false }); world.spf.arrowLabel = "distance"; if o then o() end runTimers() end
+    local function marksLines() local n = 0 for _, text in ipairs(chat) do if text:find("Map marks", 1, true) then n = n + 1 end end return n end
+    identical(data().coordinates, { { player, "0" }, { cursor, "0" }, { minimap, "0" } }, "the game's three coordinate settings, off")
+    identical(data().guidance, { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true }, "Shortest Path's guidance")
+
+    -- With OpenMap, its map built: it holds the player's "1" aside at login
+    guideWorld(); first(function() assert(world.cvars[player] == "0" and held()[player] == "1" and held()[cursor] == nil, "(OpenMap holds the two while its own coordinates show)") end)
+    assert(OpenMapDB.worldmap.coords == false and next(held()) == nil, "OpenMap's coordinates are off, and it has let go")
+    identical(coords(), { "0", "0", "0" }, "the game's coordinates are off, all three")
+    identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "saved: the player's own values, not OpenMap's 0; nothing for the one that was off already")
+    assert(marksLines() == 1 and not said("coordinates follow") and ns.reloadNeeded == false, "one line, nothing about waiting: "..table.concat(chat, " | "))
+    -- the arrow's label through the game's Setting, the tracker through its own functions, once each
+    assert(world.spf.arrowLabel == "both" and arrowLabels == 1, "the arrow's label, through its Setting")
+    assert(tracker.x == 0 and tracker.y == 0 and tracker.attached == false and tracker.locked == true and calls.save == 1 and calls.lock == 1 and calls.place == 0, "the tracker loose at the top left and locked, through its own functions")
+    identical(store().guidance, { arrow = "distance", position = { placement = "under", attached = true }, locked = false }, "what was there is saved")
+    assert(world.spf.onlyMyProfessions == false, "'only my professions' is not set (the owner, 2026-12-02)")
+    -- the next login: nothing again
+    login("Aly"); assert(#chat == 0 and calls.save == 1 and calls.lock == 1 and arrowLabels == 1 and next(held()) == nil, "nothing at the next login: "..table.concat(chat, " | ")); identical(coords(), { "0", "0", "0" })
+    -- a second character: the account's backup stays the first one's
+    login("Bo"); identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "a second character does not save LittleTurtle's 0 as what was there"); assert(calls.save == 1 and calls.lock == 1)
+    -- changed by hand since: the map's coordinates on again, the tracker dragged and unlocked. A later LittleTurtle leaves all of it
+    world.cvars[player] = "1"; tracker.x, tracker.y, tracker.locked = 40, -80, false; world.spf.arrowLabel = "time"; logout()
+    newVersion = function(ns) ns.mapMarks.guidance.tracker = { x = 10, y = -10 }; ns.mapMarks.openMap[1][3] = "flight masters!" end
+    login("Aly")
+    assert(world.cvars[player] == "1" and tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and calls.save == 1 and calls.lock == 1, "what the player changed by hand is left")
+    local own = LittleTurtleDB.account.theirs.mapmarks
+    assert(own["coords."..player] and own["guide.position"] and own["guide.locked"] and own["guide.arrow"], "and remembered as theirs")
+    newVersion = nil
+    -- switched off: what is still LittleTurtle's goes back, what the player changed stays
     lt("restore mapmarks")
-    assert(OpenMapDB.worldmap.coords == true and world.cvars[minimap] == "1" and OpenMapCharDB.worldmap.cvars[player] == "1")
-    assert(tracker.x == nil and tracker.y == nil and not tracker.locked and world.spf.arrowLabel == "distance")
-    ForeverTrackerHost = nil
+    identical(coords(), { "0", "0", "1" }, "off: the minimap's coordinates are back; the map's, which the player had switched on, are OpenMap's to hold again")
+    assert(OpenMapDB.worldmap.coords == true and held()[player] == "1", "OpenMap's own coordinates are back on, and it holds the player's value again")
+    assert(tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and store() == nil and #errors == 0, "the tracker and the label the player changed are left")
+
+    -- untouched, then switched off: everything back as it was
+    guideWorld(); first(); lt("restore mapmarks")
+    assert(OpenMapDB.worldmap.coords == true and held()[player] == "1" and world.cvars[minimap] == "1" and world.cvars[cursor] == "0", "off: the coordinates as before, in OpenMap's hold")
+    assert(tracker.placement == "under" and tracker.x == nil and tracker.attached == true and tracker.locked == false and calls.place == 1 and calls.lock == 2 and world.spf.arrowLabel == "distance", "the tracker back under the quest tracker, unlocked; the label back")
+    assert(store() == nil and (LittleTurtleDB.account.ours or {}).mapmarks == nil and #errors == 0)
+    logout(); identical(coords(), { "1", "0", "1" }, "and at logout OpenMap gives the game its values back")
+
+    -- OpenMap's map is not built yet: it does not let go now. The two it holds wait, the
+    -- minimap's is written; the next login, with OpenMap's coordinates off, finishes it.
+    guideWorld(); openMapBuilt = false; first()
+    assert(OpenMapDB.worldmap.coords == false and held()[player] == "1" and world.cvars[minimap] == "0", "OpenMap still holds: nothing is written over its hold")
+    identical(store().coordinates, { [minimap] = "1" }, "and its 0 is not saved as the player's")
+    assert(marksLines() == 1 and said("the game's map coordinates follow after OpenMap releases them"), table.concat(chat, " | "))
+    logout(); assert(world.cvars[player] == "1", "(OpenMap gives the value back at logout)")
+    openMapBuilt = true; login("Aly")
+    identical(coords(), { "0", "0", "0" }, "the next login: off"); identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "with the player's value saved")
+    assert(marksLines() <= 1 and next(held()) == nil, table.concat(chat, " | "))
+    login("Aly"); assert(#chat == 0, "and then nothing more")
+
+    -- Without OpenMap: written at once
+    guideWorld({ map = false }); first()
+    identical(coords(), { "0", "0", "0" }, "without OpenMap"); identical(store().coordinates, { [player] = "1", [minimap] = "1" })
+    lt("restore mapmarks"); identical(coords(), { "1", "0", "1" }, "and back")
+    -- a client without one of the settings: the others are set, no error
+    guideWorld({ map = false }); world.cvars[minimap] = nil; first()
+    assert(world.cvars[player] == "0" and world.cvars[minimap] == nil and store().coordinates[minimap] == nil and #errors == 0, "a setting this client does not have")
+
+    -- The tracker the player had dragged before LittleTurtle came: that place is what comes back
+    guideWorld({ map = false }); tracker = { placement = "under", attached = false, x = 300, y = -200, locked = true }; ForeverCore.TrackerHost = host(); first()
+    assert(tracker.x == 0 and tracker.y == 0 and calls.save == 1 and calls.lock == 0, "from a dragged place; it was locked already")
+    identical(store().guidance, { arrow = "distance", position = { x = 300, y = -200 } }, "the dragged place is saved; nothing for the lock")
+    lt("restore mapmarks"); assert(tracker.x == 300 and tracker.y == -200 and tracker.locked == true and calls.save == 2, "and comes back")
+    -- the older global of the Forever addons, and a tracker without some of its functions
+    guideWorld({ map = false }); ForeverTrackerHost, ForeverCore = ForeverCore.TrackerHost, nil; first()
+    assert(tracker.x == 0 and tracker.locked == true, "the tracker by its other name")
+    guideWorld({ map = false }); ForeverCore.TrackerHost.SetLocked = nil; first()
+    assert(tracker.x == 0 and tracker.locked == false and store().guidance.locked == nil and #errors == 0, "a tracker without SetLocked: its place only")
+    guideWorld({ map = false }); ForeverCore.TrackerHost.SavePosition = nil; first()
+    assert(tracker.x == nil and tracker.locked == true and store().guidance.position == nil and #errors == 0, "a tracker without SavePosition: its lock only")
+    guideWorld({ map = false }); ForeverCore.TrackerHost.GetSettings = function() error("no") end; first()
+    assert(tracker.x == nil and tracker.locked == false and world.spf.arrowLabel == "both" and st("mapmarks").status == "applied" and #errors == 0, "a tracker that can't be read: the label only")
+    guideWorld({ map = false }); ForeverCore = nil; first()
+    assert(world.spf.arrowLabel == "both" and st("mapmarks").status == "applied" and #errors == 0, "no tracker at all")
+    -- a Shortest Path without the label, and one that has not registered its Setting
+    guideWorld({ map = false }); login("Aly", { wait = false }); runTimers()
+    assert(world.spf.arrowLabel == nil and store().guidance.arrow == nil, "a Shortest Path without an arrow label is not given one")
+    guideWorld({ map = false }); spfArrowSetting = false; first()
+    assert(world.spf.arrowLabel == "both" and arrowLabels == 0 and ns.reloadNeeded == true, "without its Setting: written into its table, and a reload is wanted"); spfArrowSetting = true
+
+    -- A record of v2 (no ledger): the coordinates and the guidance are new to it, saved and set
+    guideWorld(); newVersion = asV2; first(); logout(); legacy(); newVersion = nil
+    world.cvars[player] = "1"   -- (v2 did not touch them)
+    assert(store().coordinates == nil and store().guidance == nil and tracker.x == nil, "(v2 set none of this)")
+    login("Aly")
+    identical(coords(), { "0", "0", "0" }, "v2: the coordinates follow at the next login"); identical(store().coordinates, { [player] = "1", [minimap] = "1" })
+    assert(tracker.x == 0 and tracker.locked == true and marksLines() <= 1 and #errors == 0, "v2: the tracker too: "..table.concat(chat, " | "))
+    ForeverCore, ForeverTrackerHost = nil, nil
   end
   say("MARKS OK")
 end
