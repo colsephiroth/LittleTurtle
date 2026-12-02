@@ -60,8 +60,26 @@ python3 tests/harness.py .
 
 ## The blocks
 
-- `OPTIONS OK`: the options panel in the order added (help button, sections, the modifier
-  dropdowns), the flat fallback, and the panel without the dropdown or button functions.
+- `OPTIONS OK` (rewritten 2026-12-01 for the two pages): the main page and the sub-page row by
+  row, with which rows are indented; every label and tooltip as the owner approved them; the
+  README's Options section listing the same rows; where each setting is kept; which page each way
+  in opens (the Change button: the sub-page); each child's parent and what is grey, after a tick
+  on the page and after a flip from outside it (`/lt enable`, `disable`, `toggle`, `restore`,
+  `/lt keybinds`, the question mark's right-click), each being one flip and one apply; a module
+  that raises an error; and every fallback (no sub-page function, no parent and child rows,
+  controls that return no row, no dropdown, no button, no header, no layout, nothing but
+  checkboxes, no Settings at all), and modules the page does not list.
+  - The Settings mock: `panel` is the main page, `subpanel` the sub-page; `opened` and `openedSub`
+    count which was opened. A row has `SetParentInitializer`, `AddModifyPredicate` and
+    `EvaluateModifyPredicates` as the game's has; `indented(e)` is true while its parent is on the
+    same page. `e.grey` is what the row shows: it is only worked out again when the parent's
+    setting says it changed, so a missing `NotifyUpdate` leaves it out of date, and the block
+    compares it with what the predicate says now. A setting that is told to update from inside
+    its own callback is an error. `noNesting = true` is a client without parent and child rows.
+    `box(variable)` finds a row on either page, `pageButton(name)` a button, `tick(variable,
+    value)` ticks as the page does.
+  - The rename is tested in `ADDONS OK` (a character set up under the old names: nothing
+    applied, nothing said, the saved data as it was; where the new names show; the docs).
 - `KEYS OK`: on a player with the game's defaults: the key scheme as a whole map (the defaults with
   the keys on top), the list of changed keys, the dropdowns and `/lt keybinds bar1=...` (swap, the
   keys of the old layer back to what they were, the snapshot still holding the original keys, the
@@ -422,6 +440,17 @@ python3 tests/harness.py .
     replaced or added under the same point name, an extra scan, and the turtle made in
     `OnEnable` (it matters only when the game runs the module's switch-on before its login
     handler, an order the mock does not fix).
+- And for the options pages of 2026-12-01 with 38 (the two guards against a second flip, the
+  refresh left out of the switch or of `/lt <feature>`, a child without its predicate or with a
+  wrong one, the turtle pair the other way round, the question mark's row under sharing, either
+  page opened by the wrong way in, the sub-page made without its button or its dropdowns or with
+  the function unchecked, the dropdowns on the wrong page or without their parent, a flat label
+  missing, a header tooltip dropped, the Debug row back, the sub-page registered as an addon
+  category, the title in the signature, the dropdown labels taken from the section labels or the
+  section labels edited, an old title, the OpenMap sentence gone from the tooltip, `/lt list`
+  without titles, a module the page does not list dropped, ...): 37 failed at the first run.
+- The one that passed got a test and fails now: a label of the old page left in the README's
+  Options section.
 
 ## CI
 

@@ -27,8 +27,8 @@ Core/Init.lua             namespace `ns`, Print/Debug, ApplyDefaults, global `Li
 Core/Events.lua           one frame, ns:RegisterEvent(owner, event, handler)
 Core/Database.lua         LittleTurtleDB (account-wide), defaults, migrations hook
 Core/OneForAll.lua        ns:OneForAllHandles(key): true when OneForAllDB.qol[key] is on
-Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options (checkboxes, dropdowns), `section`/`optionsSection`/`order` for the options panel
-Core/Settings.lua         options panel generated from modules (Options > AddOns > LittleTurtle): the help button, sections under the game's section headers, dropdowns
+Core/Modules.lua          ns:NewModule(name, info), enable/disable, per-module db and options (checkboxes, dropdowns), `label` for its switch on the options page; ns:SetModuleEnabled also tells an open options page
+Core/Settings.lua         the options (Options > AddOns > LittleTurtle): PAGE lists the main page (the help button, switches under headers, child rows that are grey while their parent is off), a sub-page "Keybindings" with the modifier dropdowns, the fallbacks, ns:RefreshSwitch
 Core/Slash.lua            /lt and /littleturtle; ns:RegisterCommand(name, fn, help)
 Core/Setup.lua            the setup features: ns:RegisterFeature{key, order, module, title, apply, restore, describe, targets, revision, surroundings, needs, early, ...}, per-character state, the pass after login (first apply, bringing up to date, putting back), the early phase before it (ns:RunEarly, ns:EarlyState), signatures, the ledgers (ns:Ledger: what LittleTurtle set, what is the player's), waiting for combat, error trapping (ns.Trap), /lt restore
 Core/IntroWindow.lua      the help window (/lt help): a first page that lists every part, a page per feature (short, with - lists), ns:RegisterIntroPage for other pages; Options, Reload UI and Close buttons
@@ -38,9 +38,9 @@ Modules/BaselineData.lua  the data files of the release v2, frozen (ns.baseline)
 Modules/Layout*.lua       the layout feature and /lt layout; bundled Edit Mode layout string (LayoutData.lua)
 Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the default keys back on their defaults, the scheme, the list of changed keys; putting those back), the lookup of the game's defaults, the modifier dropdowns, class-following extra bar keys; the scheme and the keys asked about for the snapshot are in KeybindData.lua
 Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars
-Modules/OneForAll*.lua    the OneForAll feature and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
+Modules/OneForAll*.lua    the OneForAll feature (its title for players: "Quest and vendor helpers") and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
 Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark; what is set is in MapMarksData.lua
-Modules/OtherAddons*.lua  the other addons feature and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
+Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Questie's tracker text sizes, width, height and play buttons; the answers are in OtherAddonsData.lua
 Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
 Modules/PartyQuests.lua   quest share prompt, its minimap button with the yellow question mark (left-click offers the quests, right-click switches sharing on or off; collected like any other addon's), /lt share
 Media/                    Logo.tga (128), LogoRound.tga (64, minimap), Logo.png (not packaged)
@@ -56,7 +56,7 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - A setup feature also calls `ns:RegisterFeature` when its file loads (template in the header of
   `Core/Setup.lua`); its command stays while it is switched off, because `/lt layout` also switches
   it on.
-- The options panel's sections, and how a module picks its place on it:
+- The options pages, row by row, and where a module's switch and options go on them:
   `docs/notes/help-window-and-options.md`.
 
 ## Rules the owner has set
@@ -214,6 +214,19 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     another collector addon is loaded, LittleTurtle's stands back.
   - Switching it off puts every button back exactly where it was.
   - Full text: `minimap-buttons.md`, `party-quest-sharing.md`.
+- **The options are a main page of switches and a sub-page for the modifier keys** (the owner,
+  2026-12-01). Of the one long page: "our settings page ugly / not user friendly". Of the
+  proposal: "i like the sub page model. yes. keep."
+  - Main page: the help button, then only on/off switches under three headers, and a "Modifier
+    keys [Change]" button under Keybindings that opens the sub-page "Keybindings" with the four
+    dropdowns. A row that depends on another sits under it and is grey while that one is off.
+  - "yes": the two feature names a new player cannot guess were renamed. "OneForAll settings"
+    is "Quest and vendor helpers", "Other addons" is "Other addons' setup". Only the title a
+    player reads. Keys, module names, saved variables and `/lt oneforall`, `/lt addons` stay.
+  - "keep": "Share button on new quests" stays a checkbox of its own.
+  - The Debug row left the page. `/lt debug` stays.
+  - No saved setting moved, and a title is in no signature: nobody is set up again for it.
+  - Full text, the tree and the fallbacks: `help-window-and-options.md`.
 - **Questie and Baganator stay on their own defaults for now** (the owner's decision,
   2026-11-30). The owner will configure them by hand in game and have the settings copied out
   of `WTF\...\SavedVariables` later. See `questie.md`.
@@ -383,6 +396,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 13. Raid-style party frames (new 2026-12-01). See "Current state".
 14. Minimap buttons in game (new 2026-12-01): the turtle, the bar, every collected button, the
     question mark. Decisions (a) to (h).
+15. The options pages in game (new 2026-12-01): the sub-page, the child rows, greying from
+    outside the page, the Defaults button. Points (a) to (c).
 
 ## Not verified in the live client
 
@@ -431,8 +446,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   before touching Map marks.
 - `other-addons.md` and `first-run-windows.md`: the owner's answers, how the feature is built,
   and the research on each addon's first-run window. Read before changing a prompt.
-- `help-window-and-options.md`: the text rules, the options panel, the page-fit limits. Read
-  before changing any text a player reads, or the options panel.
+- `help-window-and-options.md`: the text rules, the options pages, the two renamed features,
+  the page-fit limits. Read before changing any text a player reads, or the options pages.
 - `party-quest-sharing.md`: its button's right-click, and the yellow question mark. Read before
   touching `Modules/PartyQuests.lua`.
 - `minimap-buttons.md`: the turtle button and the collector: the research, what was built, each

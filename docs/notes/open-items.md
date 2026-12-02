@@ -189,7 +189,7 @@
 - The help window, the minimap button and the nameplates (2026-12-01, harness only).
 - Still to do in game: every page of `/lt help` (the lists, the three key rows, that the longest
   page fits), page 1 and a feature's page after switching a step off; the right-click on the minimap
-  button (dimmed, one chat line, the "Enable" checkbox following, no Share button on accepting a
+  button (dimmed, one chat line, the "Share quests with my party" checkbox following, no Share button on accepting a
   quest, a left-click that only says it is off) and the button still there, dimmed, after a
   `/reload` with sharing off; the mana, rage and energy bars on the party frames after a login, and
   gone again with Game settings off; a quest mob with one mark on its nameplate (OneForAll's sword
@@ -197,10 +197,9 @@
   character v2 set up: the power bars and the nameplate change arriving at the first login with one
   line in chat.
 - Decisions left with the owner:
-  - (a) Party quest sharing has two switches in the options, "Enable" (what the right-click toggles)
-    and "Share button when you accept a quest" (renamed from "Share quests while in a party" so that
-    the two can be told apart; off means sharing only by the minimap button and `/lt share`): keep
-    both, or drop the second
+  - (a) Decided 2026-12-01 ("keep"): Party quest sharing keeps two switches in the options, "Share
+    quests with my party" (what the right-click toggles) and under it "Share button on new quests"
+    (off means sharing only by the minimap button and `/lt share`)
   - (b) while sharing is off the tooltip names only the right-click, since a left-click does nothing
     then
   - (c) the help pages no longer say which layout or profile a character had before, nor that the
@@ -210,8 +209,8 @@
   - (e) Questie's nameplate setting is one for the account while OneForAll's quest marks are per
     profile (see "Easy to break" in `map-marks.md`)
   - (f) Questie's icon on the target frame stays on
-  - (g) the dropdown for the extra bar still reads "Pet, stance or totem bar", because its label is
-    inside the keybindings' signature
+  - (g) Done 2026-12-01: the dropdown for the extra bar reads "Pet/Stance/Totem bar", from the help
+    data; the label inside the keybindings' signature is untouched
   - (h) a long reason is cut at 160 characters in the help window, where the full one was in chat.
 
 ## 11. The NUL byte in `Modules/LayoutData.lua`
@@ -317,3 +316,31 @@
   - (g) The chat line and help page of Party quest sharing now say "the question mark button".
   - (h) The list of other collector addons is from memory and may name addons that do not
     exist for Forever.
+
+## 15. The options pages in game (new 2026-12-01)
+
+- The options were rearranged on 2026-12-01 (harness only): a main page of switches, a sub-page
+  "Keybindings" for the modifier dropdowns, child rows, two features renamed. See "The options
+  pages" in `help-window-and-options.md`.
+- Still to do in game, in this order (the list of what only the game can confirm is under
+  `Core/Settings.lua` in `unverified.md`):
+  - `/lt`: the main page as drawn. The three indented rows, the two buttons, the header tooltips.
+  - "Change": the sub-page opens, with the four dropdowns. LittleTurtle has an arrow in the AddOns
+    list.
+  - Untick Keybindings: "Modifier keys" and, on the sub-page, the dropdowns are disabled. Untick
+    Turtle button and Share quests with my party: the row under each goes grey.
+  - With the page open: `/lt disable keybinds`, `/lt enable keybinds`, and a right-click on the
+    question mark. The checkbox and the rows under it follow.
+  - Defaults on the sub-page, then on the main page.
+  - A character that was set up before the rename: no chat line at login, the new names on the
+    help window's first page.
+- Left with the owner:
+  - (a) The names. "Quest and vendor helpers" and "Other addons' setup" are the wordings the
+    owner said yes to. The OneForAll profile also sets the loot feed, nameplate quest marks and
+    more, which the name does not cover; the tooltip names the addon.
+  - (b) `/lt list` now shows each module's title after its name
+    ("OneForAllSetup [on] - Quest and vendor helpers: ..."), so that the renamed features can be
+    found in it.
+  - (c) If the sub-page turns out not to work for an addon on Forever, taking
+    `Settings.RegisterVerticalLayoutSubcategory` out of the condition in `Core/Settings.lua` gives
+    the tested fallback: the dropdowns under Keybindings on the main page.

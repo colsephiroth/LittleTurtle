@@ -83,7 +83,7 @@
     PLAYER_LOGIN with no look at the record. That is what gives the right first draw.
   - The data file's signature has changed, so the pass brings the feature up to date. What the
     early phase wrote is counted there (`told.early` in `M:Apply`), which gives the one line
-    "brought up to date: Other addons.".
+    "brought up to date: Other addons' setup.".
   - v1 and v2 have no record of this feature: it is applied for the first time, with its usual
     line, which now names Questie.
   - Nothing is written, saved or said for a value the player had already changed.
@@ -93,7 +93,7 @@
     (`qtk.trackerWidthRatio`). Nothing has claimed a new id, so it is open while it is on
     Questie's default.
   - It is written at the next PLAYER_LOGIN, saved first, and put in the ledger. The pass then
-    says "brought up to date: Other addons." once.
+    says "brought up to date: Other addons' setup." once.
   - The sizes' backups and ledger entries stay as they were.
   - A width the player had chosen is left, with nothing recorded. `/lt addons` sets it.
   - No `revision` bump: the data file changed, and the signature notices that.
