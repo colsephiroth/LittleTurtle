@@ -443,9 +443,16 @@ end
 -- false means "unbind this key". `keysOf(command)` returns the keys a command is on; without it
 -- nothing can be unbound by command. Apply runs this on the keybindings in force, and
 -- TouchedByReset on a table. `scheme` is the scheme to write: the data file's, unless another is
--- given (the one v2 had, for a setup that v1 or v2 made: see Baseline).
-local function WriteScheme(modifiers, set, keysOf, scheme)
+-- given (the one v2 had, for a setup that v1 or v2 made: see Baseline). `byDefault(key)` says
+-- whether the game binds the key by default; without it no movement key is cleared (the end of
+-- this function).
+local function WriteScheme(modifiers, set, keysOf, scheme, byDefault)
     local data = scheme or data
+    local write, written = set, {}
+    set = function(key, command)
+        if command then written[key] = true end
+        return write(key, command)
+    end
     -- First, so that none of the keys written below is unbound again afterwards: the commands
     -- listed in the data, and the ones about to be given their new keys.
     if keysOf then
@@ -487,6 +494,24 @@ local function WriteScheme(modifiers, set, keysOf, scheme)
         else
             for i, key in ipairs(section.keys) do
                 set(KeyFor(modifier, key), section.command:format(i))
+            end
+        end
+    end
+
+    -- Last, the movement keys with each modifier a section uses (data.moveKeys): what the game
+    -- binds there by default is unbound, so that a bar's modifier held while moving does not
+    -- set it off (Ctrl-S, the game's sound toggle, beside Ctrl-Z X C V). The game then falls
+    -- back to the bare key, and the character keeps moving. Only a key of the default set: one
+    -- that the player or another addon bound there is theirs and stays. Never a bare key (a
+    -- section with no modifier), and never a key the scheme itself has just bound.
+    if byDefault then
+        for _, section in ipairs(data.sections) do
+            local modifier = modifiers[section.key]
+            if modifier and modifier ~= "NONE" then
+                for _, moveKey in ipairs(data.moveKeys or {}) do
+                    local key = KeyFor(modifier, moveKey)
+                    if key ~= moveKey and not written[key] and byDefault(key) then set(key, false) end
+                end
             end
         end
     end
@@ -551,7 +576,7 @@ local function Targets(modifiers, defaults, earlier, scheme)
                 if action == command and result[key] == nil then keys[#keys + 1] = key end
             end
             return unpack(keys)
-        end, scheme)
+        end, scheme, defaults and function(key) return defaults[key] ~= nil end or nil)
     return result
 end
 
@@ -658,14 +683,15 @@ function M:Apply(state, force)
         if not Set(key, action) then failed = failed + 1 end
     end
 
-    -- 4. LittleTurtle's keys on top.
+    -- 4. LittleTurtle's keys on top, and the game's default keys on the movement keys with a
+    -- bar's modifier unbound (the end of WriteScheme).
     WriteScheme(modifiers, function(key, command)
         if not Set(key, command) then
             failed = failed + 1
         elseif command then
             applied = applied + 1
         end
-    end, GetBindingKey)
+    end, GetBindingKey, nil, function(key) return defaults[key] ~= nil end)
 
     -- Modifier-click settings (self-cast), only where the old one was read and so can be put back.
     if SetModifiedClick then
@@ -1095,7 +1121,7 @@ ns:RegisterFeature({
     reload = false,
     revision = 1,
     -- The modifiers the player chose are part of what the keys are, so they are in the signature.
-    targets = function() return data.sections, data.fixed, data.extraTail, data.unbindCommands, ns.modifiedClicks, Signature(M:Modifiers()) end,
+    targets = function() return data.sections, data.fixed, data.extraTail, data.unbindCommands, ns.modifiedClicks, Signature(M:Modifiers()), data.moveKeys end,
     baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return M:Surroundings() end,
     apply = function(state, force) return M:Apply(state, force) end,

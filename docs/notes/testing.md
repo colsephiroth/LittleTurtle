@@ -739,6 +739,36 @@ python3 tests/harness.py .
   OK`: the party frames' x 0 for -1; TOPLEFT 665 for the TOP anchor; their y -780; the cast
   bar's x -5; the baseline's party frames edited; the border setting off.
 
+## The sound toggle key and the arrow's label (2026-12-02)
+
+- The mock's default keys gained `W`, `S`, `CTRL-S` (`TOGGLESOUND`) and `CTRL-M`
+  (`TOGGLEMUSIC`), as the retail game has them. Not read from Forever.
+- `scheme()` unbinds a default on a movement key with a bar's modifier. `schemeV3()` is the
+  same without that, for what a version up to v3 left. `keysOfV3` as `newVersion` makes a
+  login "v3" for the keybindings; `asV2` empties `moveKeys` too.
+- New tests, keybindings, in `SNAPSHOT OK` and `UPDATE OK`:
+  - a first apply: Ctrl-S unbound, the snapshot has the toggle, S and W move, Ctrl-M stays
+  - a v3 setup: one key unbound at the next login, after the pass, nothing loaded, saved
+    once, `touched` and the ledger written, the usual line, once; a second character; the
+    switch off puts the toggle back
+  - a v3 player with a macro on Ctrl-S since: left, also at the switch off
+  - one who had unbound it: no key written, and it stays unbound at the switch off
+  - a v2 record
+  - made-up defaults on Alt-W and Shift-Space: unbound; a player's macro on Shift-D: left; a
+    player's macro on Ctrl-S: overwritten, in the snapshot, back with the switch
+  - after a change of modifiers; a key of the scheme's own on Ctrl-S stays bound; a later
+    version without `moveKeys` gives the key back
+- New tests, the arrow's label, in `MARKS OK`: a v3 setup goes from "both" to "distance"
+  through the Setting, once, the tracker untouched; a label chosen since is left; "distance"
+  already is not written or saved, and a later choice is the player's. The older guidance
+  tests now start from a player's own "time".
+- The README's lines on the sound toggle and the arrow's label are asserted.
+- Broken on purpose in a scratch copy, one at a time; each fails the harness: a key that is
+  not a default cleared; no check for a section without a modifier (bare S unbound);
+  `moveKeys` out of the signature; `Targets` without the defaults; the apply without them;
+  `S` out of `moveKeys`; `M` in it; only Ctrl looked at; a key the scheme bound cleared; the
+  arrow's label "both" again. Ten rules, ten fail.
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.

@@ -200,7 +200,7 @@ judges each thing against that:
   that is already set up, and the townsfolk pins v2 had switched off in your own Questie profile
   come back there. That holds for a setting a later version adds too: no command is needed.
 - A v1 setup keeps v1's keybindings, which did not put the game's default keys back, until
-  `/lt keybinds`.
+  `/lt keybinds`. That includes the sound toggle on `Ctrl-S`.
 
 ## Undoing it
 
@@ -324,6 +324,8 @@ How the step is applied, every time:
    bound to a macro, a spell, an item or a button of another addon, and the self-cast modifier.
 2. Every key the game itself binds by default is put back to its default action.
 3. LittleTurtle's keys are bound on top, and the result is saved.
+4. What the game binds by default on `W`, `A`, `S`, `D` or `Space` together with Ctrl, Shift or
+   Alt is unbound (see The sound toggle below).
 
 What that means for your own keys:
 
@@ -343,6 +345,19 @@ Switching Keybindings off:
   nothing. A default key you had unbound is unbound again.
 - The self-cast modifier is as it was.
 - Every other key stays as it is at that moment, also the keys you or an addon bound since.
+
+The sound toggle:
+
+- The game binds `Ctrl-S` to its sound toggle, which switches sound effects and ambience off
+  and on. With action bar 2 on Ctrl, it is easy to hit while moving backward.
+- So LittleTurtle unbinds it. `Ctrl-S` then moves you backward like `S`.
+- The same holds for anything else the game binds by default on a movement key (`W`, `A`, `S`,
+  `D`, `Space`) held with a modifier that one of your bars uses.
+- A key you or another addon bound there yourself is left alone.
+- `Ctrl-M`, the music toggle, stays.
+- Switching Keybindings off puts the sound toggle back on `Ctrl-S`.
+- If your sound effects and ambience are silent, switch them back on in the game's audio
+  options.
 
 How it knows the game's defaults:
 
@@ -415,6 +430,7 @@ The step also:
 - binds `G` to interact with your target, and `A` and `D` to strafe instead of turn
 - binds mouse button 5 to ping, and takes ping off the key the game gives it
 - unbinds `5` to `=`, the keys that flip action bar pages, and the default pet bar keys
+- unbinds the game's sound toggle on `Ctrl-S` (see The sound toggle above)
 - turns self-cast on a modifier key off, so every modifier is free for a bar
 - leaves sheathe weapon without a key
 
@@ -584,7 +600,7 @@ What the step sets for that, addon by addon:
 - **The game's coordinates**
   - on the map for you and for the cursor, and at the minimap: off (see Coordinates below)
 - **Shortest Path Forever's guidance**
-  - the arrow's label: "both", the time left and the distance
+  - the arrow's label: the distance, without the time left (v3 and v4 showed both)
   - the journey tracker loose at the top left of the screen, and locked (see The journey
     tracker below)
   - the key to plan a journey: Alt (see Planning a journey below)

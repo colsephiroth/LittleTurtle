@@ -153,6 +153,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     every other key as it is.
   - The default set is never left loaded. It is loaded for one thing only: to read which keys
     it binds.
+  - One kind of default key is unbound instead (2026-12-02): what the game binds on W, A, S,
+    D or Space with a bar's modifier. That is Ctrl-S, the game's sound toggle. It comes back
+    with the switch. A key the player bound there is left.
   - It replaces the owner's decision of earlier the same day ("save off the current keybinds,
     reset everything to the default then apply our keybinds"), which cleared every customised
     key, also the ones bound in other addons.
@@ -282,6 +285,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   Each lands in the feature it belongs to and follows that feature's rules.
   - No coordinates anywhere ("in all applicable addons/settings"): OpenMap, the game, Questie.
   - "Only my professions" in Shortest Path is not set (taken back the same day).
+  - Shortest Path's arrow label was "both" on that list, in v3 and in v4. Since 2026-12-02 it is
+    "distance": "turn off the journey time, that shit is depressing to see when walking
+    somewhere", meant for the arrow only (`shortest-path.md`).
   - Spoken's subtitles above the cast bar ("the second position"). Moved the same day, after
     the beta: "i want the bottom of the spoken window to be just above the cast bar, and the
     cast bar to be just above the party frames". The cast bar's place in the bundled layout
@@ -437,6 +443,13 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - On the branch `first-run-overwrite` (2026-12-02), not merged, harness only: the first run
   takes over what the player had, OneForAll's node glow notes out of the bundled profile,
   `/lt defaults`, updates that are waiting and `/lt reconcile`. Open item 17.
+- On the branch `sound-toggle-key` (2026-12-02), a draft pull request, harness only: the
+  game's sound toggle is off Ctrl-S while Keybindings is on (what the game binds by default
+  on W, A, S, D or Space with a bar's modifier is unbound), and Shortest Path's arrow label
+  is "distance" again. Open item 20.
+  - Why: on v3 the owner's effects and ambience went silent. `Sound_EnableSFX` and
+    `Sound_EnableAmbience` were 0, the volumes untouched: Ctrl+S, hit by accident beside
+    action bar 2's keys. Not Forever Fishing. `keybindings.md`.
 - All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
   nothing has been confirmed in game.
 - The CurseForge description already says that updates need no action, so it should be pasted
@@ -498,6 +511,11 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     on another machine, was done on 2026-12-02 (`bundled-data.md`).
 17. The first run, `/lt defaults` and `/lt reconcile` in game (new 2026-12-02), and the sharing
     exception, which waits for the owner's word. Points (a) to (h).
+18. The cooldown reminder centre right in the bundled layout (new 2026-12-02). Noted only,
+    not started.
+19. Auto Potion as a dependency, for the consumable macros (new 2026-12-02). Noted only, not
+    started.
+20. The sound toggle key and the arrow's label in game (new 2026-12-02). Decisions (a) to (g).
 
 ## Not verified in the live client
 

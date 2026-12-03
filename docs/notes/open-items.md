@@ -4,7 +4,8 @@
   with the owner. Items 1 to 12 keep the numbers they had in `CLAUDE.md`; other notes refer
   to them by number.
 - Items 1 to 12 were moved here from `CLAUDE.md` on 2026-12-01. The wording is the old
-  file's. Items 13 and 14 are new.
+  file's. Items 13 and 14 are new. Items 18 to 20 were added on 2026-12-02; 18 and 19 are
+  only written down, at the owner's word, and not started.
 - The points that only the game can confirm, by source file: `unverified.md`.
 
 ## 1. The in-game test
@@ -472,3 +473,67 @@
     one line with `/lt reconcile`, "Update waiting" on page 1, and `/lt reconcile` replaces it.
   - The profiles of that name put back by the switch: Baganator's and the layout's show after
     a reload; `C_EditMode.SaveLayouts` is called from the restore, which no earlier build did.
+
+## 18. The cooldown reminder's place in the layout (new 2026-12-02)
+
+- The owner wants the "cooldown reminder thing" placed centre right in the bundled layout
+  (2026-12-02, their words). Noted only: the owner said not to start on it.
+- Not yet worked out: which Edit Mode system that is in `Modules/LayoutData.lua`, and the
+  exact anchor and offsets for "centre right".
+- Changing the layout text changes the layout's signature, so it reaches existing characters
+  as a setup update, and the new text has to be exported from Edit Mode in game
+  (`bundled-data.md`).
+
+## 19. Auto Potion as a dependency (new 2026-12-02)
+
+- The owner picked Auto Potion (CurseForge slug `auto-potion`, by ollidiemaus) for the
+  consumable macros: macros that point at the best item in the bags and are pressed by the
+  player, not used automatically. The owner says it supports Forever (2026-12-02). Noted
+  only, not started.
+- To do: add it to `required-dependencies` in `.pkgmeta` and the dependency lists, a note
+  under "The dependencies", and the README and CurseForge description.
+- Not yet worked out: its addon folder name, its first-run window if any (the Other addons
+  feature), whether anything in it should be set, and whether its macros get a place in the
+  keybinding scheme.
+
+## 20. The sound toggle key and the arrow's label in game (new 2026-12-02)
+
+- Built on the branch `sound-toggle-key`, harness only: the game's defaults on the movement
+  keys with a bar's modifier are unbound (Ctrl-S, the sound toggle), and Shortest Path's
+  arrow label is "distance". `keybindings.md`, "The movement keys and the game's sound
+  toggle"; `shortest-path.md`, "Guidance".
+- **To check in game, the key:**
+  - Before the update, `/dump GetBindingAction("CTRL-S")`: the command's name on Forever
+    (`TOGGLESOUND` in the retail game). And
+    `/dump LittleTurtleDB.modules.Keybinds.defaultKeys.keys["CTRL-S"]` has the same: the
+    update goes by that saved lookup.
+  - After the first login with it: one line "brought up to date: Keybindings.", and
+    `/dump GetBindingAction("CTRL-S")` is empty.
+  - Hold Ctrl and press S: the character moves backward, and the sound stays on. The same with Shift and Alt, and with W, A, D and Space.
+  - Ctrl-M still toggles the music.
+  - Keybindings off: Ctrl-S toggles the sound again.
+  - If effects and ambience are silent again: `/dump GetCVar("Sound_EnableSFX")` and
+    `/dump GetCVar("Sound_EnableAmbience")` first.
+- **To check in game, the label:** after the first login with it, the label under Shortest
+  Path's arrow shows the distance alone. The journey tracker's header, the time after each
+  step and the boat countdown are as before.
+- **Left with the owner:**
+  - (a) Ctrl-M, the music toggle, stays bound. It is on no movement key. Say so if it should
+    go too, or if the sound toggle should lose every key it has (one more line in
+    `unbindCommands`, once its name on Forever is known).
+  - (b) If the game does not fall back to the bare key, Ctrl+S would do nothing and the
+    character would stop moving backward while Ctrl is held. Then the fifteen keys would have
+    to be bound to the movement commands instead. Not built.
+  - (c) Only what the game binds by default is unbound. A player's own key on Shift-D, say,
+    stays, by the rule of 2026-11-30.
+  - (d) Space is in the list (jumping with a modifier held). W, A, S, D and Space are the
+    assistant's pick of "the movement keys".
+  - (e) A character that still has a v1 backup keeps the toggle on Ctrl-S until
+    `/lt keybinds`.
+  - (f) Forever Fishing's mix is on whenever a pole is equipped, with other sounds at 20%.
+    Switching its "Focus splash sound" off instead was approved while it was thought to be
+    the cause, and dropped when it was not. Nothing changed; the owner's call
+    (`forever-fishing.md`).
+  - (g) Spoken turns the other sounds down while it speaks, and that can cross with Forever
+    Fishing's mix (`first-run-windows.md`, "Forever Fishing"). By the source only; nothing
+    was done about it.

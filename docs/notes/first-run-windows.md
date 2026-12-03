@@ -217,6 +217,25 @@ Auctionator, Syndicator, QuestieDB, the Spoken audio packs (first research pass,
   when a level is saved for it. The levels are read each time the bar opens.
 - What it changed is in `db.soundRestore[name] = { old = <the player's>, applied = <its own> }`,
   put back when the bar closes, at login and at logout, where the variable still holds `applied`.
+- Read again on 2026-12-02 (0.9.300, `Core.lua`, `AudioCompatibility.lua`, `Audio.lua`,
+  `Settings.lua`), after the owner's effects and ambience went silent. It was not Forever
+  Fishing: it was the game's sound toggle on Ctrl-S (`keybindings.md`). What the read adds:
+  - The mix also sets `Sound_EnableAllSound`, `Sound_EnableSFX` and, where readable,
+    `Sound_EnableSound` to 1, and records and puts those back like the volumes. So with
+    effects switched off, they sound while the bar is open and are off again when it closes.
+  - It never writes `Sound_EnableAmbience`, and mutes no sound file. `mutePets` (off by
+    default) switches `Sound_EnablePetSounds` the same way, in `petSoundRestore`.
+  - A record is dropped without anything being put back when the variable no longer holds
+    `applied`: at the restore, at a `CVAR_UPDATE` for it, and when a new mix starts ("a later
+    change wins"). Unticking "Focus splash sound" runs the same restore.
+  - The mix is on whenever the bar is shown, and the bar opens whenever a pole is equipped,
+    not only while fishing.
+  - Spoken (3.13.2, `OtherSounds.lua`) turns music, ambience and effects down to 30%, 40%
+    and 60% of their level while a line is spoken, with a record of the same kind. Each
+    addon's write makes the other drop its record. By the source a line that starts during
+    the mix can leave the mix's levels in place after the bar closes, and a mix that starts
+    during a line can put back Spoken's lowered levels. Not seen in game, and not what
+    happened on 2026-12-02.
 - LittleTurtle writes the three levels at P, only into a table whose `uiSchemaVersion` is a
   number. The level is 0.2, or the player's own where that is lower, in whole percent rounded
   down. The player's own is the game's variable, except while Forever Fishing has something in
