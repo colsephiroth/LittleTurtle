@@ -99,6 +99,15 @@ ns.keybindData = {
         "BONUSACTIONBUTTON5", "BONUSACTIONBUTTON6", "BONUSACTIONBUTTON7", "BONUSACTIONBUTTON8",
         "BONUSACTIONBUTTON9", "BONUSACTIONBUTTON10",
     },
+
+    -- The movement keys. A bar's modifier is held while moving, so each of these with each
+    -- modifier a section uses (Ctrl, Shift and Alt by default) is unbound where the game binds
+    -- it by default. The game then falls back to the bare key: Ctrl-S moves backward like S.
+    -- The one known case is Ctrl-S, the game's sound toggle (TOGGLESOUND), which switches the
+    -- sound effects and the ambience off: the owner hit it by accident on 2026-12-02. A key
+    -- the player or another addon bound there is not a default and stays. Ctrl-M (music) is
+    -- not a movement key and stays the game's.
+    moveKeys = { "W", "A", "S", "D", "SPACE" },
 }
 
 -- What the help window calls the commands above (its Keybindings page lists the keys that are

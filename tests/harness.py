@@ -488,6 +488,9 @@ defaultBindings = { Q="STRAFELEFT", E="STRAFERIGHT", R="REPLY", F="INTERACTTARGE
   ["SHIFT-MOUSEWHEELUP"]="PREVIOUSACTIONPAGE", ["SHIFT-MOUSEWHEELDOWN"]="NEXTACTIONPAGE",
   ["ALT-Z"]="TOGGLEUI", ["SHIFT-R"]="REPLY2", ["CTRL-R"]="TOGGLEFPS", ["SHIFT-T"]="PETATTACK",
   B="OPENALLBAGS", SPACE="JUMP", NUMLOCK="TOGGLEAUTORUN", BUTTON1="CAMERAORSELECTORMOVE", BUTTON2="TURNORACTION",
+  -- moving, and the game's two sound toggles (as the retail game has them: Ctrl-S switches the
+  -- sound effects and the ambience off and on, Ctrl-M the music; not read from Forever)
+  W="MOVEFORWARD", S="MOVEBACKWARD", ["CTRL-S"]="TOGGLESOUND", ["CTRL-M"]="TOGGLEMUSIC",
   PAD1="JUMP" }   -- a gamepad button: a default key that is not among the keys LittleTurtle asks for by name
 for i, k in ipairs({ "1","2","3","4","5","6","7","8","9","0","-","=" }) do defaultBindings[k] = "ACTIONBUTTON"..i end
 for i = 1, 6 do defaultBindings["SHIFT-"..i] = "ACTIONPAGE"..i end
@@ -1484,6 +1487,7 @@ function asV2(ns)
   refill(k.fixed, b.keybindData.fixed); refill(k.extraTail, b.keybindData.extraTail); refill(k.unbindCommands, b.keybindData.unbindCommands)
   assert(#k.sections == #b.keybindData.sections, "the scheme has other sections than v2's: asV2 has to learn about them")
   for i, section in ipairs(b.keybindData.sections) do refill(k.sections[i].keys, section.keys) end
+  refill(k.moveKeys, b.keybindData.moveKeys or {})   -- (v2 cleared no movement key)
 end
 -- this character's record of a setup feature, and where the feature stands
 function st(key) local c = LittleTurtleDB.chars[playerName.."-Realm"] return c and c.features and c.features[key] end
@@ -1557,8 +1561,21 @@ function scheme(p1, p2, p3, px, base)
   for k, c in pairs({ Z = "TOGGLEUI", X = "SITORSTAND", C = "TOGGLECHARACTER0", V = "NAMEPLATES", G = "TARGETLASTHOSTILE", T = "REPLY" }) do
     if not (px == "" and k == "G") then e[px..k] = c end
   end
+  -- what the game binds by default on a movement key with a modifier a bar uses: unbound
+  -- (not in what a version up to v3 left: schemeV3)
+  for _, p in ipairs(movesKept and {} or { p1, p2, p3, px }) do
+    for _, k in ipairs({ "W", "A", "S", "D", "SPACE" }) do
+      if p ~= "" and defaultBindings[p..k] ~= nil then e[p..k] = nil end
+    end
+  end
   return e
 end
+-- the same as a version up to the release v3 left it: the game's defaults on the movement keys
+-- with a modifier (Ctrl-S, the sound toggle) still bound
+function schemeV3(...) movesKept = true; local e = scheme(...); movesKept = nil; return e end
+-- LittleTurtle's scheme as the release v3 had it: no movement key is cleared. As newVersion it
+-- makes a login "v3" as far as the keybindings go.
+function keysOfV3(ns) local list = ns.keybindData.moveKeys for i = #list, 1, -1 do list[i] = nil end end
 -- a player's keybindings with every key the game binds by default back on its default action
 function withDefaults(bindings) local e = copy(bindings) for k, c in pairs(defaultBindings) do e[k] = c end return e end
 function applied(mine, p1, p2, p3, px) return scheme(p1 or "", p2 or "CTRL-", p3 or "SHIFT-", px or "ALT-", withDefaults(mine)) end
@@ -2499,8 +2516,13 @@ do
       assert(bound[key] == action, "the default key "..key.." is "..tostring(bound[key])..", not its default "..action); untaken = untaken + 1
     end
   end
-  assert(untaken == 9 and bound.NUMLOCK == "TOGGLEAUTORUN" and bound.B == "OPENALLBAGS" and bound.PAD1 == "JUMP" and bound.SPACE == "JUMP" and bound.T == "ATTACKTARGET",
+  assert(untaken == 12 and bound.NUMLOCK == "TOGGLEAUTORUN" and bound.B == "OPENALLBAGS" and bound.PAD1 == "JUMP" and bound.SPACE == "JUMP" and bound.T == "ATTACKTARGET",
     "also the ones the player had bound to a macro and the one they had unbound")
+  -- but for the game's sound toggle on Ctrl-S, beside the keys of action bar 2: unbound, so that
+  -- Ctrl held while moving backward does not switch the sound off. S still moves, and Ctrl-M,
+  -- which is on no movement key, still toggles the music.
+  assert(bound["CTRL-S"] == nil and snapshot["CTRL-S"] == "TOGGLESOUND" and bound.S == "MOVEBACKWARD" and bound.W == "MOVEFORWARD" and bound["CTRL-M"] == "TOGGLEMUSIC",
+    "the game's sound toggle is off Ctrl-S; the snapshot has it")
   -- a key the game does not bind and LittleTurtle does not use still has what the player gave it:
   -- a macro, an item, a second and third key for a command, and what another addon put there
   assert(bound["CTRL-F5"] == "MACRO Heal" and bound["ALT-CTRL-SHIFT-F9"] == "ITEM Hearthstone" and bound.BUTTON4 == "JUMP" and bound.PADLSHOULDER == "JUMP", "the player's own keys elsewhere are left alone")
@@ -2889,7 +2911,7 @@ do
   -- hand since; `prefixes` the modifiers its keys were bound with.
   local function resetWorld(late, prefixes)
     local before = playerWorld()
-    local left = scheme(unpack(prefixes or { "", "CTRL-", "SHIFT-", "ALT-" }))
+    local left = schemeV3(unpack(prefixes or { "", "CTRL-", "SHIFT-", "ALT-" }))
     if late then left[late] = "MACRO Late" end
     return before, left, { snapshot = copy(before), clicks = { SELFCAST = "CTRL" }, modifiers = prefixes and "NONE ALT SHIFT CTRL" or "NONE CTRL SHIFT ALT" }
   end
@@ -5158,7 +5180,8 @@ do
   -- to "0". OpenMap holds two of them at "0" itself while its own coordinates show, and keeps
   -- the player's values aside: they are written after OpenMap has let go, so that what is saved
   -- is the player's value and not OpenMap's "0".
-  -- Shortest Path: the arrow's label "both", and the journey tracker of the Forever addons loose
+  -- Shortest Path: the arrow's label "distance" (the owner, 2026-12-02: no time under the arrow;
+  -- it was "both" in v3), and the journey tracker of the Forever addons loose
   -- at the top left and locked, through the tracker's own functions (a value written into its
   -- store is undone when the Forever addons reconcile their copies at login). And since
   -- 2026-12-03 its journey key Alt, so that Alt-click plans on Questie's icons as well.
@@ -5180,7 +5203,7 @@ do
       }
     end
     -- o.map = false: without OpenMap. The player has their own coordinates: on the map for
-    -- themselves, off for the cursor, on at the minimap. The arrow's label is Shortest Path's default.
+    -- themselves, off for the cursor, on at the minimap. The arrow's label is one the player chose, "time".
     local function guideWorld(o)
       o = o or {}
       marksWorld(o.map == false and everything or withOpenMap); LittleTurtleDB = copy(onlyMarks)
@@ -5189,10 +5212,10 @@ do
       tracker = nil; ForeverCore, ForeverTrackerHost = { TrackerHost = host() }, nil
       arrowLabels, journeyKeys = 0, 0
     end
-    local function first(o) login("Aly", { wait = false }); world.spf.arrowLabel, world.spf.journeyKey = "distance", "shift"; if o then o() end runTimers() end
+    local function first(o) login("Aly", { wait = false }); world.spf.arrowLabel, world.spf.journeyKey = o == "default" and "distance" or "time", "shift"; if type(o) == "function" then o() end runTimers() end
     local function marksLines() local n = 0 for _, text in ipairs(chat) do if text:find("Map marks", 1, true) then n = n + 1 end end return n end
     identical(data().coordinates, { { player, "0" }, { cursor, "0" }, { minimap, "0" } }, "the game's three coordinate settings, off")
-    identical(data().guidance, { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" }, "Shortest Path's guidance")
+    identical(data().guidance, { arrowLabel = "distance", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" }, "Shortest Path's guidance")
 
     -- A new install of OpenMap has no "When reopening the map" saved yet (it reads a missing one
     -- as "player"): the setting is still set, with that as what was there. Its minimap button
@@ -5212,10 +5235,10 @@ do
     identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "saved: the player's own values, not OpenMap's 0; nothing for the one that was off already")
     assert(marksLines() == 1 and not said("coordinates follow") and ns.reloadNeeded == false, "one line, nothing about waiting: "..table.concat(chat, " | "))
     -- the arrow's label through the game's Setting, the tracker through its own functions, once each
-    assert(world.spf.arrowLabel == "both" and arrowLabels == 1, "the arrow's label, through its Setting")
+    assert(world.spf.arrowLabel == "distance" and arrowLabels == 1, "the arrow's label, through its Setting")
     assert(world.spf.journeyKey == "alt" and journeyKeys == 1, "the journey key, through its Setting")
     assert(tracker.x == 0 and tracker.y == 0 and tracker.attached == false and tracker.locked == true and calls.save == 1 and calls.lock == 1 and calls.place == 0, "the tracker loose at the top left and locked, through its own functions")
-    identical(store().guidance, { arrow = "distance", position = { placement = "under", attached = true }, locked = false, journeyKey = "shift" }, "what was there is saved")
+    identical(store().guidance, { arrow = "time", position = { placement = "under", attached = true }, locked = false, journeyKey = "shift" }, "what was there is saved")
     local plan = "\n- Everything else: OneForAll\n- Plan a journey: Alt-click a quest icon or any spot on the map\n- On the minimap: Ctrl-click a quest icon\n"
     assert(helpPage("Map marks"):find(plan, 1, true), "the help page says how a journey is planned: "..helpPage("Map marks"))
     assert(world.spf.onlyMyProfessions == false, "'only my professions' is not set (the owner, 2026-12-02)")
@@ -5224,10 +5247,10 @@ do
     -- a second character: the account's backup stays the first one's
     login("Bo"); identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "a second character does not save LittleTurtle's 0 as what was there"); assert(calls.save == 1 and calls.lock == 1)
     -- changed by hand since: the map's coordinates on again, the tracker dragged and unlocked. A later LittleTurtle leaves all of it
-    world.cvars[player] = "1"; tracker.x, tracker.y, tracker.locked = 40, -80, false; world.spf.arrowLabel, world.spf.journeyKey = "time", "shift"; logout()
+    world.cvars[player] = "1"; tracker.x, tracker.y, tracker.locked = 40, -80, false; world.spf.arrowLabel, world.spf.journeyKey = "both", "shift"; logout()
     newVersion = function(ns) ns.mapMarks.guidance.tracker = { x = 10, y = -10 }; ns.mapMarks.openMap[1][3] = "flight masters!" end
     login("Aly")
-    assert(world.cvars[player] == "1" and tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and world.spf.journeyKey == "shift" and calls.save == 1 and calls.lock == 1, "what the player changed by hand is left")
+    assert(world.cvars[player] == "1" and tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "both" and world.spf.journeyKey == "shift" and calls.save == 1 and calls.lock == 1, "what the player changed by hand is left")
     local own = LittleTurtleDB.account.theirs.mapmarks
     assert(own["coords."..player] and own["guide.position"] and own["guide.locked"] and own["guide.arrow"] and own["guide.journeyKey"], "and remembered as theirs")
     assert(not helpPage("Map marks"):find("Plan a journey", 1, true), "with the key on Shift the help page says nothing of it")
@@ -5236,15 +5259,38 @@ do
     lt("restore mapmarks")
     identical(coords(), { "0", "0", "1" }, "off: the minimap's coordinates are back; the map's, which the player had switched on, are OpenMap's to hold again")
     assert(OpenMapDB.worldmap.coords == true and held()[player] == "1", "OpenMap's own coordinates are back on, and it holds the player's value again")
-    assert(tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and world.spf.journeyKey == "shift" and store() == nil and #errors == 0, "the tracker, the label and the key the player changed are left")
+    assert(tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "both" and world.spf.journeyKey == "shift" and store() == nil and #errors == 0, "the tracker, the label and the key the player changed are left")
 
     -- untouched, then switched off: everything back as it was
     guideWorld(); first(); lt("restore mapmarks")
     assert(OpenMapDB.worldmap.coords == true and held()[player] == "1" and world.cvars[minimap] == "1" and world.cvars[cursor] == "0", "off: the coordinates as before, in OpenMap's hold")
-    assert(tracker.placement == "under" and tracker.x == nil and tracker.attached == true and tracker.locked == false and calls.place == 1 and calls.lock == 2 and world.spf.arrowLabel == "distance", "the tracker back under the quest tracker, unlocked; the label back")
+    assert(tracker.placement == "under" and tracker.x == nil and tracker.attached == true and tracker.locked == false and calls.place == 1 and calls.lock == 2 and world.spf.arrowLabel == "time", "the tracker back under the quest tracker, unlocked; the label back")
     assert(world.spf.journeyKey == "shift" and journeyKeys == 2, "and the journey key back on Shift, through its Setting")
     assert(store() == nil and (LittleTurtleDB.account.ours or {}).mapmarks == nil and #errors == 0)
     logout(); identical(coords(), { "1", "0", "1" }, "and at logout OpenMap gives the game its values back")
+
+    -- The arrow's label after v3. The release v3 set "both" (the time left and the distance);
+    -- the owner took the time out again on 2026-12-02. A character v3 set up has "distance"
+    -- at its next login, through the Setting, said once; what was there before v3 stays saved.
+    local function arrowV3(ns) ns.mapMarks.guidance.arrowLabel = "both" end
+    guideWorld(); newVersion = arrowV3; first("default")
+    assert(world.spf.arrowLabel == "both" and store().guidance.arrow == "distance", "(v3: both, over Shortest Path's default)")
+    newVersion = nil; arrowLabels = 0; login("Aly")
+    assert(world.spf.arrowLabel == "distance" and arrowLabels == 1, "a v3 setup: the time is gone from under the arrow")
+    assert(said("brought up to date: Map marks") and store().guidance.arrow == "distance" and not (LittleTurtleDB.account.theirs.mapmarks or {})["guide.arrow"], table.concat(chat, " | "))
+    assert(tracker.x == 0 and tracker.locked == true and calls.save == 1 and calls.lock == 1, "the journey tracker is not touched for it")
+    login("Aly"); assert(#chat == 0 and arrowLabels == 1, "once")
+    -- one who had chosen "time" by hand since v3: left, and theirs
+    guideWorld(); newVersion = arrowV3; first("default"); world.spf.arrowLabel = "time"; logout()
+    newVersion = nil; arrowLabels = 0; login("Aly")
+    assert(world.spf.arrowLabel == "time" and arrowLabels == 0 and LittleTurtleDB.account.theirs.mapmarks["guide.arrow"], "a label the player chose since is left")
+    lt("restore mapmarks"); assert(world.spf.arrowLabel == "time", "also when it is switched off")
+    -- a new player on Shortest Path's own "distance": nothing to write or to save; a label
+    -- they choose later is theirs
+    guideWorld(); first("default")
+    assert(world.spf.arrowLabel == "distance" and arrowLabels == 0 and store().guidance.arrow == nil, "already the distance: not written, nothing saved")
+    world.spf.arrowLabel = "both"; logout(); login("Aly"); assert(world.spf.arrowLabel == "both" and arrowLabels == 0, "chosen by hand later: left")
+    lt("restore mapmarks"); assert(world.spf.arrowLabel == "both")
 
     -- OpenMap's map is not built yet: it does not let go now. The two it holds wait, the
     -- minimap's is written; the next login, with OpenMap's coordinates off, finishes it.
@@ -5269,7 +5315,7 @@ do
     -- The tracker the player had dragged before LittleTurtle came: that place is what comes back
     guideWorld({ map = false }); tracker = { placement = "under", attached = false, x = 300, y = -200, locked = true }; ForeverCore.TrackerHost = host(); first()
     assert(tracker.x == 0 and tracker.y == 0 and calls.save == 1 and calls.lock == 0, "from a dragged place; it was locked already")
-    identical(store().guidance, { arrow = "distance", position = { x = 300, y = -200 }, journeyKey = "shift" }, "the dragged place is saved; nothing for the lock")
+    identical(store().guidance, { arrow = "time", position = { x = 300, y = -200 }, journeyKey = "shift" }, "the dragged place is saved; nothing for the lock")
     lt("restore mapmarks"); assert(tracker.x == 300 and tracker.y == -200 and tracker.locked == true and calls.save == 2, "and comes back")
     -- the older global of the Forever addons, and a tracker without some of its functions
     guideWorld({ map = false }); ForeverTrackerHost, ForeverCore = ForeverCore.TrackerHost, nil; first()
@@ -5279,15 +5325,15 @@ do
     guideWorld({ map = false }); ForeverCore.TrackerHost.SavePosition = nil; first()
     assert(tracker.x == nil and tracker.locked == true and store().guidance.position == nil and #errors == 0, "a tracker without SavePosition: its lock only")
     guideWorld({ map = false }); ForeverCore.TrackerHost.GetSettings = function() error("no") end; first()
-    assert(tracker.x == nil and tracker.locked == false and world.spf.arrowLabel == "both" and st("mapmarks").status == "applied" and #errors == 0, "a tracker that can't be read: the label only")
+    assert(tracker.x == nil and tracker.locked == false and world.spf.arrowLabel == "distance" and st("mapmarks").status == "applied" and #errors == 0, "a tracker that can't be read: the label only")
     guideWorld({ map = false }); ForeverCore = nil; first()
-    assert(world.spf.arrowLabel == "both" and st("mapmarks").status == "applied" and #errors == 0, "no tracker at all")
+    assert(world.spf.arrowLabel == "distance" and st("mapmarks").status == "applied" and #errors == 0, "no tracker at all")
     -- a Shortest Path without the label, and one that has not registered its Setting
     guideWorld({ map = false }); login("Aly", { wait = false }); runTimers()
     assert(world.spf.arrowLabel == nil and store().guidance.arrow == nil, "a Shortest Path without an arrow label is not given one")
     assert(world.spf.journeyKey == nil and store().guidance.journeyKey == nil and journeyKeys == 0, "nor one without a journey key")
     guideWorld({ map = false }); spfArrowSetting = false; first()
-    assert(world.spf.arrowLabel == "both" and arrowLabels == 0 and ns.reloadNeeded == true, "without its Setting: written into its table, and a reload is wanted"); spfArrowSetting = true
+    assert(world.spf.arrowLabel == "distance" and arrowLabels == 0 and ns.reloadNeeded == true, "without its Setting: written into its table, and a reload is wanted"); spfArrowSetting = true
     guideWorld({ map = false }); spfKeySetting = false; first()
     assert(world.spf.journeyKey == "alt" and journeyKeys == 0 and ns.reloadNeeded == true, "the journey key without its Setting: the same"); spfKeySetting = true
 
@@ -5308,11 +5354,15 @@ do
     "\"Send new pins to group\" is on", "sends it to everyone in your party or raid: where it is, its colour and the note you typed", "\"Auto-add group's pins\" is on",
     "are added to your pins without asking", "To switch either off: OpenMap's menu > More > Sharing", "| Fade while moving | 80% |", "| When reopening the map | Center on player, keep zoom |",
     "LittleTurtle switches the game's off only after OpenMap has let go", "The step puts it at the top left of the screen and locks it", "\"Only my professions\" is not set",
-    "the arrow's label: \"both\"", "The game's objective areas and Questie's objective icons, both",
+    "the arrow's label: the distance, without the time left", "The game's objective areas and Questie's objective icons, both",
     -- the journey key and the turn-ins (the owner, 2026-12-03)
     "the key to plan a journey: Alt", "Alt-click a quest icon or any spot on the map to plan a journey", "On the minimap, Ctrl-click a quest icon",
     "Alt-click on one of OpenMap's own map pins still deletes the pin", "\"Key to plan a journey\" in Shortest Path's settings",
     "its turn-in icons off (\"Completed Quests\" in its Icons options), because the game shows its own", "Questie's turn-in icons are off because the game shows its own",
+  }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
+  -- (and, of the keybindings: the game's sound toggle off Ctrl-S, and the way back for silent effects)
+  for _, words in ipairs({ "The game binds `Ctrl-S` to its sound toggle", "So LittleTurtle unbinds it", "`Ctrl-M`, the music toggle, stays",
+    "Switching Keybindings off puts the sound toggle back on `Ctrl-S`", "unbinds the game's sound toggle on `Ctrl-S`",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
   for _, words in ipairs({ "**Pins shared with your group:**", "is sent, with the note you typed, to your party or raid, and the pins they send are added to yours",
     "To switch either off: OpenMap's menu > More > Sharing.", "**No coordinates:**",
@@ -5838,6 +5888,64 @@ do
   lt("keybinds"); assert(bound.Z == "ACTIONBUTTON1" and bound.G == nil and bound.H == "INTERACTTARGET" and LittleTurtleDB.account.theirs == nil)
   identical(kstore().snapshot, mine, "and the snapshot stays the one from before LittleTurtle")
 
+  -- The game's sound toggle off Ctrl-S (2026-12-02). A bar's modifier is held while moving, and
+  -- Ctrl-S, which the game binds to its sound toggle, sits beside Ctrl-Z X C V: what the game
+  -- binds by default on W, A, S, D or Space with a modifier a bar uses is unbound.
+  -- A character the release v3 set up: at the next login that one key is unbound, key by key,
+  -- nothing loaded, saved once, and said in the usual line.
+  newWorld(); newVersion = keysOfV3; LittleTurtleDB = copy(keysOnly); login("Aly")
+  identical(bound, schemeV3("", "CTRL-", "SHIFT-", "ALT-"), "(v3 left the game's sound toggle on Ctrl-S)"); assert(bound["CTRL-S"] == "TOGGLESOUND" and kstore().touched["CTRL-S"] == nil)
+  login("Aly"); assert(line() == "" and #ops == 0)
+  newVersion = nil; login("Aly", { wait = false }); assert(#ops == 0 and bound["CTRL-S"] == "TOGGLESOUND", "not before the pass after login")
+  runTimers()
+  identical(bound, scheme("", "CTRL-", "SHIFT-", "ALT-"), "a v3 setup: the sound toggle is off Ctrl-S"); identical(world.bindings, bound, "and saved")
+  assert(#ops == 2 and ops[1] == "unbind CTRL-S" and ops[2] == "save 1" and resets == 0, "that key only, nothing loaded, saved once: "..table.concat(ops, ", "))
+  assert(bound["CTRL-S"] == nil and bound.S == "MOVEBACKWARD" and bound.W == "MOVEFORWARD" and bound.SPACE == "JUMP" and bound.A == "STRAFELEFT", "the bare movement keys are as they were")
+  assert(bound["CTRL-M"] == "TOGGLEMUSIC", "the music toggle is on no movement key: left")
+  assert(kstore().touched["CTRL-S"] and kstore().snapshot["CTRL-S"] == "TOGGLESOUND" and LittleTurtleDB.account.ours.keybinds["CTRL-S"] == false, "written down: changed, and what it had")
+  identical(kstore().touched, differing(defaultBindings, bound), "the list of changed keys is still exactly the keys that differ from the snapshot")
+  assert(line() == "|cff4fc37aLittleTurtle|r: brought up to date: Keybindings. /lt help shows the details." and not intro(), line())
+  login("Aly"); assert(line() == "" and #ops == 0, "once")
+  login("Bo"); assert(#ops == 0 and bound["CTRL-S"] == nil, "a second character on the same bindings finds them current")
+  lt("restore keybinds"); identical(bound, defaultBindings, "switched off: the sound toggle is back on Ctrl-S"); identical(world.bindings, defaultBindings); assert(kstore() == nil)
+  -- a v3 player who has put something of their own on Ctrl-S since: left, and theirs
+  newWorld(); newVersion = keysOfV3; LittleTurtleDB = copy(keysOnly); login("Aly"); SetBinding("CTRL-S", "MACRO Mine"); SaveBindings(1)
+  newVersion = nil; login("Aly")
+  assert(bound["CTRL-S"] == "MACRO Mine" and LittleTurtleDB.account.theirs.keybinds["CTRL-S"] and kstore().touched["CTRL-S"] == nil, "a key the player bound by hand since is left")
+  lt("restore keybinds"); assert(bound["CTRL-S"] == "MACRO Mine", "also when it is switched off")
+  -- one who had unbound it by hand: nothing to do, and switching off leaves it unbound
+  newWorld(); newVersion = keysOfV3; LittleTurtleDB = copy(keysOnly); login("Aly"); SetBinding("CTRL-S"); SaveBindings(1)
+  newVersion = nil; login("Aly"); assert(bound["CTRL-S"] == nil and #ops == 0 and kstore().touched["CTRL-S"] == nil, "unbound by the player already: no key is written")
+  lt("restore keybinds"); assert(bound["CTRL-S"] == nil, "the player's own unbinding stays")
+  -- a record of v2 (no ledger): the same key, by the baseline
+  newWorld(); newVersion = asV2; LittleTurtleDB = copy(keysOnly); login("Aly"); logout(); legacy()
+  assert(bound["CTRL-S"] == "TOGGLESOUND", "(v2 left it)")
+  newVersion = nil; login("Aly"); assert(bound["CTRL-S"] == nil and world.bindings["CTRL-S"] == nil and kstore().touched["CTRL-S"] and bound.S == "MOVEBACKWARD", "a v2 setup: off Ctrl-S too")
+  lt("restore keybinds"); identical(bound, defaultBindings, "a v2 setup switched off")
+  -- A first apply. Every modifier a bar uses counts, and only what the game binds by default:
+  -- here the game also has something on Alt-W and Shift-Space, and the player a macro on
+  -- Shift-D (not a default: theirs, left) and one on Ctrl-S (a default key: overwritten like any
+  -- other, in the snapshot, and back with the switch).
+  defaultBindings["ALT-W"], defaultBindings["SHIFT-SPACE"] = "TOGGLEAUTORUN", "TOGGLEAUTORUN"
+  newWorld(); LittleTurtleDB = copy(keysOnly); world.bindings["SHIFT-D"], world.bindings["CTRL-S"] = "MACRO Dee", "MACRO Ess"
+  local had = copy(world.bindings); login("Aly")
+  assert(bound["ALT-W"] == nil and bound["SHIFT-SPACE"] == nil and bound["CTRL-S"] == nil, "with Alt, Shift and Ctrl: unbound")
+  assert(bound["SHIFT-D"] == "MACRO Dee" and kstore().touched["SHIFT-D"] == nil, "a key that is not a default is the player's")
+  assert(bound.W == "MOVEFORWARD" and bound.SPACE == "JUMP" and bound.NUMLOCK == "TOGGLEAUTORUN", "never a bare key, and the command keeps its other key")
+  identical(bound, applied(had)); identical(kstore().snapshot, had)
+  lt("restore keybinds"); identical(bound, had, "switched off: all of it back, the player's macro on Ctrl-S too")
+  -- with other modifiers the same keys: every modifier is some bar's
+  newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly"); lt("keybinds bar1=ctrl bar2=none")
+  assert(bound["CTRL-S"] == nil and bound["ALT-W"] == nil and bound["SHIFT-SPACE"] == nil and bound.S == "MOVEBACKWARD" and bound.Z == "MULTIACTIONBAR1BUTTON1", "after a change of modifiers")
+  defaultBindings["ALT-W"], defaultBindings["SHIFT-SPACE"] = nil, nil
+  -- a key the scheme itself binds is never cleared: a later version with a key of its own on Ctrl-S
+  newWorld(); newVersion = function(ns) table.insert(ns.keybindData.fixed, { "CTRL-S", "TOGGLEAUTORUN" }) end; LittleTurtleDB = copy(keysOnly); login("Aly")
+  assert(bound["CTRL-S"] == "TOGGLEAUTORUN", "the scheme's own key stays bound")
+  -- a later version that clears no movement key any more: the key goes back to what it had
+  newVersion = nil; newWorld(); LittleTurtleDB = copy(keysOnly); login("Aly"); assert(bound["CTRL-S"] == nil)
+  newVersion = keysOfV3; login("Aly"); assert(bound["CTRL-S"] == "TOGGLESOUND" and kstore().touched["CTRL-S"] == nil, "no longer cleared: the game's default again")
+  newVersion = nil
+
   -- The modifiers are part of the scheme. Changed from a character with its own bindings, the
   -- account's keys follow at the next login of a character that uses them: key by key.
   mine = playerWorld(); login("Aly")
@@ -6196,7 +6304,7 @@ do
     local mine = copy(customise(world.bindings, world.clicks))
     LittleTurtleDB = { enabled = { Keybinds = false } }
     login("Aly", { layout = 2 }); logout(); legacy()
-    local layered, keys = scheme("", "CTRL-", "SHIFT-", "ALT-", mine), {}
+    local layered, keys = schemeV3("", "CTRL-", "SHIFT-", "ALT-", mine), {}
     layered.BUTTON5 = nil -- the v1 scheme moved sit away from this key and had no ping binding
     for key in pairs(layered) do if layered[key] ~= mine[key] then keys[key] = mine[key] or "" end end
     for key in pairs(mine) do if layered[key] ~= mine[key] then keys[key] = mine[key] end end
@@ -6240,7 +6348,7 @@ do
   lt("restore keybinds"); identical(bound, mine, "and switching off puts back what the player had before LittleTurtle"); identical(world.bindings, mine); assert(clicks.SELFCAST == "CTRL")
   -- /lt keybinds on such a setup still turns it into this version's, as before
   mine, layered = v1Install(); login("Aly"); lt("keybinds")
-  local forcedV2 = applied(mine); forcedV2.BUTTON5 = nil
+  movesKept = true; local forcedV2 = applied(mine); movesKept = nil; forcedV2.BUTTON5 = nil   -- (the data files are still v2's here)
   identical(bound, forcedV2); identical(kstore().snapshot, mine); assert(LittleTurtleDB.account.ours.keybinds.NUMLOCK == "TOGGLEAUTORUN" and kstore().keys == nil)
   -- a v1 player who has changed things by hand: left alone, like on v2
   mine, layered = v1Install(); world.bindings.Z = "MACRO Mine"; world.cvars.statusTextDisplay = "PERCENT"; pins().Mailbox = true

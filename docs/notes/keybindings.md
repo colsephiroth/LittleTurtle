@@ -37,7 +37,9 @@
       - (3) Every key that the game's default set binds is set to its default action.
       - Nothing else is cleared or reset.
       - (4) The scheme on top, as before (unbind by command, the fixed keys, the sections with their
-        modifiers, the displaced defaults, the self-cast modifier).
+        modifiers, the displaced defaults, the self-cast modifier). Since 2026-12-02 its last
+        step unbinds the game's defaults on the movement keys with a modifier (see "The movement
+        keys and the game's sound toggle").
       - (5) The keys that are now different from the snapshot because of this are written down
         beside it (`touched`), then `SaveBindings`.
     - So a key that the game does not bind by default and that the scheme does not use is left
@@ -100,6 +102,51 @@
     unbound by command before the new ones are written.
   - Ideas the owner tried and dropped the same day: the displaced defaults on `5`/`6`/`7`, and on
     Alt with letters outside the bar keys (`Alt-T/G/B/H/N/U/L`).
+
+## The movement keys and the game's sound toggle (2026-12-02)
+
+- **What happened.** On 2026-12-02, on v3, the owner's sound effects and ambience were silent
+  in normal play; music and Spoken's narration were heard.
+  - In game: `Sound_EnableSFX` and `Sound_EnableAmbience` were both "0". Every volume was at
+    its own level, `Sound_EnableAllSound` was "1".
+  - Pressing Ctrl+S brought both back. That is the game's sound toggle, which switches those
+    two together. The owner had hit it by accident: Ctrl is on their Caps Lock key, action bar
+    2 is on Ctrl, and S moves backward.
+  - Forever Fishing and its sound levels were looked at first and were not the cause
+    (`first-run-windows.md`, "Forever Fishing").
+- **The rule since.** What the game binds by default on a movement key held with a modifier
+  that a section uses is unbound while the feature is on.
+  - The movement keys are `moveKeys` in the data file: `W`, `A`, `S`, `D`, `SPACE`.
+  - Every modifier but None is some section's, so it is Ctrl, Shift and Alt with each of the
+    five: fifteen keys are looked at.
+  - Only a key the game's default set binds. In the mock that is Ctrl-S alone
+    (`TOGGLESOUND`). A key the player or another addon bound there is not a default: it stays,
+    by the owner's rule of 2026-11-30.
+  - The game then falls back to the bare key: Ctrl-S moves backward like S. Not verified on
+    Forever.
+  - Ctrl-M, the music toggle, is on no movement key and stays the game's. The owner's to
+    say (open item 20).
+- **How.** The last step of `WriteScheme`, after the sections. It needs to know the default
+  keys (`byDefault`): the apply hands it the lookup, `Targets` the defaults it was given.
+  - Never a bare key (a section with no modifier), never a key the scheme itself bound.
+  - `moveKeys` is in the feature's signature. No `revision` bump: the signature alone brings
+    every character up to date.
+- **Existing characters.** `M:Update` sees a new target for Ctrl-S (none) on a key that still
+  holds what LittleTurtle left it with (the default), unbinds it, saves once, and says
+  "brought up to date: Keybindings.".
+  - The snapshot has the toggle on Ctrl-S, the key enters `touched`, and switching off puts
+    the toggle back.
+  - A key the player bound to something else since, or unbound, is left. An unbound one
+    stays unbound when the feature is switched off.
+  - A v2 record works the same, by the baseline: v2's scheme has no `moveKeys`.
+  - A v1 backup (`keys`) is kept up to date without the default keys, so it keeps the
+    toggle on Ctrl-S until `/lt keybinds`.
+  - The update uses the default keys as they were last looked up (`M:KnownDefaults`). It does
+    not load a binding set.
+- **Not in the help window.** Its Keybindings page is the longest and at its limit. The
+  README has it ("The sound toggle").
+- Unverified: the command's name and key on Forever, the fall back to the bare key, and that
+  nothing else sits on those fifteen keys (`unverified.md`). Open item 20.
 
 ## What is saved
 

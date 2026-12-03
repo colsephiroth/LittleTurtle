@@ -1145,7 +1145,8 @@ end
 ------------------------------------------------------------------------------------------------
 -- Shortest Path's guidance
 --
--- The owner's list (2026-12-02): "arrow label -> both", "lock the tracker -> enabled", and of
+-- The owner's list (2026-12-02): "arrow label -> both" (back to "distance" the same day, after
+-- v3: no time under the arrow), "lock the tracker -> enabled", and of
 -- the layout: the journey tracker "at top left + lock". ("only my professions" is not set: the
 -- owner took it back the same day.)
 --   The arrow's label is a setting of Shortest Path's own, set like its others (SetShortestPath).

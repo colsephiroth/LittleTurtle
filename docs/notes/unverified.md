@@ -553,6 +553,18 @@
 
 ## `Modules/Keybinds.lua`
 
+- **The game's sound toggle off Ctrl-S** (2026-12-02, harness only):
+  - That the game's default set on Forever binds `CTRL-S`, and to which command. The mock
+    says `TOGGLESOUND`, as in the retail game; the name is not used by the code, only the key.
+    Seen in game: Ctrl+S switched effects and ambience back on.
+  - That the lookup of the defaults has that key (`/dump
+    LittleTurtleDB.modules.Keybinds.defaultKeys.keys["CTRL-S"]`). Without it nothing is
+    unbound.
+  - That with Ctrl-S unbound the game falls back to S, so the character still moves backward
+    with Ctrl held. If it does not, Ctrl+S does nothing, which is worse while moving.
+  - That the game binds nothing else by default on W, A, S, D or Space with Ctrl, Shift or
+    Alt. Whatever it binds there is unbound too.
+
 - `Modules/Keybinds.lua` (reworked 2026-11-30, again that day for save, reset, apply, and a third
   time that day for the default keys only; harness only):
   - **The lookup of the game's defaults** (`Probe`, called through `M:DefaultKeys`):
@@ -695,7 +707,8 @@
     reconcile at the next login, and how early they can be called.
   - What sits at the top left at the player's UI scale, and the column with another Forever
     addon installed.
-  - `Settings.SetValue("ShortestPathForever_arrowLabel", "both")`.
+  - `Settings.SetValue("ShortestPathForever_arrowLabel", "distance")` ("both" until
+    2026-12-02), and that the label under the arrow then shows no time.
 - **Spoken's settings**
   - That `VoiceOver.Addon.db.global` and the two module tables in the profile are the bound
     tables at LittleTurtle's PLAYER_LOGIN, and that LittleTurtle's comes before Spoken builds

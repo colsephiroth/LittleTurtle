@@ -19,6 +19,11 @@
     LittleTurtle's scheme).
   - The facts are in `docs/notes/first-run-windows.md`.
   - OneForAll covers fishing only as a profession guide, so the casting side does not overlap.
+- **2026-12-02, silent effects and ambience:** not Forever Fishing. The game's sound toggle
+  on Ctrl-S had switched them off (`keybindings.md`). Its source was read again for it; what
+  that adds is in `first-run-windows.md`. Noted for a later decision of the owner's: the mix
+  is on whenever a pole is equipped, and "Focus splash sound" off would stop it altogether.
+  Nothing was changed.
 - **The first run (2026-12-02):** a level the player had saved in Forever Fishing is saved and
   replaced on a first run (`setup-framework.md`); one they save later is left. The level
   LittleTurtle writes follows the player's own sound levels, so another target for a level that

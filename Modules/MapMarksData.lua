@@ -28,8 +28,11 @@ ns.mapMarks = {
         { "worldMapShowCursorCoords", "0" },
         { "minimapShowPlayerCoords", "0" },
     },
-    -- Shortest Path's guidance (the same list): the arrow's label is "both" (the time left and
-    -- the distance; its own default "distance"), and the journey tracker that the Forever
+    -- Shortest Path's guidance (the same list): the arrow's label is "distance", which is also
+    -- its own default. The list said "both" (the time left and the distance), and v3 and v4
+    -- set that; the owner took the time out again on 2026-12-02 ("turn off the journey time,
+    -- that shit is depressing to see when walking somewhere"), under the arrow only: the journey
+    -- tracker's own times are a different thing and stay. And the journey tracker that the Forever
     -- addons share is taken off the quest tracker, put at the top left of the screen (x 0, y 0
     -- from the top left corner) and locked. "Only my professions" was on the list and taken off
     -- it again by the owner the same day: it is not set.
@@ -37,7 +40,7 @@ ns.mapMarks = {
     -- (its own default "shift"). With Shift, Shortest Path leaves Shift-click on Questie's icons
     -- to Questie and plans to them on Alt-click only; with Alt, Alt-click plans on any spot of
     -- the world map, Questie's icons and the game's quest pins included (the owner, 2026-12-03).
-    guidance = { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" },
+    guidance = { arrowLabel = "distance", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" },
     -- Shortest Path Forever's town-services layer (ShortestPathForeverDB).
     shortestPath = {
         -- "Town service icons": "off", "capitals", "important" (capitals, plus trainers,

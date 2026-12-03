@@ -115,7 +115,7 @@
 ## Guidance: the arrow's label and the journey tracker (2026-12-02)
 
 - The owner's list of 2026-12-02, under "shortest path forever settings": "lock the tracker ->
-  enabled", "only my professions -> enabled", "arrow label -> both". And under "layout":
+  enabled", "only my professions -> enabled", "arrow label -> both" (reversed, see below). And under "layout":
   "questie current area at top left + lock".
 - **"Only my professions" is not set.** The owner took it back the same day, after hearing
   what it does: profession trainers and profession-only vendors of professions the character
@@ -126,6 +126,17 @@
   x 0, y 0 and locked.
 - Set by Map marks (`ApplyGuidance` in `Modules/MapMarks.lua`, `guidance` in the data file),
   read at 1.51.4. 1.51.5 came out on 2026-12-02 and was not read. Nothing seen in game.
+- **The arrow's label is "distance" since 2026-12-02.** v3 set "both", from the list (v4
+  still did: this change was not in it). The owner reversed it the same day, after v3: "turn
+  off the journey time, that shit is depressing to see when walking somewhere". Asked what was meant, the owner narrowed it to
+  the label under the arrow. The journey tracker's header ("Journey 3:58 · 1.7k yd"), the
+  time after each step and the boat countdown stay.
+  - `arrowLabel` is read by the arrow alone (`UI/Arrow.lua`, at its repository's c7a1e42 of
+    2026-12-02). The tracker's header is always time and distance; no setting was looked for.
+  - "distance" is also Shortest Path's default. A character v3 or v4 set up moves from "both"
+    to "distance" at its next login where the value is still LittleTurtle's. A label the player
+    chose since is left. What was there before v3 stays saved for the switch.
+  - Where it is "distance" already nothing is written and nothing saved.
 - **The arrow's label**: `ShortestPathForeverDB.arrowLabel`, "distance" by default, also
   "time" and "both" ("time · distance" under the arrow). Its game Setting is
   `ShortestPathForever_arrowLabel`; set through it like the town-services level, which runs
