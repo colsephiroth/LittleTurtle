@@ -102,8 +102,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     profile or layout called "LittleTurtle") is saved and set like everything else.
   - After it, and on an account v1, v2 or a v3 beta set up: as before. Hand changes are left.
   - Off still gives back what was there. Off and on again is a first run again.
-  - The assistant's exception, pending the owner (open item 17): sharing and data collection
-    are never switched on over an earlier "no" (`ns.keepEarlierNo`).
+  - Sharing and data collection are never switched on over an earlier "no"
+    (`ns.keepEarlierNo`). The assistant's exception, accepted by the owner on 2026-12-03
+    (open item 17).
   - `/lt defaults` ("one of our commands should apply everything as if it were a first run")
     does it again for every feature that is on.
   - Full text: "The first run" in `setup-framework.md`.
@@ -392,8 +393,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   LittleTurtle's own ADDON_LOADED. Baganator added 2026-12-02: its saved profile is looked at
   then. Spoken and Forever Fishing are not listed: their settings are written later. Auto Potion
   is not listed either: LittleTurtle reads and writes nothing of it).
-  - Open question: drop `SpokenAll` from the `.toc` (LittleTurtle uses no Spoken code); the owner
-    has not decided.
+  - `SpokenAll` stays in the `.toc` (the owner, 2026-12-03), although LittleTurtle uses no
+    Spoken code (open item 2).
 - `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`, `auctionator`,
   `questie`, `questiedb`, `baganator`, `shortest-path-forever`, `openmap`, `forever-fishing`,
   `auto-potion` (added 2026-12-03, a dependency only: see `auto-potion.md`).
@@ -401,72 +402,37 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - A wrong slug makes the packager's CurseForge upload fail, and with it the whole release.
 - One notes file per dependency: see the index at the end.
 
-## Current state (2026-12-02)
+## Current state (2026-12-03)
 
-- Stable release: `v2` (2026-12-01). Before it: `v1` (2026-11-30), the first stable release,
-  and `v0.1.0-beta1` (2026-11-30).
-- Betas, all released on 2026-12-01 to CurseForge's beta channel: `v3-beta1` (6e96a1c),
-  `v3-beta2` (f458125), `v3-beta3` (79773e7) and `v3-beta4` (f3b2964). Stable `v3` waits for
-  the owner's word, after they have tested the beta in game.
-- `v3-beta1` is `main` as it was at 6e96a1c. In it and not in `v2`:
-  - Forever Fishing as a dependency.
-  - The setup features keeping themselves up to date.
-  - The rewritten help window, the minimap button's right-click, the power bars on party
-    frames, Questie's nameplate icons, the baseline for v1 and v2 records.
-  - The Other addons feature.
-- `v3-beta2` adds: Game settings no longer switch the tutorials off, and Other addons sets
-  Questie's tracker (text sizes, no play buttons).
-- `v3-beta3` adds the tracker's width.
-- `v3-beta4` (f3b2964, 2026-12-01) adds the tracker's height (0.66 then) and the Minimap
-  buttons module with the party quest button's yellow question mark (`minimap-buttons.md`, open
-  item 14).
-- On `main` after `v3-beta4`, in no release (681510c on 2026-12-02), harness only:
-  - The options as a main page and a sub-page, and the two renamed features.
-  - The tooltip at the mouse is hidden at once (`tooltip.md`).
-  - The swing timer shows only in combat: the bundled layout's Edit Mode setting, three bytes
-    ("The swing timer" in `bundled-data.md`). An untouched installed layout is replaced.
-  - Questie's tracker height is 0.60, not 0.66, for a gap above the bottom bars.
-  - The help window's Party quest sharing page has the yellow question mark beside its title,
-    and the question mark and `/lt share` offer only the quests for the area the player is in
-    (`party-quest-sharing.md`).
-  - The turtle's default place is the bottom left of the minimap ("Where the turtle sits" in
-    `minimap-buttons.md`).
-  - Map marks: Questie's quest icons over the other marks, low-level quests shown, Shortest
-    Path's Nearby services button off the map (`map-marks.md`).
-- On the branch `beta5-resume`, not merged: the settings of 2026-12-02 (the next section).
-- On the branch `spoken-position` (2026-12-02), not merged, harness only: the cast bar just
-  above the party frames (the layout text, two offsets) and Spoken's subtitles just above the
-  cast bar (`{ top = 452, x = 0 }`). "The cast bar" in `bundled-data.md`, "The place" in
-  `spoken.md`.
-- On the branch `centre-party-row` (2026-12-02), not merged, harness only: the party frames
-  hang from the screen's top centre (TOP -1, -787) and the cast bar is at x 0, so both are
-  in the middle for any party size and screen width. The row was never "5 left": "The party
-  row and the cast bar in the middle" in `bundled-data.md`.
-- On the branch `first-run-overwrite` (2026-12-02), not merged, harness only: the first run
-  takes over what the player had, OneForAll's node glow notes out of the bundled profile,
-  `/lt defaults`, updates that are waiting and `/lt reconcile`. Open item 17.
-- On the branch `sound-toggle-key` (2026-12-02), a draft pull request, harness only: the
-  game's sound toggle is off Ctrl-S while Keybindings is on (what the game binds by default
-  on W, A, S, D or Space with a bar's modifier is unbound), and Shortest Path's arrow label
-  is "distance" again. Open item 20.
+- Stable release: `v4` (2026-12-03, 9de8479, PR #48): Alt plans a journey in Shortest Path,
+  and the game draws the turn-ins. Before it: `v3` (2026-12-02, 8e56a39, the same commit as
+  `v3-beta8`), `v2` (2026-12-01), `v1` (2026-11-30). The betas `v3-beta1` to `v3-beta8` and
+  what each added: `releases.md`.
+- The next tag is `v5`, on the owner's say-so.
+- In game: the owner reports that everything is good as of `v4` (2026-12-03). That closed the
+  in-game test (open item 1) and the checks under items 6, 8 to 10, 12 and 14 to 17.
+  `unverified.md` keeps the research, marked as confirmed.
+- On `main` after `v4`, in no release, harness only (PR #47): the game's sound toggle is off
+  Ctrl-S while Keybindings is on (what the game binds by default on W, A, S, D or Space with a
+  bar's modifier is unbound), and Shortest Path's arrow label is "distance" again. Open item
+  20.
   - Why: on v3 the owner's effects and ambience went silent. `Sound_EnableSFX` and
     `Sound_EnableAmbience` were 0, the volumes untouched: Ctrl+S, hit by accident beside
     action bar 2's keys. Not Forever Fishing. `keybindings.md`.
-- All of that is harness only. Everything passes the stubbed harness in `tests/`. Almost
-  nothing has been confirmed in game.
-- The CurseForge description already says that updates need no action, so it should be pasted
-  with the stable `v3`, not before.
-- Being decided by the owner:
-  - The raid-style party frames. The owner finds them ugly and wants them to look Blizzard-like
-    while keeping them (2026-12-01). They are trying the addons "Improved Forever Unit Frames"
-    and "Simple Party Frames Forever!" in game. The fallback is a light skin inside
-    LittleTurtle using only Blizzard's own art, which would need the owner's wording for the
-    "no reskins" rule. See `raid-frame-addons.md`, `raid-frame-skin.md` and open item 13.
-  - Whether `SpokenAll` stays in the `.toc` (open item 2).
-  - The lettered decisions under open items 6, 8, 9, 10, 12, 16 and 17 (17 has the sharing
-    exception of the first run, which is the assistant's rule until the owner confirms it).
+- Also on `main` after `v4`: Auto Potion as a CurseForge dependency (2026-12-03, open item
+  19, `auto-potion.md`).
+- Settled by the owner on 2026-12-03 ("everything is all good atm"):
+  - Every lettered "built this way, say if not" list (open items 6, 8 to 10, 12, 14 to 17) is
+    accepted as built.
+  - `SpokenAll` stays in the `.toc` (open item 2).
+  - The sharing exception of the first run is the owner's rule now (open item 17).
+  - The raid-style party frames stay as they are for now. No skin; the branch `party-frames`
+    stays parked (open item 13; `raid-frame-addons.md`, `raid-frame-skin.md`).
+- Left with the owner: item 20's decisions (a) to (g), and Auto Potion's settings and the
+  place of its macros (item 19, `auto-potion.md`).
+- The CurseForge page text is pasted by hand by the owner (`releases.md`).
 
-## The settings of 2026-12-02 (branch `beta5-resume`, not merged, not released)
+## The settings of 2026-12-02 (in `v3-beta5` and later)
 
 - The owner's list of 2026-12-02, built in three parts, finished by another tool after an
   interruption, then reviewed and completed the same day. Harness only.
@@ -477,42 +443,44 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - `Modules/LayoutData.lua` grew by a table for the loot rolls. The layout text is unchanged.
 - What the review found and fixed, and the mutation run (91 rules, 88 fail the harness):
   "The settings of 2026-12-02: the review" in `testing.md`.
-- Left with the owner, and what to look at first in game: open item 16.
+- Confirmed in game by the owner, and its decisions accepted as built, on 2026-12-03 (open
+  item 16).
 
 ## Open items
 
 - The full text of each, with the steps to do in game and the decisions left with the owner, is
   in `docs/notes/open-items.md`. The numbers are the same there.
 
-1. The in-game test: the first login, each switch off and on again, a second character, the
-   help window and the party quest sharing. Fix what breaks.
-2. Decide whether `SpokenAll` stays in the `.toc`.
+1. The in-game test: confirmed by the owner on 2026-12-03, as of `v4`. Closed.
+2. `SpokenAll` stays in the `.toc` (the owner, 2026-12-03). Closed.
 3. Spoken configuration: done with the owner's list of 2026-12-02 (item 16).
-4. Stable `v3`, on the owner's say-so, after the beta.
+4. The next release, `v5`, on the owner's say-so. `v3` was released on 2026-12-02 and `v4`
+   on 2026-12-03.
 5. Candidate dependencies: boss alerts (DBM/BigWigs), mail helper (could be a small module
    here), rare alerts. Reskins, nameplate addons and a second map addon are out.
-6. Map marks in game, with and without OpenMap. Left with the owner: whether
-   `mapFlightMasters` and `minimapPins` should be forced on, whether OpenMap's guild badges
-   should stay, and what to do if OneForAll and OpenMap fight over the map window's place.
+6. Map marks in game, with and without OpenMap. Closed 2026-12-03: confirmed in game, the
+   decisions accepted as built.
 7. Questie and Baganator settings: done on 2026-12-02 as a profile each (item 16).
-8. Keybindings in game, on a character or account with keys of its own. Decisions (a) to (g).
-9. Keeping the setup up to date in game, over a character that v2 set up. Points (a) to (k).
-10. The help window, the minimap button, the power bars and the nameplates in game. Points (a)
-    to (h).
+8. Keybindings in game. Closed 2026-12-03: confirmed in game, (a) to (g) accepted as built.
+9. Keeping the setup up to date in game. Closed 2026-12-03: confirmed in game, (a) to (l)
+   accepted as built.
+10. The help window, the minimap button, the power bars and the nameplates in game. Closed
+    2026-12-03: confirmed in game, the points accepted as built.
 11. `Modules/LayoutData.lua` has one unexplained NUL byte at the end of the layout string. It
     was left alone: taking it out changes the layout's signature.
-12. The Other addons feature in game, on an account with no saved variables of the other
-    addons. Points (a) to (h).
-13. Raid-style party frames (new 2026-12-01). See "Current state".
-14. Minimap buttons in game (new 2026-12-01): the turtle, the bar, every collected button, the
-    question mark. Decisions (a) to (h).
-15. The options pages in game (new 2026-12-01): the sub-page, the child rows, greying from
-    outside the page, the Defaults button. Points (a) to (c).
-16. The settings of 2026-12-02 in game (new 2026-12-02): both profiles, the pins, the
-    coordinates, the tracker, the loot rolls. Decisions (b) to (i); (a), OneForAll's node glow
-    on another machine, was done on 2026-12-02 (`bundled-data.md`).
-17. The first run, `/lt defaults` and `/lt reconcile` in game (new 2026-12-02), and the sharing
-    exception, which waits for the owner's word. Points (a) to (h).
+12. The Other addons feature in game. Closed 2026-12-03: confirmed in game, (a) to (h)
+    accepted as built.
+13. Raid-style party frames. Closed 2026-12-03: they stay as they are for now, no skin, the
+    branch `party-frames` parked.
+14. Minimap buttons in game. Closed 2026-12-03: confirmed in game, (a) to (h) accepted as
+    built.
+15. The options pages in game. Closed 2026-12-03: confirmed in game, (a) to (c) accepted as
+    built.
+16. The settings of 2026-12-02 in game. Closed 2026-12-03: confirmed in game, (b) to (i)
+    accepted as built.
+17. The first run, `/lt defaults` and `/lt reconcile` in game, and the sharing exception.
+    Closed 2026-12-03: confirmed in game, the sharing exception and (d) to (h) accepted as
+    built.
 18. The cooldown reminder centre right in the bundled layout (new 2026-12-02). Noted only,
     not started.
 19. Auto Potion as a dependency, for the consumable macros (new 2026-12-02). Done on
@@ -523,31 +491,12 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 
 - The full list, by source file, is in `docs/notes/unverified.md`. Read it before trusting any
   call into the game or into another addon.
-- The one thing seen in game: how the action bar keys sit on screen (the owner's screenshot).
-- An in-game session starts with a full restart of the client. Files were added and renamed,
-  so `/reload` is not enough.
-- Check first:
-  - The first run (open item 17): `/dump LittleTurtleDB.firstRun` is `account = true` on an
-    install with no saved LittleTurtle data and `false` on the owner's own; with the other
-    addons set up beforehand, a first login leaves none of their own settings in place.
-  - The layout's measure of "still exactly what LittleTurtle installed". After a first apply
-    and a `/reload`, `/dump LittleTurtleDB.account.ours.layout` must have `layout` and
-    `bundle`. On a character v2 set up, `/dump LittleTurtleDB.account.theirs` must not hold
-    `layout` for an untouched layout.
-  - The lookup of the game's default keys. After a first apply and a `/reload`,
-    `/dump LittleTurtleDB.modules.Keybinds.defaultKeys.keys.Q` should be `STRAFELEFT`.
-  - The Other addons feature: a new install's first login with no window but Baganator's,
-    `/dump LittleTurtleDB.account.addons` after a `/reload`, and that no `LittleTurtleDB.chars`
-    entry has a name without its realm.
-  - Questie's profile: no reload of the UI at the first login,
-    `/dump Questie.db:GetCurrentProfile()` gives "LittleTurtle" a little after it, and after a
-    relog the tracker still has no play and focus buttons (its migrations stayed off).
-- Also unverified, among others: the auto-apply timing at login, the restore paths, the split
-  between per-character and account state, everything about OpenMap (read at 0.8.15, nothing
-  seen in game), `Settings.SetValue` on Shortest Path's setting, `C_Minimap.SetTracking` from
-  addon code, Questie's redraw, the help window's look and fit, the options panel's calls, the
-  binding command names on Forever, and everything about the minimap buttons (which frames are
-  collected, how the bar and the two buttons look).
+- In game: the owner reports that everything is good as of `v4` (2026-12-03). It is the
+  owner's report on the whole, not a check of each point in `unverified.md` one by one.
+- What came after `v4` has not been seen in game: the sound toggle off Ctrl-S and the
+  arrow's label (open item 20, which has the steps).
+- An in-game session starts with a full restart of the client when files were added or
+  renamed; `/reload` is enough for edits to existing files.
 
 ## Owner's machine (Windows)
 
@@ -595,7 +544,7 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   spec for a light skin. Read before any work on how the party frames look.
 - `testing.md`: the mock, the eleven blocks, the mutation checks, CI. Read before extending the
   harness.
-- `releases.md`: the pipeline, versioning, the history of v1, v2 and the v3 betas, the CurseForge
+- `releases.md`: the pipeline, versioning, the history of every release, the CurseForge
   page text. Read before a release or a change to `.pkgmeta` or the workflows.
 - `unverified.md`: everything only the game can confirm. Read before an in-game session.
 - `open-items.md`: what is left to do and to decide. Read before picking the next piece of work
