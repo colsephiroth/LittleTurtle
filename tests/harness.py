@@ -429,8 +429,14 @@ local SPF_LEVEL, SPF_BUTTON = "ShortestPathForever_townServices", "ShortestPathF
 -- a Shortest Path that has not registered it.
 local SPF_ARROW = "ShortestPathForever_arrowLabel"
 spfArrowSetting, arrowLabels = true, 0
+-- Its "Key to plan a journey" too ("shift", its default, or "alt"; UI/Settings.lua, 1.51.5), read
+-- at each click, so its callback does nothing: `journeyKeys` counts the values it took.
+-- spfKeySetting = false: a Shortest Path that has not registered it.
+local SPF_KEY = "ShortestPathForever_journeyKey"
+spfKeySetting, journeyKeys = true, 0
 function Settings.GetSetting(name)
   if name == SPF_ARROW then return ShortestPathForeverDB and spfSetting and spfArrowSetting and { name = name } or nil end
+  if name == SPF_KEY then return ShortestPathForeverDB and spfSetting and spfKeySetting and { name = name } or nil end
   if name == SPF_LEVEL then return ShortestPathForeverDB and spfSetting and { name = name } or nil end
   if name == SPF_BUTTON then return ShortestPathForeverDB and spfSetting and spfButtonSetting and { name = name } or nil end
   if proxyBars and barBit(name) then return { name = name } end
@@ -441,6 +447,12 @@ function Settings.SetValue(name, value)
     assert(ShortestPathForeverDB and spfSetting and spfArrowSetting, "there is no setting named "..name)
     assert(value == "distance" or value == "time" or value == "both", "the arrow label is one of three")
     if ShortestPathForeverDB.arrowLabel ~= value then ShortestPathForeverDB.arrowLabel = value; arrowLabels = arrowLabels + 1 end
+    return
+  end
+  if name == SPF_KEY then
+    assert(ShortestPathForeverDB and spfSetting and spfKeySetting, "there is no setting named "..name)
+    assert(value == "shift" or value == "alt", "the journey key is Shift or Alt")
+    if ShortestPathForeverDB.journeyKey ~= value then ShortestPathForeverDB.journeyKey = value; journeyKeys = journeyKeys + 1 end
     return
   end
   if name == SPF_BUTTON then
@@ -602,7 +614,7 @@ function newWorld()
   GetBindingKey = keysOf
   C_Minimap, Enum.MinimapTrackingFilter, spfSetting, questieStarted, questieError = realMinimap, copy(trackingFilters), true, true, nil
   spfButtonSetting, spfButtonError = true, nil
-  nameplateError, arrowError, levelError = nil, nil, nil
+  nameplateError, arrowError, levelError, iconError = nil, nil, nil, nil
   openMapBuilt, openMapError = true, nil
   minimapSetup, LeaPlusDB, OneForAllMinimapCollector = nil, nil, nil   -- no other addon has a minimap button, and none collects them
   newVersion = nil   -- newVersion(ns) changes LittleTurtle's data files at every login from then on: an update of the addon
@@ -679,13 +691,14 @@ function login(name, o)
   end
   if world.addons.QuestieDB then LibQuestieDB = {} end
   if world.addons.Questie then
-    world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, nameplateTargetFrameEnabled = true, lowLevelStyle = 1 })
+    world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, nameplateTargetFrameEnabled = true, lowLevelStyle = 1, enableTurnins = true })
     Questie = { started = questieStarted, db = { profile = world.questie } }
     questieMap = { utils = { SetDrawOrder = questieDrawOrder } }   -- (a table of its own each session: a hook is for the session)
     -- (as in Questie, a module that is asked for and does not exist comes back as an empty one)
     QuestieLoader = { ImportModule = function(self, name)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
       return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate, QuestieMap = questieMap, AvailableQuests = questieAvailable,
+        MapIconVisibility = questieIcons,
         QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil,
         QuestieTracker = world.prompts and questieTracker or nil })[name] or { private = {} }
     end }
@@ -739,6 +752,7 @@ function login(name, o)
   mapButtonRefreshes = 0
   nameplateHides, nameplatesInCombat = 0, false
   levelResets, levelDraws, levelAttempts, levelDrawn, levelsInCombat, levelsEarly = 0, 0, 0, nil, false, false
+  iconRefreshes, iconsTurnIns = 0, nil
   openMapRefreshes, openMapDrawn, openMapInCombat, openMapLaunchers, openMapLauncherError = 0, nil, false, 0, nil
   bound = copy(c.set == 2 and c.bindings or world.bindings)
   clicks = copy(c.set == 2 and c.clicks or world.clicks)
@@ -908,6 +922,17 @@ questieAvailable = {
     levelDraws = levelDraws + 1; levelDrawn = Questie.db.profile.lowLevelStyle
     if combat then levelsInCombat = true end
     if Questie.started ~= true then levelsEarly = true end
+  end,
+}
+-- Questie's own way of looking at every quest icon it has drawn again, after a setting that hides
+-- some of them changed (MapIconVisibility.Refresh(), 12.18.0; its switches for the map and the
+-- minimap icons run it); not a public function, called with a dot. `iconsTurnIns` is the
+-- enableTurnins its icons show.
+questieIcons = {
+  Refresh = function(...)
+    assert(select("#", ...) == 0, "MapIconVisibility.Refresh()")
+    if iconError then error("the icons exploded") end
+    iconRefreshes = iconRefreshes + 1; iconsTurnIns = Questie.db.profile.enableTurnins
   end,
 }
 -- Questie's own way of giving an icon its frame level, which it runs each time it draws one
@@ -3724,7 +3749,7 @@ do
   local allParts = { shortestpath = { "applied" }, tracking = { "applied" }, questie = { "applied" }, nameplates = { "applied" }, oneforall = { "applied" } }
   local trackingBackup = { TaxiNode = false, Innkeeper = true, Repair = true, Banker = true, Mailbox = true, TrainerClass = true, TrivialQuests = false }
   local spfBackup = { level = "off", switches = { townServiceRepair = false, townServiceBattlemaster = true, townServiceTransmog = true, townServiceStable = true }, settings = { nearbyMapButton = true } }
-  local questieBackup = { ["Flight Master"] = true, Innkeeper = true, Mailbox = true, settings = { lowLevelStyle = 1 } }
+  local questieBackup = { ["Flight Master"] = true, Innkeeper = true, Mailbox = true, settings = { lowLevelStyle = 1, enableTurnins = true } }
 
   -- the data file says what the owner decided
   marksWorld(); login("Aly", { wait = false })
@@ -3738,7 +3763,8 @@ do
   want = {}; for _, kind in ipairs(data().tracking) do want[kind[1]] = kind[2] end
   identical(want, { TaxiNode = true, TrivialQuests = true, Innkeeper = false, Repair = false, Banker = false, Mailbox = false, Auctioneer = false, TrainerClass = false, TrainerProfession = false },
     "the game's tracking: flight masters and low-level quests on (the owner, 2026-12-01), what Shortest Path draws off, the rest not listed")
-  identical(data().questieSettings, { { "lowLevelStyle", 2, "low-level quests" } }, "Questie shows low-level quests (the owner, 2026-12-01)")
+  identical(data().questieSettings, { { "lowLevelStyle", 2, "low-level quests" }, { "enableTurnins", false, "turn-in icons" } },
+    "Questie shows low-level quests (the owner, 2026-12-01), and no turn-in icons: the game draws its own (the owner, 2026-12-03)")
   want = {}; for _, pin in ipairs(data().questie) do want[pin[1]] = pin[2] end
   identical(want, { ["Flight Master"] = false, Innkeeper = false, Mailbox = false }, "Questie's pins")
   want = {}; for _, mark in ipairs(data().oneForAll) do want[mark[1]] = mark[2] end
@@ -4168,10 +4194,14 @@ do
   -- the help window: who draws what, in one list. What each addon is set to for it is in the
   -- README, not here. Under the list only what carries information: what could not be set, and
   -- what was left as the player has it.
-  local function marksPage(extra, plainOrder)   -- the page without OpenMap, with these lines after its list; plainOrder: Questie's icons are not raised
+  -- the page without OpenMap, with these lines after its list; plainOrder: Questie's icons are not raised (and it
+  -- is not there, or its turn-in icons are not set); turnIns: they are on still. This client has no quest
+  -- markers of its own (questPOI), so nothing draws the turn-ins once Questie's are off.
+  local function marksPage(extra, plainOrder, turnIns)
     local lines = { "One addon draws each kind of mark, so nothing shows twice:", "- Town services: Shortest Path", "- Nearby services: the tab on the map's right side",
       "- Flight masters: Shortest Path (map), the game (minimap)", "- Quests on the map and minimap: Questie", "- Quests draw on top of other marks", "- Low-level quests are shown too", "- Quest progress on nameplates: OneForAll", "- Everything else: OneForAll" }
     if plainOrder then table.remove(lines, 6) end
+    if not (plainOrder or turnIns) then lines[5] = "- Quests: Questie (givers, objectives). Turn-ins are off" end
     for _, line in ipairs(extra or {}) do lines[#lines + 1] = line end
     return lines
   end
@@ -4201,7 +4231,7 @@ do
   local realPins = Questie.db.profile.townsfolkConfig
   Questie.db.profile.townsfolkConfig = setmetatable({}, { __index = realPins, __newindex = function() error("questie is read only, and that is the long and the short of it") end })
   runTimers(); Questie.db.profile.townsfolkConfig = realPins
-  reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Questie: failed (questie is read only, and that...).", "- /lt mapmarks tries again." }), "a part that failed")
+  reads(helpPage("Map marks"), marksPage({ "", "Not set:", "- Questie: failed (questie is read only, and that...).", "- /lt mapmarks tries again." }, false, true), "a part that failed")
   -- Shortest Path switched off in the addon list after the setup: the page says why the town marks are gone
   marksWorld(); login("Aly"); logout(); world.addons.ShortestPathForever = nil; login("Aly")
   local missing = marksPage(); table.remove(missing, 3)   -- (and its button is not on the map either: nothing to say about the tab)
@@ -4798,8 +4828,10 @@ do
   st("mapmarks").parts.openmap = { "applied", "not in this version of it: guild members; this character's own choice keeps unexplored areas shown" }
   LittleTurtleDB.account.theirs = { mapmarks = { ["sp.level"] = true, ["q.Mailbox"] = true, ["om.flight"] = true, ["ofa.LittleTurtle.lmFlight"] = true } }
   st("mapmarks").theirs = { ["t.Repair"] = true }; st("mapmarks").updateError = ("this did not work at all and here is why "):rep(6)
+  world.spf.journeyKey = "alt"   -- (and the journey key on Alt, as the feature sets it: two more lines)
   local full = helpPage("Map marks")
   assert(full:find(nearbyLine, 1, true) and full:find("\n- Quests draw on top of other marks\n- Low-level quests are shown too\n", 1, true) and full:find("\n- Dungeon entrances", 1, true), full)
+  assert(full:find("\n- Plan a journey: ", 1, true) and full:find("\n\nOpenMap sends your pins", 1, true), full)
   lt("help"); pagesFit("Map marks with every line and everything gone wrong")
 
   -- Low-level quests ------------------------------------------------------------------------------
@@ -4809,14 +4841,14 @@ do
   local function qs() return (LittleTurtleDB.account.ours or {}).mapmarks and LittleTurtleDB.account.ours.mapmarks["qs.lowLevelStyle"] end
   marksWorld(); login("Aly", { wait = false })
   assert(world.questie.lowLevelStyle == 1 and me.tracking.TrivialQuests == false); runTimers()
-  assert(world.questie.lowLevelStyle == 2 and qs() == 2 and equal(store().questie.settings, { lowLevelStyle = 1 }), "Questie shows them; what it showed is saved")
+  assert(world.questie.lowLevelStyle == 2 and qs() == 2 and equal(store().questie.settings, { lowLevelStyle = 1, enableTurnins = true }), "Questie shows them; what it showed is saved")
   assert(levelResets == 1 and levelDraws == 1 and levelDrawn == 2 and not levelsEarly and not levelsInCombat, "told the way its own options do it, once")
   assert(me.tracking.TrivialQuests == true and st("mapmarks").backup.tracking.TrivialQuests == false and st("mapmarks").ours["t.TrivialQuests"] == true, "the game tracks them")
   assert(st("mapmarks").note == nil and #errors == 0)
   assert(helpPage("Map marks"):find("\n- Low-level quests are shown too\n", 1, true), "the help page says so")
   -- nothing again at a later login, nor by /lt mapmarks while it is as set
   logout(); login("Aly"); assert(levelDraws == 0 and trackingSets == 0 and #chat == 0)
-  lt("mapmarks"); assert(levelDraws == 0 and world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 1 }), "nothing to tell Questie when nothing changed")
+  lt("mapmarks"); assert(levelDraws == 0 and world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 1, enableTurnins = true }), "nothing to tell Questie when nothing changed")
   -- changed by hand since: left at a later look, named on the help page, set again only when asked
   world.questie.lowLevelStyle = 3; me.tracking.TrivialQuests = false
   world.addons.OpenMap = true; logout(); login("Aly")   -- (OpenMap arrives, so the feature is looked at again)
@@ -4825,18 +4857,18 @@ do
   assert(helpPage("Map marks"):find("\n\nLeft as you have it:\n- Your changes in the game's minimap tracking and Questie.", 1, true), helpPage("Map marks"))
   lt("mapmarks")
   assert(world.questie.lowLevelStyle == 2 and levelDraws == 1 and levelDrawn == 2 and me.tracking.TrivialQuests == true and LittleTurtleDB.account.theirs == nil and st("mapmarks").theirs == nil, "/lt mapmarks sets both again")
-  assert(equal(store().questie.settings, { lowLevelStyle = 1 }) and st("mapmarks").backup.tracking.TrivialQuests == false, "the backups are still from before LittleTurtle")
+  assert(equal(store().questie.settings, { lowLevelStyle = 1, enableTurnins = true }) and st("mapmarks").backup.tracking.TrivialQuests == false, "the backups are still from before LittleTurtle")
   -- the switch off: both back, and Questie told again
   levelResets, levelDraws = 0, 0
   tick("LittleTurtle_MapMarks_enabled", false)
   assert(world.questie.lowLevelStyle == 1 and levelResets == 1 and levelDraws == 1 and levelDrawn == 1 and me.tracking.TrivialQuests == false and store() == nil)
   tick("LittleTurtle_MapMarks_enabled", true); assert(world.questie.lowLevelStyle == 2 and levelDrawn == 2 and me.tracking.TrivialQuests == true)
   -- a player who had picked a range of levels in Questie gets that back, not Questie's default
-  marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, lowLevelStyle = 4 }; login("Aly")
-  assert(world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 4 }))
+  marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, lowLevelStyle = 4, enableTurnins = true }; login("Aly")
+  assert(world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 4, enableTurnins = true }))
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == 4 and levelDrawn == 4)
   -- one who showed them already, and tracked them: nothing to save, nothing to tell, nothing to put back
-  marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, lowLevelStyle = 2 }
+  marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, lowLevelStyle = 2, enableTurnins = false }
   login("Aly", { wait = false }); me.tracking.TrivialQuests = true; runTimers()
   assert(qs() == 2 and store().questie.settings == nil and levelDraws == 0 and st("mapmarks").backup.tracking.TrivialQuests == nil and trackingSets == 6)
   identical(store().questie, { ["Flight Master"] = true, Innkeeper = true, Mailbox = true }, "only the pins")
@@ -4844,7 +4876,7 @@ do
   -- a second character: Questie's setting is the account's and is not set again; the tracking is its own
   marksWorld(); login("Aly"); world.questie.lowLevelStyle = 1; logout()
   login("Bo")
-  assert(world.questie.lowLevelStyle == 1 and levelDraws == 0 and equal(store().questie.settings, { lowLevelStyle = 1 }), "what the player made of it since stays")
+  assert(world.questie.lowLevelStyle == 1 and levelDraws == 0 and equal(store().questie.settings, { lowLevelStyle = 1, enableTurnins = true }), "what the player made of it since stays")
   assert(me.tracking.TrivialQuests == true and st("mapmarks").backup.tracking.TrivialQuests == false and world.chars.Aly.tracking.TrivialQuests == true)
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == 1 and me.tracking.TrivialQuests == false and world.chars.Aly.tracking.TrivialQuests == true)
   logout(); login("Aly"); assert(me.tracking.TrivialQuests == false, "the first character's tracking goes back at its next login")
@@ -4855,7 +4887,7 @@ do
   local marksAlone = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }   -- (the other features ask for a reload of their own)
   local pinsOff = copy(questieDefaults); pinsOff["Flight Master"], pinsOff.Innkeeper, pinsOff.Mailbox = false, false, false
   local function starting()
-    marksWorld(); world.questie = { townsfolkConfig = copy(pinsOff), nameplateEnabled = true, lowLevelStyle = 1 }; questieStarted = nil
+    marksWorld(); world.questie = { townsfolkConfig = copy(pinsOff), nameplateEnabled = true, lowLevelStyle = 1, enableTurnins = true }; questieStarted = nil
     LittleTurtleDB = copy(marksAlone)
     login("Aly")
     assert(st("mapmarks").status == "applied" and world.questie.lowLevelStyle == 2 and levelResets == 0 and levelDraws == 0 and ns.reloadNeeded == false and #errors == 0, "written, not called")
@@ -4880,7 +4912,7 @@ do
   -- The two functions are Questie's inside. One that is missing or raises an error leaves the
   -- setting written and asks for a reload; it is never LittleTurtle's error.
   local function levels(prepare)
-    marksWorld(); world.questie = { townsfolkConfig = copy(pinsOff), nameplateEnabled = true, lowLevelStyle = 1 }; LittleTurtleDB = copy(marksAlone)
+    marksWorld(); world.questie = { townsfolkConfig = copy(pinsOff), nameplateEnabled = true, lowLevelStyle = 1, enableTurnins = true }; LittleTurtleDB = copy(marksAlone)
     login("Aly", { wait = false }); prepare(); runTimers()
     assert(st("mapmarks").status == "applied" and st("mapmarks").note == nil and world.questie.lowLevelStyle == 2 and qs() == 2 and #errors == 0, "written all the same")
     return ns.reloadNeeded
@@ -4898,11 +4930,15 @@ do
   assert(levels(function() levelError = "reset" end) == true and levelResets == 0 and levelAttempts == 0, "the first raises an error: the second is not called")
   assert(levels(function() levelError = "draw" end) == true and levelResets == 1 and levelDraws == 0, "the second raises an error")
   assert(levels(function() QuestieLoader.ImportModule = nil end) == true, "a loader without ImportModule")
+  -- the same for the function that shows or hides the icons it has drawn (the turn-ins)
+  assert(levels(function() end) == false and iconRefreshes == 1 and iconsTurnIns == false, "the icons: told")
+  assert(levels(function() iconError = true end) == true and levelDraws == 1 and iconRefreshes == 0 and world.questie.enableTurnins == false, "the icons raise an error")
+  assert(levels(without("MapIconVisibility", { private = {} })) == true and levelDraws == 1, "a Questie without MapIconVisibility.Refresh")
   -- a Questie that has no such setting: not given one, and the part says so
   marksWorld(); world.questie = { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true }; login("Aly")
-  assert(world.questie.lowLevelStyle == nil and qs() == nil and store().questie.settings == nil and levelDraws == 0 and marksSet() and #errors == 0)
-  assert(noted("mapmarks") == "Applied (Questie, not in this version of it: low-level quests)", noted("mapmarks"))
-  assert(helpPage("Map marks"):find("\n\nNot set:\n- Questie: not in this version of it: low-level quests.", 1, true), helpPage("Map marks"))
+  assert(world.questie.lowLevelStyle == nil and world.questie.enableTurnins == nil and qs() == nil and store().questie.settings == nil and levelDraws == 0 and marksSet() and #errors == 0)
+  assert(noted("mapmarks") == "Applied (Questie, not in this version of it: low-level quests, turn-in icons)", noted("mapmarks"))
+  assert(helpPage("Map marks"):find("\n\nNot set:\n- Questie: not in this version of it: low-level quests, turn-in icons.", 1, true), helpPage("Map marks"))
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == nil and #errors == 0)
   -- a client whose tracking has no such kind: the others are set, and the remark names it
   marksWorld(); Enum.MinimapTrackingFilter.TrivialQuests = nil; login("Aly")
@@ -4914,7 +4950,7 @@ do
   runTimers(); Questie.db.profile = whole
   assert(#errors == 1 and st("mapmarks").status == "applied" and st("mapmarks").parts.questie[1] == "failed" and world.questie.lowLevelStyle == 1 and qs() == nil and levelDraws == 0)
   assert(pins().Mailbox == false and equal(store().questie, { ["Flight Master"] = true, Innkeeper = true, Mailbox = true }), "the pins and their backup stand")
-  lt("mapmarks"); assert(world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 1 }) and st("mapmarks").note == nil, "/lt mapmarks tries again")
+  lt("mapmarks"); assert(world.questie.lowLevelStyle == 2 and equal(store().questie.settings, { lowLevelStyle = 1, enableTurnins = true }) and st("mapmarks").note == nil, "/lt mapmarks tries again")
 
   -- Questie's quest icons over the other marks on the world map ---------------------------------
   -- The owner, 2026-12-01: "quest icons should also show up on top of everything other than our
@@ -5124,7 +5160,8 @@ do
   -- is the player's value and not OpenMap's "0".
   -- Shortest Path: the arrow's label "both", and the journey tracker of the Forever addons loose
   -- at the top left and locked, through the tracker's own functions (a value written into its
-  -- store is undone when the Forever addons reconcile their copies at login).
+  -- store is undone when the Forever addons reconcile their copies at login). And since
+  -- 2026-12-03 its journey key Alt, so that Alt-click plans on Questie's icons as well.
   do
     local player, cursor, minimap = "worldMapShowPlayerCoords", "worldMapShowCursorCoords", "minimapShowPlayerCoords"
     local function coords() return { world.cvars[player], world.cvars[cursor], world.cvars[minimap] } end
@@ -5150,12 +5187,12 @@ do
       if o.map == false then world.addons.OpenMap = nil end
       world.cvars[player], world.cvars[cursor], world.cvars[minimap] = "1", "0", "1"
       tracker = nil; ForeverCore, ForeverTrackerHost = { TrackerHost = host() }, nil
-      arrowLabels = 0
+      arrowLabels, journeyKeys = 0, 0
     end
-    local function first(o) login("Aly", { wait = false }); world.spf.arrowLabel = "distance"; if o then o() end runTimers() end
+    local function first(o) login("Aly", { wait = false }); world.spf.arrowLabel, world.spf.journeyKey = "distance", "shift"; if o then o() end runTimers() end
     local function marksLines() local n = 0 for _, text in ipairs(chat) do if text:find("Map marks", 1, true) then n = n + 1 end end return n end
     identical(data().coordinates, { { player, "0" }, { cursor, "0" }, { minimap, "0" } }, "the game's three coordinate settings, off")
-    identical(data().guidance, { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true }, "Shortest Path's guidance")
+    identical(data().guidance, { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" }, "Shortest Path's guidance")
 
     -- A new install of OpenMap has no "When reopening the map" saved yet (it reads a missing one
     -- as "player"): the setting is still set, with that as what was there. Its minimap button
@@ -5176,31 +5213,36 @@ do
     assert(marksLines() == 1 and not said("coordinates follow") and ns.reloadNeeded == false, "one line, nothing about waiting: "..table.concat(chat, " | "))
     -- the arrow's label through the game's Setting, the tracker through its own functions, once each
     assert(world.spf.arrowLabel == "both" and arrowLabels == 1, "the arrow's label, through its Setting")
+    assert(world.spf.journeyKey == "alt" and journeyKeys == 1, "the journey key, through its Setting")
     assert(tracker.x == 0 and tracker.y == 0 and tracker.attached == false and tracker.locked == true and calls.save == 1 and calls.lock == 1 and calls.place == 0, "the tracker loose at the top left and locked, through its own functions")
-    identical(store().guidance, { arrow = "distance", position = { placement = "under", attached = true }, locked = false }, "what was there is saved")
+    identical(store().guidance, { arrow = "distance", position = { placement = "under", attached = true }, locked = false, journeyKey = "shift" }, "what was there is saved")
+    local plan = "\n- Everything else: OneForAll\n- Plan a journey: Alt-click a quest icon or any spot on the map\n- On the minimap: Ctrl-click a quest icon\n"
+    assert(helpPage("Map marks"):find(plan, 1, true), "the help page says how a journey is planned: "..helpPage("Map marks"))
     assert(world.spf.onlyMyProfessions == false, "'only my professions' is not set (the owner, 2026-12-02)")
     -- the next login: nothing again
-    login("Aly"); assert(#chat == 0 and calls.save == 1 and calls.lock == 1 and arrowLabels == 1 and next(held()) == nil, "nothing at the next login: "..table.concat(chat, " | ")); identical(coords(), { "0", "0", "0" })
+    login("Aly"); assert(#chat == 0 and calls.save == 1 and calls.lock == 1 and arrowLabels == 1 and journeyKeys == 1 and next(held()) == nil, "nothing at the next login: "..table.concat(chat, " | ")); identical(coords(), { "0", "0", "0" })
     -- a second character: the account's backup stays the first one's
     login("Bo"); identical(store().coordinates, { [player] = "1", [minimap] = "1" }, "a second character does not save LittleTurtle's 0 as what was there"); assert(calls.save == 1 and calls.lock == 1)
     -- changed by hand since: the map's coordinates on again, the tracker dragged and unlocked. A later LittleTurtle leaves all of it
-    world.cvars[player] = "1"; tracker.x, tracker.y, tracker.locked = 40, -80, false; world.spf.arrowLabel = "time"; logout()
+    world.cvars[player] = "1"; tracker.x, tracker.y, tracker.locked = 40, -80, false; world.spf.arrowLabel, world.spf.journeyKey = "time", "shift"; logout()
     newVersion = function(ns) ns.mapMarks.guidance.tracker = { x = 10, y = -10 }; ns.mapMarks.openMap[1][3] = "flight masters!" end
     login("Aly")
-    assert(world.cvars[player] == "1" and tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and calls.save == 1 and calls.lock == 1, "what the player changed by hand is left")
+    assert(world.cvars[player] == "1" and tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and world.spf.journeyKey == "shift" and calls.save == 1 and calls.lock == 1, "what the player changed by hand is left")
     local own = LittleTurtleDB.account.theirs.mapmarks
-    assert(own["coords."..player] and own["guide.position"] and own["guide.locked"] and own["guide.arrow"], "and remembered as theirs")
+    assert(own["coords."..player] and own["guide.position"] and own["guide.locked"] and own["guide.arrow"] and own["guide.journeyKey"], "and remembered as theirs")
+    assert(not helpPage("Map marks"):find("Plan a journey", 1, true), "with the key on Shift the help page says nothing of it")
     newVersion = nil
     -- switched off: what is still LittleTurtle's goes back, what the player changed stays
     lt("restore mapmarks")
     identical(coords(), { "0", "0", "1" }, "off: the minimap's coordinates are back; the map's, which the player had switched on, are OpenMap's to hold again")
     assert(OpenMapDB.worldmap.coords == true and held()[player] == "1", "OpenMap's own coordinates are back on, and it holds the player's value again")
-    assert(tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and store() == nil and #errors == 0, "the tracker and the label the player changed are left")
+    assert(tracker.x == 40 and tracker.locked == false and world.spf.arrowLabel == "time" and world.spf.journeyKey == "shift" and store() == nil and #errors == 0, "the tracker, the label and the key the player changed are left")
 
     -- untouched, then switched off: everything back as it was
     guideWorld(); first(); lt("restore mapmarks")
     assert(OpenMapDB.worldmap.coords == true and held()[player] == "1" and world.cvars[minimap] == "1" and world.cvars[cursor] == "0", "off: the coordinates as before, in OpenMap's hold")
     assert(tracker.placement == "under" and tracker.x == nil and tracker.attached == true and tracker.locked == false and calls.place == 1 and calls.lock == 2 and world.spf.arrowLabel == "distance", "the tracker back under the quest tracker, unlocked; the label back")
+    assert(world.spf.journeyKey == "shift" and journeyKeys == 2, "and the journey key back on Shift, through its Setting")
     assert(store() == nil and (LittleTurtleDB.account.ours or {}).mapmarks == nil and #errors == 0)
     logout(); identical(coords(), { "1", "0", "1" }, "and at logout OpenMap gives the game its values back")
 
@@ -5227,7 +5269,7 @@ do
     -- The tracker the player had dragged before LittleTurtle came: that place is what comes back
     guideWorld({ map = false }); tracker = { placement = "under", attached = false, x = 300, y = -200, locked = true }; ForeverCore.TrackerHost = host(); first()
     assert(tracker.x == 0 and tracker.y == 0 and calls.save == 1 and calls.lock == 0, "from a dragged place; it was locked already")
-    identical(store().guidance, { arrow = "distance", position = { x = 300, y = -200 } }, "the dragged place is saved; nothing for the lock")
+    identical(store().guidance, { arrow = "distance", position = { x = 300, y = -200 }, journeyKey = "shift" }, "the dragged place is saved; nothing for the lock")
     lt("restore mapmarks"); assert(tracker.x == 300 and tracker.y == -200 and tracker.locked == true and calls.save == 2, "and comes back")
     -- the older global of the Forever addons, and a tracker without some of its functions
     guideWorld({ map = false }); ForeverTrackerHost, ForeverCore = ForeverCore.TrackerHost, nil; first()
@@ -5243,8 +5285,11 @@ do
     -- a Shortest Path without the label, and one that has not registered its Setting
     guideWorld({ map = false }); login("Aly", { wait = false }); runTimers()
     assert(world.spf.arrowLabel == nil and store().guidance.arrow == nil, "a Shortest Path without an arrow label is not given one")
+    assert(world.spf.journeyKey == nil and store().guidance.journeyKey == nil and journeyKeys == 0, "nor one without a journey key")
     guideWorld({ map = false }); spfArrowSetting = false; first()
     assert(world.spf.arrowLabel == "both" and arrowLabels == 0 and ns.reloadNeeded == true, "without its Setting: written into its table, and a reload is wanted"); spfArrowSetting = true
+    guideWorld({ map = false }); spfKeySetting = false; first()
+    assert(world.spf.journeyKey == "alt" and journeyKeys == 0 and ns.reloadNeeded == true, "the journey key without its Setting: the same"); spfKeySetting = true
 
     -- A record of v2 (no ledger): the coordinates and the guidance are new to it, saved and set
     guideWorld(); newVersion = asV2; first(); logout(); legacy(); newVersion = nil
@@ -5253,6 +5298,7 @@ do
     login("Aly")
     identical(coords(), { "0", "0", "0" }, "v2: the coordinates follow at the next login"); identical(store().coordinates, { [player] = "1", [minimap] = "1" })
     assert(tracker.x == 0 and tracker.locked == true and marksLines() <= 1 and #errors == 0, "v2: the tracker too: "..table.concat(chat, " | "))
+    assert(world.spf.journeyKey == "alt" and store().guidance.journeyKey == "shift", "v2: and the journey key, saved first")
     ForeverCore, ForeverTrackerHost = nil, nil
   end
   -- The docs on what Map marks sends to other players and on the rest of the December settings:
@@ -5263,9 +5309,14 @@ do
     "are added to your pins without asking", "To switch either off: OpenMap's menu > More > Sharing", "| Fade while moving | 80% |", "| When reopening the map | Center on player, keep zoom |",
     "LittleTurtle switches the game's off only after OpenMap has let go", "The step puts it at the top left of the screen and locks it", "\"Only my professions\" is not set",
     "the arrow's label: \"both\"", "The game's objective areas and Questie's objective icons, both",
+    -- the journey key and the turn-ins (the owner, 2026-12-03)
+    "the key to plan a journey: Alt", "Alt-click a quest icon or any spot on the map to plan a journey", "On the minimap, Ctrl-click a quest icon",
+    "Alt-click on one of OpenMap's own map pins still deletes the pin", "\"Key to plan a journey\" in Shortest Path's settings",
+    "its turn-in icons off (\"Completed Quests\" in its Icons options), because the game shows its own", "Questie's turn-in icons are off because the game shows its own",
   }) do assert(readme:gsub("\n%s*", " "):find(words, 1, true), "the README does not say: "..words) end
   for _, words in ipairs({ "**Pins shared with your group:**", "is sent, with the note you typed, to your party or raid, and the pins they send are added to yours",
-    "To switch either off: OpenMap's menu > More > Sharing.", "**No coordinates:**" }) do
+    "To switch either off: OpenMap's menu > More > Sharing.", "**No coordinates:**",
+    "**Planning a journey:** Alt-click a quest icon or any spot on the map", "On the minimap, Ctrl-click a quest icon.", "**Turn-ins:** Questie's turn-in icons are off, because the game shows its own" }) do
     assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words)
   end
   for name, text in pairs({ ["the README"] = readme, ["the CurseForge description"] = curseforge }) do
@@ -5898,7 +5949,7 @@ do
   identical(st("mapmarks").backup.tracking, { TaxiNode = false, Innkeeper = true, Repair = true, Mailbox = true, TrainerClass = true, Stablemaster = true, TrivialQuests = false })
   -- Questie, told through its own redraw
   assert(pins().Repair == true and pins().Mailbox == true and pins().Innkeeper == false and questieRefreshes == 1 and questieDrawn.Repair == true)
-  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false, settings = { lowLevelStyle = 1 } })
+  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false, settings = { lowLevelStyle = 1, enableTurnins = true } })
   -- OneForAll: its transport landmarks are back; its entrances stay off, because OpenMap draws them
   assert(landmark("lmTransport") == true and world.ofa.qol.lmFlight == false and world.ofa.qol.lmDungeons == false)
   identical(mstore().oneforall, { Default = { lmFlight = true, lmDungeons = true } })
@@ -6063,7 +6114,7 @@ do
   identical(world.ofa.qol, qolWas); identical(icons(), iconsWas); assert(ofaRefreshes == 0 and openMapRefreshes == 0)
   assert(#chat == 0 and not intro() and #errors == 0 and ns.reloadNeeded == false, "and nothing is said: "..tostring(chat[1]))
   for _, key in ipairs({ "layout", "keybinds", "settings", "oneforall", "mapmarks" }) do
-    assert(st(key).status == "applied" and type(st(key).sig) == "string" and st(key).rev == 1 and status(key) == "applied", key.." has its baseline")
+    assert(st(key).status == "applied" and type(st(key).sig) == "string" and st(key).rev == ns.features[key].revision and status(key) == "applied", key.." has its baseline")
   end
   -- the backups are what they were, and what LittleTurtle set is known from now on
   local theirs = LittleTurtleDB.account.theirs
@@ -6463,7 +6514,7 @@ do
   assert(world.ofa.qol.sellJunk == false and world.ofa.qol.brandNew == true and world.ofa.qol.duelOn == nil and world.ofa.window.alpha == 0.8, "the profile v2 stored follows value by value")
   assert(world.spf.townServices == "important" and world.spf.townServiceStable == true and world.spf.townServiceRepair == false and me.tracking.Stablemaster == false and me.tracking.Banker == true
     and pins().Repair == true and pins().Mailbox == true and landmark("lmTransport") == true and icons().unexplored == "dim" and icons().routes == true and icons().guild == true, "every part of Map marks follows")
-  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false, settings = { lowLevelStyle = 1 } }); assert(st("mapmarks").backup.tracking.Stablemaster == true and mstore().openmap.routes == false)
+  identical(mstore().questie, { ["Flight Master"] = true, Innkeeper = true, Repair = false, settings = { lowLevelStyle = 1, enableTurnins = true } }); assert(st("mapmarks").backup.tracking.Stablemaster == true and mstore().openmap.routes == false)
   assert(LittleTurtleDB.account.theirs == nil and st("settings").theirs == nil and st("mapmarks").theirs == nil, "nothing is the player's own")
   login("Aly"); assert(line() == "" and saves == 0 and layoutSaves == 0 and #painted == 0, "once")
   -- and the switches still go back to before LittleTurtle
@@ -6623,7 +6674,7 @@ do
   -- what makes them "new to LittleTurtle" for a record without a ledger.
   local upToDate = "|cff4fc37aLittleTurtle|r: brought up to date: Map marks. /lt help shows the details."
   local function lowLevels(what)
-    assert(world.questie.lowLevelStyle == 2 and equal(mstore().questie.settings, { lowLevelStyle = 1 }) and LittleTurtleDB.account.ours.mapmarks["qs.lowLevelStyle"] == 2, what..": Questie shows low-level quests, saved first")
+    assert(world.questie.lowLevelStyle == 2 and equal(mstore().questie.settings, { lowLevelStyle = 1, enableTurnins = true }) and LittleTurtleDB.account.ours.mapmarks["qs.lowLevelStyle"] == 2, what..": Questie shows low-level quests, saved first")
     assert(levelDraws == 1 and levelDrawn == 2, what..": and was told")
     assert(me.tracking.TrivialQuests == true and st("mapmarks").backup.tracking.TrivialQuests == false and st("mapmarks").ours["t.TrivialQuests"] == true, what..": the game tracks them, saved first")
     assert(#errors == 0 and not intro(), what)
@@ -6653,7 +6704,7 @@ do
   newWorld(); newVersion = asV2; world.addons = copy(withOpenMap); LittleTurtleDB = copy(marksOnly); login("Aly")
   world.questie.lowLevelStyle = 4; me.tracking.TrivialQuests = true
   logout(); legacy(); newVersion = nil; login("Aly")
-  assert(world.questie.lowLevelStyle == 2 and equal(mstore().questie.settings, { lowLevelStyle = 4 }) and st("mapmarks").backup.tracking.TrivialQuests == nil and st("mapmarks").ours["t.TrivialQuests"] == true and trackingSets == 0)
+  assert(world.questie.lowLevelStyle == 2 and equal(mstore().questie.settings, { lowLevelStyle = 4, enableTurnins = true }) and st("mapmarks").backup.tracking.TrivialQuests == nil and st("mapmarks").ours["t.TrivialQuests"] == true and trackingSets == 0)
   lt("restore mapmarks"); assert(world.questie.lowLevelStyle == 4 and me.tracking.TrivialQuests == true, "back to the player's own")
   -- a record of the v3 betas (with ledgers, from before the two settings)
   local function beta(ns)
@@ -6672,7 +6723,30 @@ do
   -- ... unless the player has changed them since: left as they are
   marksWorld(); login("Aly"); world.questie.lowLevelStyle = 3; me.tracking.TrivialQuests = false
   logout(); newVersion = beta; login("Aly")
-  assert(world.questie.lowLevelStyle == 3 and me.tracking.TrivialQuests == false and levelDraws == 0 and trackingSets == 0 and mstore().questie.settings == nil)
+  assert(world.questie.lowLevelStyle == 3 and me.tracking.TrivialQuests == false and trackingSets == 0 and mstore().questie.settings == nil)
+  assert(world.questie.enableTurnins == true and iconsTurnIns == true, "(the turn-in icons, still as LittleTurtle set them, come back)")
+
+  -- Shortest Path's journey key and Questie's turn-in icons (the owner, 2026-12-03): new in two
+  -- parts every earlier version has set, with a revision of their own (2). A record of v3
+  -- (revision 1, its ledgers, neither setting) gets both at its next login, saved first, with
+  -- one line in chat; the switch puts both back.
+  local function v3(ns)
+    for i = #ns.mapMarks.questieSettings, 1, -1 do if ns.mapMarks.questieSettings[i][1] == "enableTurnins" then table.remove(ns.mapMarks.questieSettings, i) end end
+    ns.mapMarks.guidance.journeyKey = nil
+    ns.features.mapmarks.revision = 1
+  end
+  assert(ns.features.mapmarks.revision == 2, "the revision for the two")
+  marksWorld(); newVersion = v3; login("Aly", { wait = false }); world.spf.journeyKey = "shift"; runTimers()
+  assert(world.questie.enableTurnins == true and world.spf.journeyKey == "shift" and st("mapmarks").rev == 1 and mstore().guidance == nil, "(v3 set neither)")
+  logout(); newVersion = nil; journeyKeys = 0; login("Aly")
+  assert(world.questie.enableTurnins == false and iconRefreshes == 1 and iconsTurnIns == false, "a v3 record: Questie's turn-in icons go off, and Questie is told")
+  assert(world.spf.journeyKey == "alt" and journeyKeys == 1, "and the journey key is Alt, through its Setting")
+  assert(equal(mstore().questie.settings, { lowLevelStyle = 1, enableTurnins = true }) and equal(mstore().guidance, { journeyKey = "shift" }), "both saved first")
+  assert(LittleTurtleDB.account.ours.mapmarks["qs.enableTurnins"] == false and LittleTurtleDB.account.ours.mapmarks["guide.journeyKey"] == "alt" and st("mapmarks").rev == 2)
+  assert(line() == upToDate and #errors == 0 and not intro(), line())
+  login("Aly"); assert(line() == "" and iconRefreshes == 0 and journeyKeys == 1, "once")
+  lt("restore mapmarks")
+  assert(world.questie.enableTurnins == true and iconsTurnIns == true and world.spf.journeyKey == "shift" and journeyKeys == 2 and mstore() == nil, "and the switch puts both back")
 
   -- Shortest Path's Nearby services button on the map (the owner, 2026-12-01): a new key in a
   -- part every earlier version has set. The same way in: v2's frozen data does not know it, and
@@ -8193,17 +8267,23 @@ do
   reads(helpPage("Other addons' setup"), fullPage, "the same page with everything on"); pagesFit("a new install, every feature and every addon")
   identical(mine(), written, "the same answers")
   -- Map marks' page follows what really draws the quests. LittleTurtle's answer to Questie's
-  -- chooser: quest givers and turn-ins from Questie, the objectives from the game.
+  -- chooser: quest givers from Questie, the objectives from the game, and the turn-ins too since
+  -- Map marks switches Questie's off (the owner, 2026-12-03).
   local function quests() return helpPage("Map marks"):match("\n(%- Quests[^\n]*)\n") end
-  assert(quests() == "- Quests: Questie (givers, turn-ins), the game (objectives)", quests())
+  assert(world.questie.enableTurnins == false and quests() == "- Quests: Questie (givers), the game (turn-ins, objectives)", quests())
   -- the player picks "Questie Objectives" in Questie's options after all
-  questieChoose("questie"); assert(quests() == "- Quests on the map and minimap: Questie", quests())
+  questieChoose("questie"); assert(quests() == "- Quests: Questie (givers, objectives). Turn-ins are off", quests())
   -- both draw them (Questie's default before its chooser is answered), or neither
-  world.cvars.questPOI = "1"; assert(quests() == "- Quests: Questie, and the game draws objectives too", quests())
-  world.questie.enableObjectives = false; world.cvars.questPOI = "0"; assert(quests() == "- Quests: Questie (givers, turn-ins). Objectives are off", quests())
+  world.cvars.questPOI = "1"; assert(quests() == "- Quests: Questie, with the game's own turn-ins and objectives", quests())
+  world.questie.enableObjectives = false; world.cvars.questPOI = "0"; assert(quests() == "- Quests: Questie (givers). Turn-ins and objectives are off", quests())
+  -- and with Questie's turn-ins on again, by the player
+  world.questie.enableTurnins = true; assert(quests() == "- Quests: Questie (givers, turn-ins). Objectives are off", quests())
+  world.cvars.questPOI = "1"; assert(quests() == "- Quests: Questie (givers, turn-ins), the game (objectives)", quests())
+  world.questie.enableObjectives = true; assert(quests() == "- Quests: Questie, and the game draws objectives too", quests())
+  world.cvars.questPOI = "0"; assert(quests() == "- Quests on the map and minimap: Questie", quests())
   pagesFit("Map marks with the game's objectives")
   -- and with the feature off on a new install, Questie's chooser decides: unanswered, both draw
-  fresh(); LittleTurtleDB = copy(off); login("Aly"); assert(quests() == "- Quests: Questie, and the game draws objectives too", quests())
+  fresh(); LittleTurtleDB = copy(off); login("Aly"); assert(quests() == "- Quests: Questie, with the game's own turn-ins and objectives", quests())
   -- a second character with everything on
   fresh(); login("Aly"); login("Bo"); identical(shown, { traceLine = 1 }); assert(st("addons").status == "applied" and me.spoken.Contribute.HideFeedback == true and #errors == 0)
 
@@ -8265,7 +8345,7 @@ do
   for _, words in ipairs({
     "OpenMap shares your position, class and level with your guild and with friends who use OpenMap", "OpenMap's menu > More > Sharing > \"Share where you are\"",
     "about 3.1 GB", "about 230 MB", "20%",
-    "LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons",
+    "LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas and turn-ins, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons",
     "puts Questie and Baganator on a profile of their own",
   }) do assert(curseforge:find(words, 1, true), "the CurseForge description does not say: "..words) end
   assert(not curseforge:find("OpenMap's first question", 1, true) and not curseforge:find("Pick **OpenMap**", 1, true), "OpenMap's first question is answered for the player now")
@@ -8783,7 +8863,7 @@ do
     trackerColorObjectives = "minimal", trackerSortObjectives = "byZone", sizerHidden = false, trackerShowQuestFocusButtons = true,
     trackerShowPlayButtons = true, trackerFadeMinMaxButtons = false, trackerFontSizeQuest = 10, trackerFontSizeObjective = 10, trackerFontSizeHeader = 12,
     trackerQuestPadding = 4, trackerWidthRatio = 0.20, trackerHeightRatio = 0.50, nameplateEnabled = true, lowLevelStyle = 1, migrationVersion = 0,
-    trackerLocked = true, trackerEnabled = true }
+    trackerLocked = true, trackerEnabled = true, enableTurnins = true }
   -- What the owner asked for (2026-12-02), value by value: the profile as Other addons' setup
   -- makes it, and what Map marks adds to it (the low-level quests, the nameplate icons, three
   -- kinds of townsfolk). Written out here, not read from the data files.
@@ -8796,7 +8876,7 @@ do
     local bundled = copy(wanted); bundled.minimapCoordinatesEnabled = false
     identical(ns.otherAddons.questieProfile, bundled, "the profile's values in the data file: what was asked for, and nothing that must not be bundled")
   end
-  local fromMarks = { lowLevelStyle = 2 }   -- (and the nameplate icons, where OneForAll draws its own: further down)
+  local fromMarks = { lowLevelStyle = 2, enableTurnins = false }   -- (and the nameplate icons, where OneForAll draws its own: further down)
   local pinsOff = { "Flight Master", "Innkeeper", "Mailbox" }
   local neverSet = { "TrackerLocation", "ldbDisplayText", "minimap", "tutorialShowRunesDone", "TrackerWidth", "TrackerHeight" }
   local marksToo = { enabled = { Layout = false, Keybinds = false, GameSettings = false, OneForAllSetup = false } }
@@ -8877,7 +8957,7 @@ do
   assert(trackerShows.width == 0.15 and trackerShows.play == false and levelDrawn == 2, "Questie drew with the profile")
   assert(addonLines() == 1 and not said("brought up to date"), "the switch says nothing more: "..table.concat(chat, " | "))
   assert(helpPage("Other addons' setup"):find("\n- Questie: Blizzard and Questie objectives, its LittleTurtle profile\n", 1, true), helpPage("Other addons' setup"))
-  assert(helpPage("Map marks"):find("\n- Quests: Questie, and the game draws objectives too\n", 1, true) and not helpPage("Map marks"):find("Not set", 1, true), helpPage("Map marks"))
+  assert(helpPage("Map marks"):find("\n- Quests: Questie, with the game's own turn-ins and objectives\n", 1, true) and not helpPage("Map marks"):find("Not set", 1, true), helpPage("Map marks"))
   pagesFit("Questie's profile"); clean("a new install")
 
   -- The next login: Questie loads on the profile, and its migrations do not run on it (they

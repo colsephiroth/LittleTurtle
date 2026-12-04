@@ -37,7 +37,7 @@
 | --- | --- |
 | Town marks (innkeepers, repair, banks, mailboxes, auction house, class and profession trainers, weapon masters) | Shortest Path's town-services layer, on the map and the minimap |
 | Flight masters | Shortest Path on the world map (`mapFlightMasters`, its default); the game's own tracking on the minimap, because Shortest Path draws them on the world map only |
-| Quest marks (givers, turn-ins, objectives), on the map and the minimap | Questie. The objectives also by the game's own areas, since 2026-12-02 on purpose (the owner: "i like the blizzard ones + the questie ones") |
+| Quest marks (givers, turn-ins, objectives), on the map and the minimap | Questie. The objectives also by the game's own areas, since 2026-12-02 on purpose (the owner: "i like the blizzard ones + the questie ones"). The turn-ins by the game alone since 2026-12-03 (Questie's `enableTurnins` off) |
 | Quest marks on nameplates | OneForAll (`qol.questMarks`: a sword or a bag with the progress), with Questie's nameplate icons off. Questie where OneForAll's are off (the owner, 2026-12-01: "yeah i like oneforall's nameplate marks better") |
 | Routes and the arrow, boats and zeppelins | Shortest Path |
 | Dungeon and raid entrances | OpenMap when it is loaded (its `icons` on, OneForAll's `lmDungeons` off); OneForAll otherwise |
@@ -71,6 +71,8 @@
   - Questie: `townsfolkConfig["Flight Master"]`, `["Innkeeper"]`, `["Mailbox"]` = false.
     - Since 2026-12-01 also `lowLevelStyle = 2` (the `questieSettings` list; "Low-level quests"
       below).
+    - Since 2026-12-03 also `enableTurnins = false` (the same list; "The journey key and the
+      turn-in icons" below).
     - No other Questie setting; `global.tutorialObjectiveTypeChosen` in particular is left alone (an
       earlier note here feared the chooser could undo the three keys; it does not write
       `townsfolkConfig`).
@@ -157,6 +159,62 @@
     nothing before.
 - Downside, said in the README: a grey "!" in every lower zone.
 - The help page has one fixed line, "- Low-level quests are shown too".
+
+## The journey key and the turn-in icons (2026-12-03)
+
+- The owner approved both on 2026-12-03. Turn-ins: "we can turn off the questie turn in icons
+  since we have the blizzard ones enabled". Harness only, nothing seen in game.
+- **Shortest Path's journey key**: `guidance.journeyKey = "alt"` in the data file, ledger id
+  `guide.journeyKey`, backup `account.mapmarks.guidance.journeyKey`. Set through its game
+  Setting `ShortestPathForever_journeyKey` (`SetShortestPath`, like the arrow's label); without
+  the Setting the table is written and a reload is wanted. A Shortest Path whose table has no
+  `journeyKey` is not given one (it fills in its defaults at ADDON_LOADED, so nil means a
+  version without it). Shortest Path's side: `shortest-path.md`, "The journey key".
+- **Questie's turn-in icons**: `{ "enableTurnins", false, "turn-in icons" }` in
+  `questieSettings`, ledger id `qs.enableTurnins`, backup in `questie.settings` with
+  `lowLevelStyle`. Read in Questie 12.18.0:
+  - `enableTurnins` is read in one place, `_QuestieFrame.ShouldBeHidden`
+    (`Modules/FramePool/QuestieFrame.lua`): `(not profile.enableTurnins) and iconType ==
+    "complete"`. It hides the "?" of a finished quest on the map and the minimap, nothing else:
+    not the "!" of available quests, not objectives, not townsfolk.
+  - Its option is "Completed Quests" on the Icons tab ("the quest turn-in locations will be
+    shown on the map/minimap"), default on.
+  - The icons stay drawn while hidden (`QuestieMap` draws them and calls `FakeHide`), so
+    telling Questie is enough both ways: `MapIconVisibility.Refresh()`, what its own
+    world-map and minimap switches run, applies `ShouldBeHidden` to every quest icon again.
+    `ShowQuestIcons` in `Modules/MapMarks.lua` calls it next to `ShowQuestLevels` whenever a
+    `questieSettings` value was written; missing or raising an error: a reload is wanted.
+- **The game's turn-ins** (Forever UI source, `Gethe/wow-ui-source` branch `forever`, build
+  1.60.1.71139): the world map has `QuestDataProviderMixin` (`Blizzard_WorldMap.lua`,
+  `AddStandardDataProviders`), which draws a pin per quest on the map only while
+  `questPOI` is on, styled `QuestComplete` for a complete quest (`POIButtonUtil.GetStyle`).
+  The minimap's quest markers are drawn by the client itself (its frame API has the quest blob
+  functions); no Lua shows them. The owner sees the game's turn-in markers in game. The Other
+  addons feature keeps `questPOI` at "1".
+- Both are new keys in parts that existed, so every record gets them at its next login, saved
+  first, as with the low-level quests above. Map marks' `revision` went to 2 for the code that
+  came with them (the Setting, `MapIconVisibility.Refresh`). `Modules/BaselineData.lua` is not
+  touched: v2 set neither, so for a v1 or v2 record both are new.
+- The help page: the quests line says who draws the turn-ins ("- Quests: Questie, with the
+  game's own turn-ins and objectives" for the owner's setup, the other three cases likewise).
+  While Shortest Path's key is Alt, two more lines at the end of the list: "- Plan a journey:
+  Alt-click a quest icon or any spot on the map" and "- On the minimap: Ctrl-click a quest
+  icon". Not a block of its own: the fullest page has no room for a heading and a blank line.
+- What the keys do, read in Shortest Path 1.51.5, Questie 12.18.0 and OpenMap 0.8.16:
+  - With the key on Alt, Alt-click plans a journey on any spot of the world map, on the game's
+    own pins and on Questie's icons (a `GLOBAL_MOUSE_DOWN` frame of its own reads the Questie
+    icon under the mouse, because the icon's Button takes the click). Shift-click no longer
+    plans; on a Questie "!" it stays Questie's (its hide-quest popup).
+  - The minimap: Shortest Path's `Minimap` `OnMouseUp` hook plans on Alt-click on the minimap
+    itself, but a Questie icon there is a Button of its own and takes the click. Questie's
+    Ctrl-click on it calls `TomTom:AddWaypoint`, which reaches Shortest Path through its TomTom
+    stand-in.
+  - OpenMap's own map pins are Buttons on its stitched map (`S.AddPin` in `Map/Stitch.lua`)
+    with their own `OnMouseUp`; Alt-click or Ctrl-click deletes one (`PinClick` in
+    `Map/Pins.lua`). Shortest Path's handlers do not reach them: its canvas handler (priority
+    1001, before OpenMap's 1000) runs only for a click on the canvas, its pin handler only for
+    the map's own pins, and its Questie frame only over a Questie icon. So Alt-click on an
+    OpenMap pin still deletes the pin. A Questie icon under the same spot would get both.
 
 ## Quest icons on top
 

@@ -148,7 +148,8 @@
 
 - `iconTheme` is only a label, except for "pfquest" on nameplate icons. "custom" is what
   Questie's own `DetermineTheme` gives for these values.
-- Map marks adds its own to the same profile: `lowLevelStyle = 2`, `nameplateEnabled = false`
+- Map marks adds its own to the same profile: `lowLevelStyle = 2`, `enableTurnins = false`
+  (since 2026-12-03), `nameplateEnabled = false`
   while OneForAll draws its own quest marks, and `townsfolkConfig` Flight Master, Innkeeper and
   Mailbox off. Each value has one owner: the data files do not overlap.
 - Never bundled: `TrackerLocation`, `TrackerWidth`, `TrackerHeight`, `ldbDisplayText`,
@@ -281,6 +282,16 @@
   - Resetting the profile puts it back to 1.
   - The game's side is the tracking kind `Enum.MinimapTrackingFilter.TrivialQuests`, off by
     default, the same switch as the world map filter's trivial quests (`map-marks.md`).
+
+## Turn-in icons (2026-12-03)
+
+- Read at 12.18.0. `Questie.db.profile.enableTurnins`, default true, "Completed Quests" on the
+  Icons tab. Read only in `_QuestieFrame.ShouldBeHidden`: off hides the "?" of finished quests
+  (`iconType == "complete"`) on the map and the minimap, and nothing else.
+- Its option's setter calls `QuestieQuest.ToggleAvailableQuests`; Map marks calls
+  `MapIconVisibility.Refresh()` instead, which applies `ShouldBeHidden` to every quest icon
+  without working out the available quests again. Map marks sets it off (the owner,
+  2026-12-03): `map-marks.md`, "The journey key and the turn-in icons".
 
 ## Draw order on the world map
 

@@ -144,10 +144,26 @@
     otherwise the placement through `SetPlacement`, and the lock as it was.
   - It is one switch for every Forever addon that uses the column.
 - Three things in the account's ledger: `guide.arrow`, `guide.position`, `guide.locked`. A
-  place the player drags the tracker to, or a lock they take off, is theirs.
+  place the player drags the tracker to, or a lock they take off, is theirs. A fourth since
+  2026-12-03: `guide.journeyKey` (below).
 - Not verified: that the lock and the place set this way last through ForeverCore's reconcile,
   how early the functions can be called, and whether anything of LittleTurtle's layout sits at
   the top left at the player's UI scale.
+
+## The journey key (2026-12-03)
+
+- Read at 1.51.5. `ShortestPathForeverDB.journeyKey`, "shift" (its default, filled in at
+  ADDON_LOADED) or "alt"; anything else plans with Shift. Its game Setting is
+  `ShortestPathForever_journeyKey`, "Key to plan a journey" under Guidance
+  (`UI/Settings.lua`); the key is read at each click (`Journey/JourneyInput.lua`).
+- Map marks sets it to "alt" through the Setting (the owner, 2026-12-03). With Shift,
+  Shortest Path leaves Shift-click on Questie's icons to Questie and plans to them on Alt-click
+  only; with Alt, Alt-click plans everywhere on the world map, Questie's icons included, and
+  Shift-click plans nothing.
+- On the minimap it plans on a click of the minimap itself; Questie's icons there are not its
+  own, and Questie's Ctrl-click reaches it through its TomTom stand-in.
+- OpenMap: its pins keep their own Alt-click (delete). `map-marks.md`, "The journey key and the
+  turn-in icons".
 
 ## The first run (2026-12-02)
 

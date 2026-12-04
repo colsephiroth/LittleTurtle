@@ -414,6 +414,18 @@
         else set up; a `lowLevelStyle` written while Questie is starting is read by its first
         draw; `C_Minimap.SetTracking` on the TrivialQuests entry does what the game's own
         Setting does, and the game's tracking list has that entry on Forever.
+    - **The journey key and Questie's turn-in icons** (2026-12-03, harness only; from source,
+      nothing run in game).
+      - Unseen: Alt-click planning a journey on a Questie icon and on an empty spot of the map
+        (also on OpenMap's map), Ctrl-click on a Questie icon on the minimap planning one,
+        Shift-click on a "!" opening Questie's hide-quest popup and planning nothing, Alt-click
+        on an OpenMap pin deleting it and planning nothing.
+      - Unseen: Questie's "?" gone from the map and the minimap at once after the update, the
+        game's own turn-in markers there in its place (on the minimap too: drawn by the client,
+        no Lua to read), both back with the switch.
+      - Assumed: `Settings.SetValue` on the journey key's Setting from outside the settings
+        page writes the table, as for the arrow's label; `MapIconVisibility.Refresh()` can be
+        called from outside Questie's options.
     - **Quest icons on top** (2026-12-01, harness only; from source, nothing run in game).
       - Unseen: Questie's quest icons over Shortest Path's, OneForAll's and the game's marks on
         OpenMap's map and under the arrow there; just under the arrow on the game's own map;
