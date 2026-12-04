@@ -39,7 +39,7 @@ Modules/Layout*.lua       the layout feature and /lt layout; bundled Edit Mode l
 Modules/Keybind*.lua      the keybinding feature and /lt keybinds (snapshot, the default keys back on their defaults, the scheme, the list of changed keys; putting those back), the lookup of the game's defaults, the modifier dropdowns, class-following extra bar keys; the scheme and the keys asked about for the snapshot are in KeybindData.lua
 Modules/GameSettings*.lua the game settings feature and /lt settings; bundled CVars and action bars; music and ambience wait while Forever Fishing's mix is on
 Modules/OneForAll*.lua    the OneForAll feature (its title for players: "Quest and vendor helpers") and /lt oneforall; bundled OneForAll profile (OneForAllData.lua)
-Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark, OpenMap's own settings, the game's coordinates off, Shortest Path's arrow label and journey tracker; what is set is in MapMarksData.lua
+Modules/MapMarks*.lua     the map marks feature and /lt mapmarks: one source per kind of mark, OpenMap's own settings, the game's coordinates off, Shortest Path's arrow label, journey tracker and journey key; what is set is in MapMarksData.lua
 Modules/OtherAddons*.lua  the other addons feature (its title for players: "Other addons' setup") and /lt addons: their first-time questions answered before they are asked, Forever Fishing's sound levels, Spoken's settings; the answers are in OtherAddonsData.lua. Two parts in files of their own: OtherAddonsQuestie.lua (Questie's "LittleTurtle" profile) and OtherAddonsBaganator*.lua (Baganator's)
 Modules/MinimapButtons*.lua the turtle button on the minimap's rim (left-click: a bar with the other addons' minimap buttons, right-click: the options) and the collector behind it, /lt buttons; measures, timings, skip rules and other collectors are in MinimapButtonsData.lua
 Modules/Tooltip.lua       the tooltip at the mouse is hidden at once when the mouse leaves (a hook after GameTooltip:FadeOut; the game's fade stays in its corner); and, by a box of its own, the health bar under a unit's tooltip hidden (its alpha); nothing saved
@@ -179,6 +179,11 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     2026-12-01: "it has the tab on the right side").
   - Low-level quests are shown (the owner, 2026-12-01: "low level quests should be shown as
     well"): Questie's `lowLevelStyle` and the game's TrivialQuests tracking.
+  - Quest turn-ins come from the game's own markers, with Questie's turn-in icons off (the
+    owner, 2026-12-03: "we can turn off the questie turn in icons since we have the blizzard
+    ones enabled"): Questie's `enableTurnins` (hides only the "?" of finished quests).
+  - Shortest Path's journey key is Alt (2026-12-03): Alt-click plans to a quest icon or any
+    spot on the map, Ctrl-click to a quest icon on the minimap. `guidance.journeyKey`.
   - Questie's quest icons draw over the other marks on the world map, under the player's
     arrow (the owner, 2026-12-01: "on top of everything other than our player icon"). A hook
     on Questie's draw order; nothing saved. See "Quest icons on top" in `map-marks.md`.

@@ -212,7 +212,8 @@
       OneForAll's of the profile's name and table, Map marks' of `ns.mapMarks`, the keybindings' of
       the scheme's tables together with the modifiers the player chose.
     - A change in a data file changes it.
-  - `rev`, the `revision` in the feature's `RegisterFeature` call (1 for all six today).
+  - `rev`, the `revision` in the feature's `RegisterFeature` call (1 for five of the six; Map
+    marks 2 since 2026-12-03, for the journey key and Questie's turn-in icons).
   - `around`, its surroundings: a short text from its `surroundings` function, naming what it works
     with that can come and go.
     - Layout: whether Edit Mode's functions are there.

@@ -25,7 +25,8 @@
 --   tracking      the game's minimap tracking: off for the kinds Shortest Path now draws, on for
 --                 flight masters and low-level quests. The game keeps it per character.
 --   questie       its flight master, innkeeper and mailbox pins go off, and it shows low-level
---                 quests (the owner, 2026-12-01). In Questie's LittleTurtle profile while the
+--                 quests (the owner, 2026-12-01). Its turn-in icons go off: the game draws its
+--                 own (the owner, 2026-12-03). In Questie's LittleTurtle profile while the
 --                 Other addons feature is on (see QuestieWritable), else in the profile in use.
 --   nameplates    Questie's quest icons on nameplates go off, but only while OneForAll draws its
 --                 own quest marks there. The same profile.
@@ -37,7 +38,8 @@
 --                 for the account.
 -- And two things that are no part with a name of their own (nothing is said of them unless they
 -- wait): the game's own coordinates go off, after OpenMap's part, and Shortest Path's guidance
--- (the arrow's label, the journey tracker's place and lock), with Shortest Path's part.
+-- (the arrow's label, the journey tracker's place and lock, the key that plans a journey), with
+-- Shortest Path's part.
 --
 -- Nothing at all is done unless Shortest Path Forever and QuestieDB (the data its layer draws
 -- from) are both loaded: switching the other sources off with nothing in their place would only
@@ -53,12 +55,13 @@
 --       shortestpath = { level = "off", switches = { townServiceRepair = false, ... },
 --                        kinds = { repair = false, ... },        -- entries of townServiceKinds
 --                        settings = { nearbyMapButton = true } },
---       questie      = { ["Flight Master"] = true, ..., settings = { lowLevelStyle = 1 } },
+--       questie      = { ["Flight Master"] = true, ..., settings = { lowLevelStyle = 1, enableTurnins = true } },
 --       nameplates   = { nameplateEnabled = true },
 --       oneforall    = { [profile name] = { lmFlight = true, lmTransport = true, lmDungeons = true } },
 --       openmap      = { flight = true, boats = true, ..., unexplored = "show" },
 --       coordinates  = { worldMapShowPlayerCoords = "1", ... },
---       guidance     = { arrow = "distance", position = { placement = "under", attached = true }, locked = false },
+--       guidance     = { arrow = "distance", position = { placement = "under", attached = true }, locked = false,
+--                        journeyKey = "shift" },
 --       questieProfile = "LittleTurtle",   -- the Questie profile `questie` and `nameplates` were written into
 --   }
 --   ...chars["Name-Realm"].features.mapmarks.backup.tracking = { Repair = true, TaxiNode = false, ... }
@@ -76,10 +79,11 @@
 --
 -- Kept up to date (Core\Setup.lua): every setting above is one thing in the feature's ledger,
 -- named by its part and its key ("sp.level", "sp.townServiceRepair", "sps.nearbyMapButton",
--- "q.Innkeeper", "qs.lowLevelStyle",
+-- "q.Innkeeper", "qs.lowLevelStyle", "qs.enableTurnins",
 -- "qn.nameplateEnabled", "ofa.<profile>.lmFlight", "om.icons", "coords.minimapShowPlayerCoords",
--- "guide.arrow", "guide.position", "guide.locked"; "t.Repair" in the character's ledger, the
--- others in the account's). When the data file changes, each is judged on its own:
+-- "guide.arrow", "guide.position", "guide.locked", "guide.journeyKey"; "t.Repair" in the
+-- character's ledger, the others in the account's). When the data file changes, each is judged
+-- on its own:
 -- still as LittleTurtle set it, it gets the new value; changed by the player since, it is left.
 -- The feature's surroundings are which of the addons are there, the OneForAll profile in use,
 -- whether OpenMap draws the entrances and whether OneForAll draws the quest marks on nameplates:
@@ -868,8 +872,9 @@ end
 
 -- Who draws quest objectives on the map right now, for the help page: Questie (its own objective
 -- icons, enableObjectives), the game (its quest areas, the game's setting questPOI), both or
--- neither (two answers); nil while Questie's settings can't be read. Quest givers and turn-ins
--- are Questie's either way. Which of the two it is, is the answer to Questie's first question
+-- neither (two answers); nil while Questie's settings can't be read. Quest givers are Questie's
+-- either way; its turn-in icons as long as its enableTurnins is on (the third answer). Which of
+-- the two it is, is the answer to Questie's first question
 -- ("Questie Objectives" or "Blizzard Objectives"), which the Other addons feature gives for a new
 -- player, and both can be changed in Questie and in the game at any time: so it is read here,
 -- and never assumed.
@@ -879,7 +884,7 @@ local function QuestObjectives()
     local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
     local ok, value = false, nil
     if getter then ok, value = pcall(getter, "questPOI") end
-    return profile.enableObjectives ~= false, ok and tostring(value) == "1"
+    return profile.enableObjectives ~= false, ok and tostring(value) == "1", profile.enableTurnins ~= false
 end
 
 -- Who draws the quest marks on nameplates right now, for the help page: OneForAll, Questie, both
@@ -1151,7 +1156,12 @@ end
 --   the top left; SetLocked(true) stops a drag on its header from moving it. What comes back
 --   when the feature is switched off is the place it had: a dragged one through SavePosition,
 --   otherwise its placement ("under" the quest tracker or "left" of it) through SetPlacement.
--- Three things in the account's ledger: "guide.arrow", "guide.position", "guide.locked".
+--   The key that plans a journey on a map click is Alt (the owner, 2026-12-03, so that Alt-click
+--   plans to a Questie icon as well as to any other spot of the map; with Shift, Shortest Path
+--   leaves Shift-click on Questie's icons to Questie). A setting of Shortest Path's own, set like
+--   the arrow's label.
+-- Four things in the account's ledger: "guide.arrow", "guide.position", "guide.locked",
+-- "guide.journeyKey".
 
 local function TrackerHost()
     local host = type(ForeverCore) == "table" and ForeverCore.TrackerHost or ForeverTrackerHost
@@ -1189,6 +1199,12 @@ local function ApplyGuidance(db, store, force)
             if not SetShortestPath(db, "arrowLabel", value) then WantReload() end
         end, backup, "arrow")
     end
+    -- (a Shortest Path without the setting is not given it)
+    if db.journeyKey ~= nil and data.journeyKey then
+        ledger:Manage(how, "guide.journeyKey", db.journeyKey, data.journeyKey, function(value)
+            if not SetShortestPath(db, "journeyKey", value) then WantReload() end
+        end, backup, "journeyKey")
+    end
     local host, settings = TrackerHost()
     if host then
         if type(host.SavePosition) == "function" and (host.SetPlacement or host.SetAttached) then
@@ -1215,6 +1231,12 @@ local function RestoreGuidance(store)
         ledger:Release("guide.arrow", db.arrowLabel, function(value)
             if not SetShortestPath(db, "arrowLabel", value) then WantReload() end
         end, backup, "arrow")
+    end
+    if backup.journeyKey ~= nil then
+        if not db then return false, "it is not loaded" end
+        ledger:Release("guide.journeyKey", db.journeyKey, function(value)
+            if not SetShortestPath(db, "journeyKey", value) then WantReload() end
+        end, backup, "journeyKey")
     end
     if backup.position or backup.locked ~= nil then
         if not host then return false, "the journey tracker is not available" end
@@ -1523,6 +1545,19 @@ local function ShowQuestLevels()
     return pcall(quests.ResetLevelRequirementCache) and (pcall(quests.CalculateAndDrawAll))
 end
 
+-- Which of the icons it has drawn Questie shows depends on its settings too (enableTurnins hides
+-- the turn-ins, which stay drawn). After such a setting is written it is told the way its own
+-- switch for the map or the minimap icons does it (12.18.0): MapIconVisibility.Refresh(), which
+-- looks at every quest icon again. Not a public function either: checked, in an error trap.
+-- False when Questie could not be told.
+local function ShowQuestIcons()
+    local loader = QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return false end
+    local ok, icons = pcall(loader.ImportModule, loader, "MapIconVisibility")
+    if not ok or type(icons) ~= "table" or type(icons.Refresh) ~= "function" then return false end
+    return (pcall(icons.Refresh))
+end
+
 -- Does what has to wait for Questie: called when Map marks is applied, switched off or enabled,
 -- when a setting of Questie's was written, when combat ends, and by its own timer while Questie
 -- is still starting.
@@ -1545,7 +1580,8 @@ function M:FollowQuestie()
         else
             ns:UnregisterEvent(watcher, "PLAYER_REGEN_ENABLED")
             order.recalc = false
-            if not ShowQuestLevels() then WantReload() end
+            local levels, icons = ShowQuestLevels(), ShowQuestIcons()
+            if not (levels and icons) then WantReload() end
         end
     end
     -- Questie is there and has not finished starting: looked at again a little later, for about
@@ -1560,7 +1596,7 @@ function M:FollowQuestie()
     end
 end
 
--- A setting of Questie's that it has to be told about was written (lowLevelStyle).
+-- A setting of Questie's that it has to be told about was written (lowLevelStyle, enableTurnins).
 function M:QuestieChanged()
     order.recalc = true
     self:FollowQuestie()
@@ -1913,14 +1949,23 @@ function M:Describe(state)
 
     -- Quest marks on the map: Questie's, all of them, unless the game draws the objectives
     -- (the "Blizzard Objectives" answer to Questie's first question), or both do, or neither.
+    -- Questie's turn-in icons are a setting of their own, off with the feature since 2026-12-03:
+    -- the game's quest markers (questPOI) draw the turn-ins as well as the objective areas. Said
+    -- in the same line: the page has no line to spare.
     local quests = "- Quests on the map and minimap: Questie"
-    local fromQuestie, fromGame = QuestObjectives()
+    local fromQuestie, fromGame, turnIns = QuestObjectives()
+    local off = turnIns == false
     if fromQuestie and fromGame then
-        quests = "- Quests: Questie, and the game draws objectives too"
+        quests = off and "- Quests: Questie, with the game's own turn-ins and objectives"
+            or "- Quests: Questie, and the game draws objectives too"
     elseif fromGame then
-        quests = "- Quests: Questie (givers, turn-ins), the game (objectives)"
+        quests = off and "- Quests: Questie (givers), the game (turn-ins, objectives)"
+            or "- Quests: Questie (givers, turn-ins), the game (objectives)"
     elseif fromQuestie == false then
-        quests = "- Quests: Questie (givers, turn-ins). Objectives are off"
+        quests = off and "- Quests: Questie (givers). Turn-ins and objectives are off"
+            or "- Quests: Questie (givers, turn-ins). Objectives are off"
+    elseif off then
+        quests = "- Quests: Questie (givers, objectives). Turn-ins are off"
     end
 
     local lines = {
@@ -1951,6 +1996,14 @@ function M:Describe(state)
     end
     if mapOn and not entrances then lines[#lines + 1] = "- The map itself: OpenMap" end
     lines[#lines + 1] = "- Everything else: OneForAll"
+    -- Shortest Path plans a journey on Alt-click, as the feature sets it (the owner, 2026-12-03).
+    -- A quest icon on the minimap takes Alt-click itself; Questie's Ctrl-click on it reaches
+    -- Shortest Path through the TomTom stand-in. While the key is another, nothing is said. Two
+    -- lines of the list, not a block of its own: the page has no room for a heading.
+    if sp and sp.journeyKey == "alt" then
+        lines[#lines + 1] = "- Plan a journey: Alt-click a quest icon or any spot on the map"
+        lines[#lines + 1] = "- On the minimap: Ctrl-click a quest icon"
+    end
     local blocks = { table.concat(lines, "\n") }
     -- What OpenMap sends to other players with these settings: said in full, with the way out,
     -- like "Share where you are" on the Other addons' page. As the settings are right now.
@@ -2037,7 +2090,9 @@ ns:RegisterFeature({
     module = M,
     title = M.title,
     help = "set the map marks again",
-    revision = 1,
+    -- 2: Shortest Path's journey key and Questie's turn-in icons, which Questie is told of
+    -- (2026-12-03)
+    revision = 2,
     targets = function() return ns.mapMarks end,
     baseline = function(shared) return M:Baseline(shared) end,
     surroundings = function() return M:Surroundings() end,

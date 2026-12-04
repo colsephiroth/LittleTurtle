@@ -33,7 +33,11 @@ ns.mapMarks = {
     -- addons share is taken off the quest tracker, put at the top left of the screen (x 0, y 0
     -- from the top left corner) and locked. "Only my professions" was on the list and taken off
     -- it again by the owner the same day: it is not set.
-    guidance = { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true },
+    -- journeyKey: the key held to plan a journey on a map click ("Key to plan a journey"), "alt"
+    -- (its own default "shift"). With Shift, Shortest Path leaves Shift-click on Questie's icons
+    -- to Questie and plans to them on Alt-click only; with Alt, Alt-click plans on any spot of
+    -- the world map, Questie's icons and the game's quest pins included (the owner, 2026-12-03).
+    guidance = { arrowLabel = "both", tracker = { x = 0, y = 0 }, locked = true, journeyKey = "alt" },
     -- Shortest Path Forever's town-services layer (ShortestPathForeverDB).
     shortestPath = {
         -- "Town service icons": "off", "capitals", "important" (capitals, plus trainers,
@@ -89,8 +93,8 @@ ns.mapMarks = {
         { "TrainerProfession", false, "profession trainers" },
     },
 
-    -- Questie's townsfolk pins (Questie.db.profile.townsfolkConfig). Its quest marks are not
-    -- touched, and neither is any other Questie setting.
+    -- Questie's townsfolk pins (Questie.db.profile.townsfolkConfig). Its other settings are in
+    -- the lists below.
     questie = {
         { "Flight Master", false, "flight masters" },
         { "Innkeeper", false, "innkeepers" },
@@ -102,8 +106,14 @@ ns.mapMarks = {
     -- lowLevelStyle: which quests below the player's level Questie shows. 1 none (its default),
     -- 2 all of them (a grey "!"), 3 and 4 a range of levels. The owner, 2026-12-01: "low level
     -- quests should be shown as well".
+    -- enableTurnins: Questie's "?" where a finished quest is handed in ("Completed Quests" in its
+    -- Icons options), on the map and the minimap alike; it hides nothing else. Off: the game
+    -- draws its own turn-in marks while its quest markers (questPOI) are on, which the Other
+    -- addons feature keeps. The owner, 2026-12-03: "we can turn off the questie turn in icons
+    -- since we have the blizzard ones enabled".
     questieSettings = {
         { "lowLevelStyle", 2, "low-level quests" },
+        { "enableTurnins", false, "turn-in icons" },
     },
 
     -- Questie's settings that are only set while OneForAll draws the same thing

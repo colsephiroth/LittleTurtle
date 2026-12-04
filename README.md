@@ -540,7 +540,8 @@ Several of the addons draw the same marks. The Map marks step gives each kind on
 | --- | --- |
 | Town services: innkeepers, repair, banks, mailboxes, the auction house, class and profession trainers, weapon masters | Shortest Path Forever, on the map and the minimap |
 | Flight masters | Shortest Path Forever on the map, the game's own tracking on the minimap |
-| Quest givers and turn-ins, on the map and the minimap | Questie |
+| Quest givers, on the map and the minimap | Questie |
+| Quest turn-ins, on the map and the minimap | The game's own markers (Questie's turn-in icons are off: see Turn-ins below) |
 | Quest objectives on the map | The game's objective areas and Questie's objective icons, both (see Quest objectives below) |
 | Quest progress on nameplates | OneForAll |
 | Dungeon and raid entrances | OpenMap when it is installed, otherwise OneForAll |
@@ -565,6 +566,8 @@ What the step sets for that, addon by addon:
   - its quest icons on nameplates off, while OneForAll draws its own quest marks there
   - low-level quests shown ("Show all low level quests" in its General options). Their "!" is
     grey
+  - its turn-in icons off ("Completed Quests" in its Icons options), because the game shows its
+    own
   - these go into Questie's "LittleTurtle" profile while the Other addons' setup step is on (see
     there), and into the profile in use while it is off
   - its icon on the target frame is not touched
@@ -584,6 +587,7 @@ What the step sets for that, addon by addon:
   - the arrow's label: "both", the time left and the distance
   - the journey tracker loose at the top left of the screen, and locked (see The journey
     tracker below)
+  - the key to plan a journey: Alt (see Planning a journey below)
 
 Why it is split this way:
 
@@ -653,6 +657,25 @@ Low-level quests:
 - If you had picked a level range in Questie, switching Map marks off gives it back.
 - To hide them again and keep the rest: untick "Trivial Quest" in Questie's menu and "Trivial
   Quests" in the game's tracking menu. LittleTurtle leaves a setting that you changed.
+
+Turn-ins:
+
+- Questie's turn-in icons are off because the game shows its own, on the map and the minimap.
+  The game shows them while its quest markers are on, which the Other addons' setup step keeps.
+- Questie's quest givers and objectives are not touched.
+- To have Questie's back and keep the rest: tick "Completed Quests" in Questie's Icons options.
+  LittleTurtle leaves a setting that you changed.
+- Switching Map marks off turns them back on.
+
+Planning a journey:
+
+- Alt-click a quest icon or any spot on the map to plan a journey with Shortest Path Forever.
+- On the minimap, Ctrl-click a quest icon.
+- Shift-click no longer plans one. On a quest icon it stays Questie's: on a "!" it offers to
+  hide that quest.
+- Alt-click on one of OpenMap's own map pins still deletes the pin.
+- To plan with Shift again: "Key to plan a journey" in Shortest Path's settings, under
+  Guidance. LittleTurtle leaves a setting that you changed.
 
 Quest icons on top:
 
@@ -824,8 +847,8 @@ Questie's profile:
   | Tracker Width Ratio | 15% (Questie's own 20%) |
   | Tracker Height Ratio | 60% (Questie's own 50%) |
 
-- Map marks adds its own to the same profile: the low-level quests, three kinds of townsfolk
-  pins off, and Questie's nameplate icons off (see Map marks).
+- Map marks adds its own to the same profile: the low-level quests, its turn-in icons off,
+  three kinds of townsfolk pins off, and Questie's nameplate icons off (see Map marks).
 - Not in the profile: where the tracker is, a size you dragged it to, Questie's minimap button
   and its text on the data bar. They start on Questie's own defaults: the tracker on the right.
 - The switch happens a few seconds after login, once Questie has finished starting. On a new

@@ -39,7 +39,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OneForAll - Forever:** dungeons, loot, professions, talents and quality-of-life tools.
 - **Spoken: English:** voiced quests, gossip, zone lore and books.
 - **Auctionator:** a simpler auction house with shopping lists.
-- **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map. LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons.
+- **Questie** (with QuestieDB): quest givers, turn-ins and objectives on the map. LittleTurtle puts it on a profile of its own: Questie's icons beside the game's objective areas and turn-ins, and a quest tracker with text sized like the game's, the quests of your zone, and no play buttons.
 - **Baganator:** one bag window with search. LittleTurtle sets it up with categories, sorted when opened.
 - **Shortest Path Forever:** plans the trip to a place or quest (walking, flights, boats, portals), shows the way, and marks innkeepers, trainers, banks and other town services.
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
@@ -52,6 +52,8 @@ Use the CurseForge app so these are installed automatically.
 - **First-time questions:** the other addons' welcome windows and questions are answered for you. OneForAll's setup window and Spoken's welcome are skipped, Questie uses the LittleTurtle profile, QuestieTrace collects no data, and OpenMap starts with its own map. Baganator's welcome window still opens once: close it.
 - **Location sharing:** one of those answers switches OpenMap's sharing on. OpenMap shares your position, class and level with your guild and with friends who use OpenMap. To switch it off: OpenMap's menu > More > Sharing > "Share where you are".
 - **Pins shared with your group:** Map marks switches on two of OpenMap's pin settings. A pin you drop on OpenMap's map is sent, with the note you typed, to your party or raid, and the pins they send are added to yours. To switch either off: OpenMap's menu > More > Sharing.
+- **Planning a journey:** Alt-click a quest icon or any spot on the map to plan a journey with Shortest Path Forever. On the minimap, Ctrl-click a quest icon.
+- **Turn-ins:** Questie's turn-in icons are off, because the game shows its own on the map and the minimap.
 - **No coordinates:** the coordinates on the map and the minimap are off, in the game, OpenMap and Questie.
 - **Download size:** this is a big install. OpenMap's map art is about 230 MB. Spoken: English brings the English voice packs for quests, places and books: about 3.1 GB, not counting the bosses pack.
 - **Tooltip:** at your mouse it goes away as soon as you point elsewhere, where the game would fade it slowly. The health bar under it is hidden. A switch for each in the options.
