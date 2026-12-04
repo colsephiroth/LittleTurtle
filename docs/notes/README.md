@@ -41,6 +41,8 @@
 - `baganator-auctionator.md`: why each was added; Baganator's "LittleTurtle" profile.
 - `spoken.md`: what Spoken: English installs, the two flags and the six settings that are set.
 - `forever-fishing.md`: why it was added, and the three levels that are written.
+- `auto-potion.md`: why it was added, what it does at login (five macros), and the choices left
+  open.
 
 ## Party frames
 

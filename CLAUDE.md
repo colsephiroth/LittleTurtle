@@ -216,8 +216,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   (auto-sell and repair) was removed for this reason.
 - **Never copy code or art from the dependencies.** Depend on them. This project is MIT.
   - OneForAll is GPL-3.0. Questie and QuestieDB are GPLv3 by intent. Shortest Path Forever is
-    GPL-3.0-or-later. Forever Fishing is all rights reserved. OpenMap's code is MIT, its map
-    art is not.
+    GPL-3.0-or-later. Forever Fishing is all rights reserved, and so is Auto Potion (no licence).
+    OpenMap's code is MIT, its map art is not.
 - **Player-facing text is short and plain** (the owner, 2026-12-01, of the text the help window
   had until then: "it's a little dense/claudish atm", and "lists should be actual bullet point
   lists or - lists rather than paragraph style"). It holds for the help window, the options
@@ -390,11 +390,13 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   load before LittleTurtle when they are installed; LittleTurtle still loads without them.
   QuestieTrace added 2026-12-01 for the Other addons feature, which writes its answer at
   LittleTurtle's own ADDON_LOADED. Baganator added 2026-12-02: its saved profile is looked at
-  then. Spoken and Forever Fishing are not listed: their settings are written later).
+  then. Spoken and Forever Fishing are not listed: their settings are written later. Auto Potion
+  is not listed either: LittleTurtle reads and writes nothing of it).
   - Open question: drop `SpokenAll` from the `.toc` (LittleTurtle uses no Spoken code); the owner
     has not decided.
 - `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`, `auctionator`,
-  `questie`, `questiedb`, `baganator`, `shortest-path-forever`, `openmap`, `forever-fishing`.
+  `questie`, `questiedb`, `baganator`, `shortest-path-forever`, `openmap`, `forever-fishing`,
+  `auto-potion` (added 2026-12-03, a dependency only: see `auto-potion.md`).
   - This, not the `.toc`, is what makes the CurseForge app install them.
   - A wrong slug makes the packager's CurseForge upload fail, and with it the whole release.
 - One notes file per dependency: see the index at the end.
@@ -513,8 +515,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     exception, which waits for the owner's word. Points (a) to (h).
 18. The cooldown reminder centre right in the bundled layout (new 2026-12-02). Noted only,
     not started.
-19. Auto Potion as a dependency, for the consumable macros (new 2026-12-02). Noted only, not
-    started.
+19. Auto Potion as a dependency, for the consumable macros (new 2026-12-02). Done on
+    2026-12-03 as a dependency only; its settings and a place for its macros wait for the owner.
 20. The sound toggle key and the arrow's label in game (new 2026-12-02). Decisions (a) to (g).
 
 ## Not verified in the live client
@@ -580,9 +582,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   pitfall, existing players. Read before touching `Modules/MinimapButtons*.lua` or
   `Core/RimButton.lua`.
 - `oneforall.md`, `questie.md`, `shortest-path.md`, `openmap.md`, `baganator-auctionator.md`,
-  `spoken.md`, `forever-fishing.md`: the research facts on each dependency, and what
-  LittleTurtle sets in it (Questie's and Baganator's profiles, OpenMap's settings and the pins,
-  the journey tracker, Spoken's settings). Read before writing to that addon's settings,
+  `spoken.md`, `forever-fishing.md`, `auto-potion.md`: the research facts on each dependency,
+  and what LittleTurtle sets in it (Questie's and Baganator's profiles, OpenMap's settings and
+  the pins, the journey tracker, Spoken's settings). Read before writing to that addon's settings,
   calling into it, or when it has a new version.
 - `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from,
   the loot rolls, and OneForAll's node glow on another machine. Read before changing a data

@@ -199,6 +199,8 @@ feature's `apply`, which runs every prompt again.
 ### Nothing unprompted
 
 Auctionator, Syndicator, QuestieDB, the Spoken audio packs (first research pass, not re-read).
+Auto Potion (read at 4.2.1 on 2026-12-03): no window, no popup, no line in chat, no minimap
+button. It only makes its macros at login; see `auto-potion.md`.
 
 ## Forever Fishing
 
