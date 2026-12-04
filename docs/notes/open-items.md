@@ -50,10 +50,10 @@
 ## 5. Candidate dependencies
 
 - Candidate dependencies, ranked by worth adding (Auctionator, Questie, QuestieDB, Baganator,
-  Shortest Path Forever and OpenMap were added on 2026-11-30, Forever Fishing on 2026-12-01;
-  Shortest Path covers the waypoint arrow, and OpenMap is the map addon, picked by the owner where
-  this list had Leatrix Maps): boss alerts (DBM/BigWigs), mail helper (could be a small module
-  here), rare alerts.
+  Shortest Path Forever and OpenMap were added on 2026-11-30, Forever Fishing on 2026-12-01,
+  Auto Potion on 2026-12-03; Shortest Path covers the waypoint arrow, and OpenMap is the map
+  addon, picked by the owner where this list had Leatrix Maps): boss alerts (DBM/BigWigs), mail
+  helper (could be a small module here), rare alerts.
 - Reskins and nameplate addons are ruled out by the native-look rule.
 - A second map addon is out: OpenMap warns about Leatrix Maps, Mapster and Magnify at login.
 
@@ -490,11 +490,16 @@
   consumable macros: macros that point at the best item in the bags and are pressed by the
   player, not used automatically. The owner says it supports Forever (2026-12-02). Noted
   only, not started.
-- To do: add it to `required-dependencies` in `.pkgmeta` and the dependency lists, a note
-  under "The dependencies", and the README and CurseForge description.
-- Not yet worked out: its addon folder name, its first-run window if any (the Other addons
-  feature), whether anything in it should be set, and whether its macros get a place in the
-  keybinding scheme.
+- **Done on 2026-12-03, as a dependency only:** `auto-potion` (CurseForge project 312940) in
+  `required-dependencies` in `.pkgmeta`, the dependency lists in `CLAUDE.md`, the README and the
+  CurseForge description, and `auto-potion.md`. Not in the `.toc`: LittleTurtle reads and writes
+  nothing of it.
+- Worked out from its source (4.2.1): the folder is `AutoPotion`; it has no first-run window,
+  popup or minimap button, so the Other addons feature has nothing to answer; it makes five
+  general macros at login, and its key bindings have no default keys.
+- Left with the owner: whether any of its settings should be set (such as the "weakest first"
+  options for leveling), whether its macros get a place in the layout or the key scheme, and
+  whether it goes into the `.toc` anyway. See `auto-potion.md`.
 
 ## 20. The sound toggle key and the arrow's label in game (new 2026-12-02)
 
