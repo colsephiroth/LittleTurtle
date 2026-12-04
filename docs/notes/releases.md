@@ -23,9 +23,13 @@
 
 ## History
 
-- Next tag: `v5`, on the owner's say-so. On `main` after `v4` (2026-12-03): the game's sound
-  toggle off Ctrl-S and Shortest Path's arrow label "distance" (PR #47), and Auto Potion as
-  a dependency.
+- Next tag: `v6`, on the owner's say-so.
+- Released: `v5` (2026-12-03), from 92b7f9c, at the owner's request. Uploaded to CurseForge
+  as a 1.60.1 release.
+  - On top of `v4`: the game's sound toggle off Ctrl-S while Keybindings is on, and
+    Shortest Path's arrow label "distance" (PR #47); Auto Potion as a CurseForge dependency
+    (PR #49); notes (PR #50).
+  - The first two were harness only when tagged; the owner's in-game report covers `v4`.
 - Released: `v4` (2026-12-03), from 9de8479 (PR #48), at the owner's request.
   - On top of `v3`: Shortest Path's journey key is Alt (Alt-click plans a journey to a quest
     icon or any spot on the map), and Questie's turn-in icons are off because the game shows

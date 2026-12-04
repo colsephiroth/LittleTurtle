@@ -9,7 +9,7 @@
 - On 2026-12-03 the owner went through what was left with them: "everything is all good atm".
   - Closed that day: 1, 2, 6, 8, 9, 10 and 12 to 17. What was in game as of `v4` is confirmed
     by the owner, and every lettered "built this way, say if not" list is accepted as built.
-  - Still open: 4 (the next release, `v5`), 5, 11, 18, 19 (Auto Potion is a dependency since
+  - Still open: 4 (the next release, `v6`), 5, 11, 18, 19 (Auto Potion is a dependency since
     2026-12-03; its settings wait for the owner) and 20 (it came after `v4`).
 - The points that only the game can confirm, by source file: `unverified.md`.
 
@@ -35,15 +35,14 @@
 - **Done on 2026-12-02, harness only:** the owner's list of that day names six settings, and the
   Other addons feature sets them (`spoken.md`). What is left is in item 16.
 
-## 4. The next release, `v5`
+## 4. The next release, `v6`
 
 - **Updated 2026-12-03.** Stable `v3` was released on 2026-12-02 from 8e56a39 (the same
-  commit as `v3-beta8`), and `v4` on 2026-12-03 from 9de8479 (PR #48: Alt plans a journey in
-  Shortest Path, the game draws the turn-ins). The history is in `releases.md`.
-- The next tag is `v5`. It still needs the owner's say-so.
-- On `main` after `v4`, in no release, harness only: the game's sound toggle off Ctrl-S and
-  Shortest Path's arrow label "distance" (PR #47, item 20), and Auto Potion as a dependency
-  (item 19).
+  commit as `v3-beta8`), `v4` on 2026-12-03 from 9de8479 (PR #48: Alt plans a journey in
+  Shortest Path, the game draws the turn-ins), and `v5` the same day from 92b7f9c (the game's
+  sound toggle off Ctrl-S and Shortest Path's arrow label "distance", PR #47, item 20; Auto
+  Potion as a dependency, PR #49, item 19). The history is in `releases.md`.
+- The next tag is `v6`. It still needs the owner's say-so.
 - What follows is the item as it stood before `v3`.
 - Next release is `v3`, when in-game fixes or new features are ready.
 - Each tag still needs the owner's say-so.

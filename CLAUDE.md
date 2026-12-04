@@ -404,23 +404,24 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 
 ## Current state (2026-12-03)
 
-- Stable release: `v4` (2026-12-03, 9de8479, PR #48): Alt plans a journey in Shortest Path,
-  and the game draws the turn-ins. Before it: `v3` (2026-12-02, 8e56a39, the same commit as
-  `v3-beta8`), `v2` (2026-12-01), `v1` (2026-11-30). The betas `v3-beta1` to `v3-beta8` and
-  what each added: `releases.md`.
-- The next tag is `v5`, on the owner's say-so.
+- Stable release: `v5` (2026-12-03, 92b7f9c): the game's sound toggle off Ctrl-S and the
+  arrow's label "distance" (PR #47), and Auto Potion as a dependency (PR #49). Before it:
+  `v4` (2026-12-03, 9de8479, PR #48: Alt plans a journey in Shortest Path, and the game draws
+  the turn-ins), `v3` (2026-12-02, 8e56a39, the same commit as `v3-beta8`), `v2`
+  (2026-12-01), `v1` (2026-11-30). The betas `v3-beta1` to `v3-beta8` and what each added:
+  `releases.md`.
+- The next tag is `v6`, on the owner's say-so.
 - In game: the owner reports that everything is good as of `v4` (2026-12-03). That closed the
   in-game test (open item 1) and the checks under items 6, 8 to 10, 12 and 14 to 17.
   `unverified.md` keeps the research, marked as confirmed.
-- On `main` after `v4`, in no release, harness only (PR #47): the game's sound toggle is off
-  Ctrl-S while Keybindings is on (what the game binds by default on W, A, S, D or Space with a
-  bar's modifier is unbound), and Shortest Path's arrow label is "distance" again. Open item
-  20.
+- In `v5`, harness only when tagged (PR #47): the game's sound toggle is off Ctrl-S while
+  Keybindings is on (what the game binds by default on W, A, S, D or Space with a bar's
+  modifier is unbound), and Shortest Path's arrow label is "distance" again. Open item 20.
   - Why: on v3 the owner's effects and ambience went silent. `Sound_EnableSFX` and
     `Sound_EnableAmbience` were 0, the volumes untouched: Ctrl+S, hit by accident beside
     action bar 2's keys. Not Forever Fishing. `keybindings.md`.
-- Also on `main` after `v4`: Auto Potion as a CurseForge dependency (2026-12-03, open item
-  19, `auto-potion.md`).
+- Also in `v5`: Auto Potion as a CurseForge dependency (2026-12-03, PR #49, open item 19,
+  `auto-potion.md`).
 - Settled by the owner on 2026-12-03 ("everything is all good atm"):
   - Every lettered "built this way, say if not" list (open items 6, 8 to 10, 12, 14 to 17) is
     accepted as built.
@@ -454,8 +455,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 1. The in-game test: confirmed by the owner on 2026-12-03, as of `v4`. Closed.
 2. `SpokenAll` stays in the `.toc` (the owner, 2026-12-03). Closed.
 3. Spoken configuration: done with the owner's list of 2026-12-02 (item 16).
-4. The next release, `v5`, on the owner's say-so. `v3` was released on 2026-12-02 and `v4`
-   on 2026-12-03.
+4. The next release, `v6`, on the owner's say-so. `v3` was released on 2026-12-02, `v4`
+   and `v5` on 2026-12-03.
 5. Candidate dependencies: boss alerts (DBM/BigWigs), mail helper (could be a small module
    here), rare alerts. Reskins, nameplate addons and a second map addon are out.
 6. Map marks in game, with and without OpenMap. Closed 2026-12-03: confirmed in game, the
