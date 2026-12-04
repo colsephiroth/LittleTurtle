@@ -6,16 +6,26 @@
 - Items 1 to 12 were moved here from `CLAUDE.md` on 2026-12-01. The wording is the old
   file's. Items 13 and 14 are new. Items 18 to 20 were added on 2026-12-02; 18 and 19 are
   only written down, at the owner's word, and not started.
+- On 2026-12-03 the owner went through what was left with them: "everything is all good atm".
+  - Closed that day: 1, 2, 6, 8, 9, 10 and 12 to 17. What was in game as of `v4` is confirmed
+    by the owner, and every lettered "built this way, say if not" list is accepted as built.
+  - Still open: 4 (the next release, `v5`), 5, 11, 18, 19 (Auto Potion is a dependency since
+    2026-12-03; its settings wait for the owner) and 20 (it came after `v4`).
 - The points that only the game can confirm, by source file: `unverified.md`.
 
 ## 1. The in-game test
 
+- **Confirmed by the owner on 2026-12-03:** everything is good in game as of `v4`. Closed.
+  The same holds for the in-game checks under items 6, 8 to 10, 12 and 14 to 17. It is the
+  owner's report on the whole, not each step below one by one. Item 20 came after `v4` and
+  is not covered.
 - In-game test of the first login, each switch off and on again, a second character, the help window
   and the party quest sharing; fix what breaks.
 - And of keeping up to date (item 9), and of what was built on 2026-12-01 (item 10).
 
 ## 2. `SpokenAll` in the `.toc`
 
+- **Decided by the owner on 2026-12-03:** `SpokenAll` stays in the `.toc`. Closed.
 - Decide whether `SpokenAll` stays in the `.toc`.
 
 ## 3. Spoken configuration
@@ -25,8 +35,16 @@
 - **Done on 2026-12-02, harness only:** the owner's list of that day names six settings, and the
   Other addons feature sets them (`spoken.md`). What is left is in item 16.
 
-## 4. The next release, `v3`
+## 4. The next release, `v5`
 
+- **Updated 2026-12-03.** Stable `v3` was released on 2026-12-02 from 8e56a39 (the same
+  commit as `v3-beta8`), and `v4` on 2026-12-03 from 9de8479 (PR #48: Alt plans a journey in
+  Shortest Path, the game draws the turn-ins). The history is in `releases.md`.
+- The next tag is `v5`. It still needs the owner's say-so.
+- On `main` after `v4`, in no release, harness only: the game's sound toggle off Ctrl-S and
+  Shortest Path's arrow label "distance" (PR #47, item 20), and Auto Potion as a dependency
+  (item 19).
+- What follows is the item as it stood before `v3`.
 - Next release is `v3`, when in-game fixes or new features are ready.
 - Each tag still needs the owner's say-so.
 - Not yet in a stable release (all of it is in the beta `v3-beta1` and the two after it): Forever Fishing as a dependency
@@ -59,6 +77,13 @@
 
 ## 6. Map and minimap marks
 
+- **Closed by the owner on 2026-12-03.** The checks below are confirmed in game as of `v4`.
+  Every decision left below is accepted as built:
+  - `mapFlightMasters` and `minimapPins` are not forced on.
+  - OpenMap's guild badges stay off, as Map marks sets them (OneForAll draws the guild dots).
+  - Nothing is done about OneForAll and OpenMap and the map window's place.
+  - Low-level quests: every lower zone's grey "!" is shown, not a level range.
+  - Quest icons on top: on the game's own map they stay just under the arrow.
 - Map and minimap marks: built as the Map marks feature on 2026-11-30 (see `map-marks.md`), harness
   only.
 - Still to do in game: see the town marks on the map and the minimap after a first login without a
@@ -124,6 +149,9 @@
 
 ## 8. Keybindings with only the default keys put back
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and decisions (a) to
+  (g) are accepted as built. So a difference after the lookup still stops the apply with an
+  error, and the first apply asks for no reload.
 - Keybindings with only the default keys put back (2026-11-30, harness only).
 - Still to do in game, on a character or account with keys of its own (a default key bound to
   something else, a default key unbound, a key on a macro where LittleTurtle has none, one bound in
@@ -158,6 +186,9 @@
 
 ## 9. Keeping the setup up to date
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and decisions (a) to
+  (l) are accepted as built ((i) was settled on 2026-12-01). (l): where nothing was saved, the
+  tutorials stay off.
 - Keeping the setup up to date (2026-12-01, harness only; see `setup-framework.md` and
   `unverified.md`).
 - Still to do in game.
@@ -207,6 +238,8 @@
 
 ## 10. The help window, the minimap button and the nameplates
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and decisions (b) to
+  (f) and (h) are accepted as built ((a) and (g) were settled on 2026-12-01).
 - The help window, the minimap button and the nameplates (2026-12-01, harness only).
 - Still to do in game: every page of `/lt help` (the lists, the three key rows, that the longest
   page fits), page 1 and a feature's page after switching a step off; the right-click on the minimap
@@ -246,6 +279,9 @@
 
 ## 12. The Other addons feature
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and decisions (a) to
+  (h) are accepted as built: Spoken does not become an OptionalDep. Questie's tracker too:
+  its sizes, width and height stay as built, one ratio for every screen.
 - The Other addons feature (2026-12-01, harness only; see `other-addons.md` and
   `first-run-windows.md`).
 - Still to do in game, on an account with no saved variables of the other addons: log in, and see no
@@ -290,6 +326,9 @@
 
 ## 13. Raid-style party frames (new 2026-12-01)
 
+- **Closed by the owner on 2026-12-03:** the party frames stay as they are for now. No skin
+  is built, so the "no reskins" rule needs no new wording. The branch `party-frames` stays
+  parked. `raid-frame-addons.md` and `raid-frame-skin.md` are kept as research.
 - The owner finds the raid-style party frames ugly (2026-12-01). They want them to look
   Blizzard-like, and they want to keep them.
 - The owner is trying two addons in game: "Improved Forever Unit Frames" and "Simple Party
@@ -303,6 +342,8 @@
 
 ## 14. Minimap buttons in game (new 2026-12-01)
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and decisions (a) to
+  (h) are accepted as built.
 - The turtle button, the collector and the question mark (`minimap-buttons.md`). Harness only.
 - To do in game, after a full restart of the client (files were added):
   - The turtle on the rim where the old button was, and how it looks.
@@ -343,6 +384,8 @@
 
 ## 15. The options pages in game (new 2026-12-01)
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and (a) to (c) are
+  accepted as built: the two names stay, `/lt list` keeps the titles, the sub-page stays.
 - The options were rearranged on 2026-12-01 (harness only): a main page of switches, a sub-page
   "Keybindings" for the modifier dropdowns, child rows, two features renamed. See "The options
   pages" in `help-window-and-options.md`.
@@ -371,6 +414,10 @@
 
 ## 16. The settings of 2026-12-02 in game (new 2026-12-02)
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`, and (b) to (i) are
+  accepted as built ((a) was done on 2026-12-02). (f): Shortest Path 1.51.5 and Questie 12.18.0
+  were read since, for the journey key (`map-marks.md`). (i): `cameraOrig` and `sparkleOrig`
+  stay in the bundled profile.
 - The owner's list of 2026-12-02 (`research/owner-changes-2026-12-02.md`) was built on the
   branch `beta5-resume`: three builds, interrupted, finished by another tool, then reviewed and
   completed. Harness only. What was found in the review is in `testing.md` ("The settings of
@@ -429,6 +476,14 @@
 
 ## 17. The first run, `/lt defaults` and `/lt reconcile` (new 2026-12-02)
 
+- **Closed by the owner on 2026-12-03.** Confirmed in game as of `v4`. The sharing
+  exception is accepted as built and as described below, so it is the owner's rule now, and
+  `ns.keepEarlierNo` stays true:
+  - (a) OpenMap's "Share where you are" stays off where the player had said no.
+  - (b) QuestieTrace's consent is never written once the player has answered.
+  - (c) "Send new pins to group" is switched on at a first run. `/lt defaults` leaves it off
+    once the player has switched it off, and `/lt mapmarks` still switches it on.
+  - (d) to (h) are accepted as built too.
 - Built on 2026-12-02 on the branch `first-run-overwrite`, harness only: the first run takes
   over what a player already had in the other addons, `/lt defaults`, the chat line for an
   update that is waiting, `/lt reconcile`. All of it: `setup-framework.md`.

@@ -7,20 +7,30 @@
 - The other addons' first-run windows have their own list at the end of
   `first-run-windows.md`.
 
+- **Confirmed in game by the owner on 2026-12-03.** The owner reports that everything is good
+  in game as of `v4` (open items 1, 6, 8 to 10, 12 and 14 to 17). It is the owner's report on
+  the whole, not a check of each point one by one.
+  - Each section below that `v4` covers starts with a line that says so. Its points are kept
+    as written: they are the research, and where to look first if something turns out wrong.
+  - Not covered: what came after `v4`. That is the sound toggle off Ctrl-S (under
+    `Modules/Keybinds.lua`) and the arrow's label "distance" (under "The settings of
+    2026-12-02"), open item 20.
+
 - Everything passes the stubbed harness in `tests/`.
-- Almost nothing has been confirmed in game.
+- Until 2026-12-03 almost nothing had been confirmed in game.
 - The owner's AddOns copy had stale files until the very end of the first session, so earlier
   in-game observations do not count; the one thing seen since is how the action bar keys sit on
   screen (the key order, see `keybindings.md`).
 - The on-by-default flow (2026-11-30) has only ever run in the harness.
 - First job in the new session: have the owner restart the client (files were added and renamed, so
   `/reload` is not enough), log in on a character, read chat and the help window, switch each step
-  off and on in the options, and fix what breaks.
+  off and on in the options, and fix what breaks. (Done: the owner's report of 2026-12-03, above.)
 
 - Least certain parts, most likely to need fixes:
 
 ## `Core/Setup.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Core/Setup.lua` (new 2026-11-30, harness only):
   - **Auto-apply timing at login.**
     - The pass runs 3 seconds after the first `PLAYER_ENTERING_WORLD`, or at `PLAYER_REGEN_ENABLED`
@@ -72,6 +82,7 @@
 
 ## Keeping the features up to date
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - Keeping the features up to date (new 2026-12-01, harness only; the mechanism is in
   `setup-framework.md`). Nothing of it has run in game. Unverified, most likely to need fixes first:
   - **The layout's measure of "still exactly what LittleTurtle installed".**
@@ -121,6 +132,7 @@
 
 ## `Core/IntroWindow.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Core/IntroWindow.lua` (the help window; was `Core/SetupWindow.lua`): appearance (template
   `BasicFrameTemplateWithInset`, spacing, five buttons in the bottom row at 480 wide), the height
   fitted to the longest page from `FontString:GetStringHeight()` after `SetWidth` (text fit), the
@@ -138,6 +150,7 @@
 
 ## `Core/Settings.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Core/Settings.lua`: `Settings.RegisterAddOnSetting` signature (category, variable, key, table,
   type, name, default).
   - The section headers (added 2026-11-30, harness only):
@@ -190,6 +203,7 @@
 
 ## `Modules/Layout.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/Layout.lua`: Edit Mode calls (`C_EditMode.ConvertStringToLayoutInfo`, `GetLayouts`,
   `SaveLayouts`, `SetActiveLayout`), written from the retail API. Active layout index is assumed to
   be preset count + position in the saved list, and `GetLayouts().activeLayout` to be this
@@ -265,6 +279,7 @@
 
 ## `Modules/GameSettings.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/GameSettings.lua`: showing action bars 2 and 3 through
   `Settings.SetValue("PROXY_SHOW_ACTIONBAR_n", true)` (and `Settings.GetValue` to know whether one
   was shown), with a CVar fallback.
@@ -291,11 +306,13 @@
 
 ## `Modules/OneForAllSetup.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/OneForAllSetup.lua`: writes OneForAll's saved data directly, both ways (see
   `oneforall.md`).
 
 ## `Modules/MapMarks.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/MapMarks.lua` (new 2026-11-30, harness only; the facts are in `map-marks.md`). Every
   outside call is guarded, so a wrong guess skips a part or asks for a reload instead of raising an
   error, but none of these has run in game:
@@ -442,6 +459,7 @@
 
 ## `Modules/OtherAddons.lua` and the early phase
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/OtherAddons.lua` and the early phase in `Core/Setup.lua` and `Core/Boot.lua` (new
   2026-12-01, harness only).
   - Every write rests on reading the other addons' source, and every timing on the order the game
@@ -479,6 +497,7 @@
 
 ## `Modules/MinimapButtons.lua` and `Core/RimButton.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - New 2026-12-01, harness only. Nothing was run in the game and nothing visual was judged.
 - Finding buttons:
   - That the other addons' buttons are children of `Minimap`, `MinimapBackdrop` or
@@ -522,6 +541,7 @@
 
 ## `Modules/PartyQuests.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - `Modules/PartyQuests.lua`: `QUEST_ACCEPTED` argument shape, minimap button placement and texture
   (since 2026-12-01 the yellow question mark, see above; the button is made by
   `Core/RimButton.lua`).
@@ -548,11 +568,14 @@
 
 ## `Modules/Tooltip.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`).
 - All of it (2026-12-01, harness only). The list is at the end of `tooltip.md`: the hook being
   reached from both callers, what `GetPoint(1)` returns for the corner, no taint in combat.
 
 ## `Modules/Keybinds.lua`
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`), all but the first point,
+  the sound toggle off Ctrl-S, which came after `v4` (open item 20).
 - **The game's sound toggle off Ctrl-S** (2026-12-02, harness only):
   - That the game's default set on Forever binds `CTRL-S`, and to which command. The mock
     says `TOGGLESOUND`, as in the retail game; the name is not used by the code, only the key.
@@ -667,6 +690,8 @@
 
 ## The settings of 2026-12-02
 
+- **Confirmed in game by the owner on 2026-12-03** (as of `v4`), all but the arrow's label
+  "distance" under "Shortest Path's guidance": `v4` still set "both" (open item 20).
 - All of it is harness only. Read from source at Questie 12.16.0 and 12.17.0, Baganator 871,
   OpenMap 0.8.15, Shortest Path Forever 1.51.4, Spoken 3.13.2 and OneForAll 6.7.1. The client's
   UI source and its settings dump were read for the research and were not at hand for the
