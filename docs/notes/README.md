@@ -43,6 +43,8 @@
 - `forever-fishing.md`: why it was added, and the three levels that are written.
 - `auto-potion.md`: why it was added, what it does at login (five macros), and the choices left
   open.
+- `gathermate2.md`: why it was added without its data pack, what it does by itself (marks for
+  what the player gathers), and the choices left open.
 
 ## Party frames
 

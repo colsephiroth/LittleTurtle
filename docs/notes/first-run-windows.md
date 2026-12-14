@@ -201,6 +201,8 @@ feature's `apply`, which runs every prompt again.
 Auctionator, Syndicator, QuestieDB, the Spoken audio packs (first research pass, not re-read).
 Auto Potion (read at 4.2.1 on 2026-12-03): no window, no popup, no line in chat, no minimap
 button. It only makes its macros at login; see `auto-potion.md`.
+GatherMate2 (read at 1.52.8 on 2026-12-13): no window, no popup, no line in chat, no minimap
+button of its own. See `gathermate2.md`.
 
 ## Forever Fishing
 
