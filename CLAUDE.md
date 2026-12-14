@@ -218,7 +218,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 - **Never copy code or art from the dependencies.** Depend on them. This project is MIT.
   - OneForAll is GPL-3.0. Questie and QuestieDB are GPLv3 by intent. Shortest Path Forever is
     GPL-3.0-or-later. Forever Fishing is all rights reserved, and so is Auto Potion (no licence).
-    OpenMap's code is MIT, its map art is not.
+    OpenMap's code is MIT, its map art is not. GatherMate2 ships the GPL-2.0-or-later text, and
+    its `.toc` says ARR.
 - **Player-facing text is short and plain** (the owner, 2026-12-01, of the text the help window
   had until then: "it's a little dense/claudish atm", and "lists should be actual bullet point
   lists or - lists rather than paragraph style"). It holds for the help window, the options
@@ -392,12 +393,13 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   QuestieTrace added 2026-12-01 for the Other addons feature, which writes its answer at
   LittleTurtle's own ADDON_LOADED. Baganator added 2026-12-02: its saved profile is looked at
   then. Spoken and Forever Fishing are not listed: their settings are written later. Auto Potion
-  is not listed either: LittleTurtle reads and writes nothing of it).
+  and GatherMate2 are not listed either: LittleTurtle reads and writes nothing of them).
   - `SpokenAll` stays in the `.toc` (the owner, 2026-12-03), although LittleTurtle uses no
     Spoken code (open item 2).
 - `.pkgmeta` `required-dependencies`: `oneforall-forever`, `spoken-english`, `auctionator`,
   `questie`, `questiedb`, `baganator`, `shortest-path-forever`, `openmap`, `forever-fishing`,
-  `auto-potion` (added 2026-12-03, a dependency only: see `auto-potion.md`).
+  `auto-potion` (added 2026-12-03, a dependency only: see `auto-potion.md`), `gathermate2`
+  (added 2026-12-13, a dependency only, without its data pack: see `gathermate2.md`).
   - This, not the `.toc`, is what makes the CurseForge app install them.
   - A wrong slug makes the packager's CurseForge upload fail, and with it the whole release.
 - One notes file per dependency: see the index at the end.
@@ -422,6 +424,9 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     action bar 2's keys. Not Forever Fishing. `keybindings.md`.
 - Also in `v5`: Auto Potion as a CurseForge dependency (2026-12-03, PR #49, open item 19,
   `auto-potion.md`).
+- On `main` since `v5`, not released: GatherMate2 as a CurseForge dependency (2026-12-13, at the
+  owner's request, `gathermate2.md`). The data pack `gathermate2_data` is left out on purpose
+  (the owner: "no data pack though"). The CurseForge app installs it from the next tag on.
 - Settled by the owner on 2026-12-03 ("everything is all good atm"):
   - Every lettered "built this way, say if not" list (open items 6, 8 to 10, 12, 14 to 17) is
     accepted as built.
@@ -458,7 +463,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 4. The next release, `v6`, on the owner's say-so. `v3` was released on 2026-12-02, `v4`
    and `v5` on 2026-12-03.
 5. Candidate dependencies: boss alerts (DBM/BigWigs), mail helper (could be a small module
-   here), rare alerts. Reskins, nameplate addons and a second map addon are out.
+   here), rare alerts. Reskins, nameplate addons and a second map addon are out. GatherMate2
+   was added on 2026-12-13, without its data pack.
 6. Map marks in game, with and without OpenMap. Closed 2026-12-03: confirmed in game, the
    decisions accepted as built.
 7. Questie and Baganator settings: done on 2026-12-02 as a profile each (item 16).
@@ -532,10 +538,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   pitfall, existing players. Read before touching `Modules/MinimapButtons*.lua` or
   `Core/RimButton.lua`.
 - `oneforall.md`, `questie.md`, `shortest-path.md`, `openmap.md`, `baganator-auctionator.md`,
-  `spoken.md`, `forever-fishing.md`, `auto-potion.md`: the research facts on each dependency,
-  and what LittleTurtle sets in it (Questie's and Baganator's profiles, OpenMap's settings and
-  the pins, the journey tracker, Spoken's settings). Read before writing to that addon's settings,
-  calling into it, or when it has a new version.
+  `spoken.md`, `forever-fishing.md`, `auto-potion.md`, `gathermate2.md`: the research facts on
+  each dependency, and what LittleTurtle sets in it (Questie's and Baganator's profiles, OpenMap's
+  settings and the pins, the journey tracker, Spoken's settings). Read before writing to that
+  addon's settings, calling into it, or when it has a new version.
 - `bundled-data.md`: where the bundled layout, game settings and OneForAll profile came from,
   the loot rolls, and OneForAll's node glow on another machine. Read before changing a data
   file.

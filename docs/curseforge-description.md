@@ -45,6 +45,7 @@ Accept a quest in a party and a Share button offers it to your group with one cl
 - **OpenMap:** one seamless world map: every zone joined together, zoom from the whole world down to street level.
 - **Forever Fishing:** one-button fishing, lure and gear handling, and a catch journal. It mutes music, ambience and dialogue while you fish. LittleTurtle sets them to 20% instead.
 - **Auto Potion:** macros that always use the best healing potion or Healthstone, mana potion, food, drink and bandage in your bags. You find them in your macros (`/macro`): put the ones you want on your bars.
+- **GatherMate2:** remembers where you find herbs, ore, fishing pools and chests, and marks them on the world map and the minimap. It starts empty and fills in as you gather.
 
 Use the CurseForge app so these are installed automatically.
 

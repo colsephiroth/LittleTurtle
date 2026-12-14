@@ -24,6 +24,8 @@
 ## History
 
 - Next tag: `v6`, on the owner's say-so.
+  - On `main` for it so far: GatherMate2 as a CurseForge dependency (2026-12-13), without its
+    data pack.
 - Released: `v5` (2026-12-03), from 92b7f9c, at the owner's request. Uploaded to CurseForge
   as a 1.60.1 release.
   - On top of `v4`: the game's sound toggle off Ctrl-S while Keybindings is on, and

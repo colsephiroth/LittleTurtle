@@ -21,14 +21,19 @@ should have shipped with.
 - WoW: Forever (interface 16001)
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
-- Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap, Forever Fishing and
-  Auto Potion. They are installed alongside, and LittleTurtle still loads without them. They stay
-  on their own settings, except for the few that the Map marks step sets in Shortest Path Forever,
-  Questie and OpenMap, and the first-time answers, fishing sound levels, tracker text sizes, width
-  and height and the Baganator profile that the Other addons' setup step sets.
+- Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap, Forever Fishing,
+  Auto Potion and GatherMate2. They are installed alongside, and LittleTurtle still loads without
+  them. They stay on their own settings, except for the few that the Map marks step sets in
+  Shortest Path Forever, Questie and OpenMap, and the first-time answers, fishing sound levels,
+  tracker text sizes, width and height and the Baganator profile that the Other addons' setup step
+  sets.
 - Auto Potion keeps five macros up to date (AutoPotion, AutoManaPotion, AutoFood, AutoDrink,
   AutoBandage) in your general macros. It makes them at login when there is room. Nothing puts
   them on a bar or a key: drag the ones you want from `/macro`.
+- GatherMate2 remembers where you pick herbs, mine ore, fish in a pool or open a chest, and marks
+  the place on the world map and the minimap. It comes without its data pack, so it starts empty
+  and fills in as you gather. Herb, ore and fishing marks show only on a character with that
+  profession. Its options are `/gathermate`.
 
 ## Install
 

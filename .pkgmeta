@@ -12,6 +12,7 @@ required-dependencies:
   - openmap
   - forever-fishing
   - auto-potion
+  - gathermate2
 
 ignore:
   - README.md

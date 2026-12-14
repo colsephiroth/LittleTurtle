@@ -68,9 +68,12 @@
 
 - Candidate dependencies, ranked by worth adding (Auctionator, Questie, QuestieDB, Baganator,
   Shortest Path Forever and OpenMap were added on 2026-11-30, Forever Fishing on 2026-12-01,
-  Auto Potion on 2026-12-03; Shortest Path covers the waypoint arrow, and OpenMap is the map
-  addon, picked by the owner where this list had Leatrix Maps): boss alerts (DBM/BigWigs), mail
-  helper (could be a small module here), rare alerts.
+  Auto Potion on 2026-12-03, GatherMate2 on 2026-12-13 without its data pack; Shortest Path
+  covers the waypoint arrow, and OpenMap is the map addon, picked by the owner where this list
+  had Leatrix Maps): boss alerts (DBM/BigWigs), mail helper (could be a small module here), rare
+  alerts.
+- GatherMate2 is a dependency only (`gathermate2.md`). Left with the owner there: its settings,
+  and how its marks look on OpenMap's map, which nobody has seen in game.
 - Reskins and nameplate addons are ruled out by the native-look rule.
 - A second map addon is out: OpenMap warns about Leatrix Maps, Mapster and Magnify at login.
 
