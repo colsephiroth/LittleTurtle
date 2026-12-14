@@ -404,15 +404,15 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - A wrong slug makes the packager's CurseForge upload fail, and with it the whole release.
 - One notes file per dependency: see the index at the end.
 
-## Current state (2026-12-03)
+## Current state (2026-12-13)
 
-- Stable release: `v5` (2026-12-03, 92b7f9c): the game's sound toggle off Ctrl-S and the
-  arrow's label "distance" (PR #47), and Auto Potion as a dependency (PR #49). Before it:
-  `v4` (2026-12-03, 9de8479, PR #48: Alt plans a journey in Shortest Path, and the game draws
-  the turn-ins), `v3` (2026-12-02, 8e56a39, the same commit as `v3-beta8`), `v2`
-  (2026-12-01), `v1` (2026-11-30). The betas `v3-beta1` to `v3-beta8` and what each added:
-  `releases.md`.
-- The next tag is `v6`, on the owner's say-so.
+- Stable release: `v6` (2026-12-13, a09c9ee): GatherMate2 as a dependency, without its data
+  pack (PR #52). Before it: `v5` (2026-12-03, 92b7f9c: the game's sound toggle off Ctrl-S and
+  the arrow's label "distance", PR #47, and Auto Potion as a dependency, PR #49), `v4`
+  (2026-12-03, 9de8479, PR #48: Alt plans a journey in Shortest Path, and the game draws the
+  turn-ins), `v3` (2026-12-02, 8e56a39, the same commit as `v3-beta8`), `v2` (2026-12-01),
+  `v1` (2026-11-30). The betas `v3-beta1` to `v3-beta8` and what each added: `releases.md`.
+- The next tag is `v7`, on the owner's say-so.
 - In game: the owner reports that everything is good as of `v4` (2026-12-03). That closed the
   in-game test (open item 1) and the checks under items 6, 8 to 10, 12 and 14 to 17.
   `unverified.md` keeps the research, marked as confirmed.
@@ -424,9 +424,10 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     action bar 2's keys. Not Forever Fishing. `keybindings.md`.
 - Also in `v5`: Auto Potion as a CurseForge dependency (2026-12-03, PR #49, open item 19,
   `auto-potion.md`).
-- On `main` since `v5`, not released: GatherMate2 as a CurseForge dependency (2026-12-13, at the
-  owner's request, `gathermate2.md`). The data pack `gathermate2_data` is left out on purpose
-  (the owner: "no data pack though"). The CurseForge app installs it from the next tag on.
+- In `v6`: GatherMate2 as a CurseForge dependency (2026-12-13, PR #52, at the owner's
+  request, `gathermate2.md`). The data pack `gathermate2_data` is left out on purpose (the
+  owner: "no data pack though"). The CurseForge app installs it from `v6` on. Harness only
+  when tagged, not seen in game.
 - Settled by the owner on 2026-12-03 ("everything is all good atm"):
   - Every lettered "built this way, say if not" list (open items 6, 8 to 10, 12, 14 to 17) is
     accepted as built.
@@ -460,8 +461,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 1. The in-game test: confirmed by the owner on 2026-12-03, as of `v4`. Closed.
 2. `SpokenAll` stays in the `.toc` (the owner, 2026-12-03). Closed.
 3. Spoken configuration: done with the owner's list of 2026-12-02 (item 16).
-4. The next release, `v6`, on the owner's say-so. `v3` was released on 2026-12-02, `v4`
-   and `v5` on 2026-12-03.
+4. The next release, `v7`, on the owner's say-so. `v3` was released on 2026-12-02, `v4`
+   and `v5` on 2026-12-03, `v6` on 2026-12-13.
 5. Candidate dependencies: boss alerts (DBM/BigWigs), mail helper (could be a small module
    here), rare alerts. Reskins, nameplate addons and a second map addon are out. GatherMate2
    was added on 2026-12-13, without its data pack.
