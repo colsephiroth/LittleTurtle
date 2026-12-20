@@ -278,6 +278,18 @@
   they are; in combat OpenMap's own view squeezes levels; the fields used are Questie's
   internals; an arrow that moves while the map stays open is only noticed for icons Questie
   draws after that.
+- **Questie 12.21.0 and OpenMap 0.8.19.2** (read 2026-12-20, harness only). Questie's
+  `SetDrawOrder` takes the base to count from, `SetDrawOrder(frame, base, manualBase)`, and
+  `Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel)` lets another addon move the
+  whole range of its world map icons. OpenMap 0.8.19.2 does that to keep them over its art and
+  no longer hooks the function. The hook still works as it did (same table, the frame first, the
+  same fields); what changed is the run of Questie's function from Map marks: called without a
+  base it would drop the icons to Questie's default range, under OpenMap's art, until Questie
+  next drew them. So the hook notes the base each world map icon's draw carries (a minimap
+  icon's never carries one) and Map marks hands the same back. A base set before the hook was
+  there is only known from Questie's next world map draw; the icons are raised all the same.
+  Moving Map marks itself onto the new call was not done: OpenMap sets the same base, so the
+  two would take it from each other.
 
 ## When, and for whom
 

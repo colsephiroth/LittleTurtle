@@ -1416,7 +1416,15 @@ end
 -- Nothing is written to any saved variable, so there is nothing to back up and no part in the
 -- record. It works only while Map marks is on and applied on this character. Switched off, the
 -- icons get Questie's own levels again at once, through Questie's own function (and OpenMap's
--- lift, which hangs on the same function).
+-- lift, which hangs on the same function before OpenMap 0.8.19.2).
+--
+-- Since Questie 12.21.0 another addon can move the whole range of levels Questie draws its map
+-- icons from (Questie.API.SetWorldMapIconBaseFrameLevel), and OpenMap 0.8.19.2 does that to keep
+-- them over its art instead of hooking. Questie then hands that base to its function at every
+-- draw of a world map icon, SetDrawOrder(frame, base, manualBase), and keeps it to itself. So the
+-- hook notes the last base it was handed for a world map icon, and Map marks hands the same back
+-- when it runs Questie's function itself: run without one, the icons would drop to Questie's
+-- default range, under OpenMap's art, until Questie next draws them.
 --
 -- All of it is Questie's inside: its module, the function and the fields of its icon frames. A
 -- Questie without one of them leaves this piece doing nothing, without an error, and what runs
@@ -1433,6 +1441,8 @@ local order = {
     on = false,     -- the icons are being raised
     hooked = false, -- Questie's function has our hook, for the rest of the session
     utils = nil,    -- the table that function is in
+    base = nil,     -- the base levels Questie last drew a world map icon from (12.21.0), or nil for its own
+    manual = nil,   -- ... and the one for its townsfolk pins
     arrow = false,  -- the arrow's level the icons were last levelled against; false for none
     tries = 0,
 }
@@ -1484,6 +1494,15 @@ local function RaiseQuestIcon(frame)
     frame:SetFixedFrameLevel(true)
 end
 
+-- Notes the base levels Questie drew a world map icon from (12.21.0: what another addon set, or
+-- nothing for Questie's own). A minimap icon's draw never carries one, so it says nothing about
+-- the world map. (Called in an error trap only.)
+local function NoteBase(frame, base, manual)
+    if type(frame) ~= "table" or frame.miniMapIcon ~= false then return end
+    order.base = type(base) == "number" and base or nil
+    order.manual = order.base and type(manual) == "number" and manual or nil
+end
+
 -- Runs Questie's own function again over every quest icon it has on the world map: each gets
 -- Questie's level, then OpenMap's, then ours while the icons are being raised. That is how they
 -- are raised when Map marks comes on in the middle of a session, and how they go back.
@@ -1496,7 +1515,7 @@ local function LevelQuestIcons()
     while true do
         local frame = _G[ICON_FRAMES .. index]
         if frame == nil then break end
-        if IsQuestIcon(frame) then pcall(utils.SetDrawOrder, frame) end
+        if IsQuestIcon(frame) then pcall(utils.SetDrawOrder, frame, order.base, order.manual) end
         index = index + 1
     end
 end
@@ -1522,7 +1541,10 @@ local function HookQuestieDrawing()
     local utils = QuestieDrawing()
     if not utils then return false end
     -- (in an error trap: a client without hooksecurefunc ends here too)
-    if not pcall(hooksecurefunc, utils, "SetDrawOrder", function(frame) pcall(RaiseQuestIcon, frame) end) then return false end
+    if not pcall(hooksecurefunc, utils, "SetDrawOrder", function(frame, base, manual)
+        pcall(NoteBase, frame, base, manual)
+        pcall(RaiseQuestIcon, frame)
+    end) then return false end
     order.hooked, order.utils = true, utils
     local map = WorldMapFrame
     if type(map) == "table" and type(map.HookScript) == "function" then

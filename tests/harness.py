@@ -697,6 +697,7 @@ function login(name, o)
     world.questie = plain(world.questie or { townsfolkConfig = copy(questieDefaults), nameplateEnabled = true, nameplateTargetFrameEnabled = true, lowLevelStyle = 1, enableTurnins = true })
     Questie = { started = questieStarted, db = { profile = world.questie } }
     questieMap = { utils = { SetDrawOrder = questieDrawOrder } }   -- (a table of its own each session: a hook is for the session)
+    questieBase, questieManualBase = nil, nil                       -- (no other addon has moved its levels yet this session)
     -- (as in Questie, a module that is asked for and does not exist comes back as an empty one)
     QuestieLoader = { ImportModule = function(self, name)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
@@ -941,11 +942,25 @@ questieIcons = {
 -- Questie's own way of giving an icon its frame level, which it runs each time it draws one
 -- (QuestieMap.utils.SetDrawOrder(frame), 12.17.0); not a public function. From 2016 up: townsfolk
 -- pins lowest, then quest icons, turn-ins in front; fixed, so that a new parent does not change it.
-function questieDrawOrder(frame)
+-- Since 12.21.0 it takes the base to count from, SetDrawOrder(frame, base, manualBase): 2016 when
+-- none is given, `manualBase` for townsfolk pins where there is one. A world map icon is drawn
+-- with the base another addon set (questieSetBase below), a minimap icon never.
+function questieDrawOrder(frame, base, manual)
   if drawOrderError or frame.explodes then error(drawOrderError or frame.explodes) end
   drawOrders = drawOrders + 1
-  local level = 2016 + ((frame.data and frame.data.Type == "complete") and 40 or (frame.isManualIcon and 0 or 20))
+  local from = (frame.isManualIcon and manual) or base or 2016
+  local level = from + ((frame.data and frame.data.Type == "complete") and 40 or (frame.isManualIcon and 0 or 20))
   frame:SetFixedFrameLevel(false); frame:SetFrameLevel(level); frame:SetFixedFrameLevel(true)
+end
+-- Questie 12.21.0's Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel), as OpenMap
+-- 0.8.19.2 calls it: kept for every later draw of a world map icon, and each icon Questie has on
+-- the world map drawn again with it at once. nil gives Questie's own levels back.
+function questieSetBase(level, manual)
+  questieBase, questieManualBase = level, level and (manual or level) or nil
+  for _, name in ipairs(questIconNames) do
+    local frame = _G[name]
+    if type(frame) == "table" and frame.miniMapIcon == false then questieMap.utils.SetDrawOrder(frame, questieBase, questieManualBase) end
+  end
 end
 -- questIcon(o): the next of Questie's icon frames (QuestieFrame1, 2, ...), drawn as Questie draws
 -- it. o.kind is its data's Type ("complete", "available", "monster", ...), o.mini a minimap icon,
@@ -957,7 +972,9 @@ function questIcon(o)
   questIconNames[#questIconNames + 1] = name; _G[name] = frame
   if o.pooled then frame.isManualIcon = false return frame end
   frame.data, frame.isManualIcon, frame.miniMapIcon = { Type = o.kind or "monster" }, o.manual or false, o.mini or false
-  if o.draw ~= false then questieMap.utils.SetDrawOrder(frame) end
+  if o.draw ~= false then
+    if frame.miniMapIcon then questieMap.utils.SetDrawOrder(frame) else questieMap.utils.SetDrawOrder(frame, questieBase, questieManualBase) end
+  end
   return frame
 end
 -- the player's arrow on the world map, at this frame level (nil: the map has none)
@@ -5090,6 +5107,31 @@ do
   marksWorld(); login("Aly", { wait = false }); openMapLift(); runTimers()   -- OpenMap's hook before ours
   a = icons(); identical(levels(a), { 3102, 3101, 3100, 3100, 2056, 2102, 1, 3100 }, "OpenMap's hook before ours")
   lt("restore mapmarks"); identical(levels(a), lifted, "off: OpenMap's levels")
+  -- Questie 12.21.0 with OpenMap 0.8.19.2: OpenMap no longer hooks, it moves the whole range
+  -- Questie draws its map icons from (here to 2200, the townsfolk to 2150). Raised as before; and
+  -- whenever Map marks runs Questie's function itself (switched off, on again in the session, the
+  -- arrow moved), the icons keep that range instead of dropping to Questie's default under
+  -- OpenMap's art. Minimap icons keep Questie's own levels throughout.
+  local based = { 2240, 2220, 2220, 2220, 2056, 2150, 1, 2220 }
+  local basedRaised = { 3102, 3101, 3100, 3100, 2056, 2150, 1, 3100 }
+  marksWorld(); login("Aly"); questieSetBase(2200, 2150)
+  a = icons(); identical(levels(a), basedRaised, "OpenMap's base: raised as before")
+  lt("restore mapmarks"); identical(levels(a), based, "off: OpenMap's range, not Questie's default")
+  identical(levels(icons()), based, "and what Questie draws from then on has it too")
+  lt("mapmarks"); identical(levels(a), basedRaised, "on again: raised again")
+  arrowAt(2770); WorldMapFrame:Show(); runTimers()
+  identical(levels(a), { 2769, 2768, 2767, 2767, 2056, 2150, 1, 2767 }, "levelled again under the arrow, the townsfolk on OpenMap's range")
+  arrowAt(nil); WorldMapFrame:Hide()
+  questieSetBase(nil); identical(levels(a), raised, "OpenMap gives Questie its own levels back")
+  lt("restore mapmarks"); identical(levels(a), own, "off: Questie's own levels again")
+  -- a minimap icon drawn last says nothing about the world map's base
+  marksWorld(); login("Aly"); questieSetBase(2200, 2150); a = icons(); questIcon({ kind = "available", mini = true })
+  lt("restore mapmarks"); identical(levels(a), based, "a minimap icon drawn last does not reset it")
+  -- a base set before the hook was there is not known until Questie next draws a world map icon
+  -- (it keeps the base to itself): raised all the same, and noted from that next draw
+  marksWorld(); login("Aly", { wait = false }); a = icons(); questieSetBase(2200, 2150); runTimers()
+  identical(levels(a), basedRaised, "a base set before the pass: raised all the same")
+  questIcon({ kind = "monster" }); lt("restore mapmarks"); identical(levels(a), based, "and known from Questie's next draw")
 
   -- Questie is still starting when Map marks is applied: looked at again every two seconds, and
   -- hooked once it has started; the icons that were drawn meanwhile are raised then
