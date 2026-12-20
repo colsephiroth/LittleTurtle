@@ -18,7 +18,7 @@ should have shipped with.
 
 ## Requirements
 
-- WoW: Forever (interface 16001)
+- WoW: Forever 1.60.1 (interface 16001), and 1.60.2 (16002) when it goes live
 - OneForAll (required)
 - Spoken: English (`SpokenAll`, required)
 - Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever, OpenMap, Forever Fishing,

@@ -83,6 +83,10 @@
   Auctionator, Questie, QuestieDB, Baganator, Shortest Path Forever).
   - The packager (v2.7.0) detects Forever from `## Interface: 16001` on its own and uploaded it as a
     1.60.1 release.
+  - Since 2026-12-20 the `.toc` has `## Interface: 16001, 16002`, 16002 for patch 1.60.2 (the
+    owner: "Add 1.60.2, then merge"), added before 1.60.2 had a live date. Not yet through a
+    release: check on the `v7` run that the packager still uploads to CurseForge, which may
+    not list a 1.60.2 game version yet. If it refuses, take 16002 out until it does.
   - Before it: `v0.1.0-beta1` (2026-11-30), the setup-window version, a beta from before the vN
     scheme.
 

@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: LittleTurtle
 ## Notes: A better out-of-the-box experience for WoW: Forever. Sets up a sensible interface layout, keybindings and game settings on first login, and can put back what was there before.
 ## Author: colsephiroth
