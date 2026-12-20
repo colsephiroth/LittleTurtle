@@ -288,8 +288,43 @@
   next drew them. So the hook notes the base each world map icon's draw carries (a minimap
   icon's never carries one) and Map marks hands the same back. A base set before the hook was
   there is only known from Questie's next world map draw; the icons are raised all the same.
-  Moving Map marks itself onto the new call was not done: OpenMap sets the same base, so the
-  two would take it from each other.
+  Moving Map marks itself onto the new call was not done in that change: OpenMap sets the same
+  base, so the two would take it from each other. It was done the same day, with Map marks
+  listening to the call so that the two don't take it from each other (the next section). Where
+  Questie has the call, the hook and its noted base are no longer used; they stay for a Questie
+  without it.
+
+### With Questie 12.21.0 and later (2026-12-20)
+
+- Questie 12.21.0 has a public call for the draw order:
+  `Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel)` (`questie.md`, "The public
+  call of 12.21.0"). Where Questie has it, Map marks uses it and nothing else: no hook on
+  `SetDrawOrder`, no `QuestieFrame<n>` read or levelled. The older way above stays for a Questie
+  without the call.
+- The request: turn-ins at the data file's `turnIn` (3102), so the base is 3094 and the quest
+  icons are 3098 to 3101, in Questie's own order. Under the arrow as before: an arrow at or under
+  3102 puts the turn-ins at the arrow's level minus 1. `available` and `other` in the data file
+  are only used by the older way. The data file did not change.
+- Only once Questie has started and `Questie.API.isReady` is true; until then the same wait as
+  before (every two seconds, thirty times).
+- The call holds one request for every addon, and OpenMap 0.8.19 asks through it too. So:
+  - Map marks hooks the call (`hooksecurefunc` on `Questie.API`) as soon as its file loads,
+    whether it is on or not. The hook changes nothing; it keeps what another addon asked for
+    last, once Questie is ready. OpenMap asks as soon as Questie is ready, which can be before
+    Map marks is applied.
+  - While the icons are raised, Map marks asks again right after each such request, and only
+    where its base is above the other addon's (or above 2016 when none asked): only ever up.
+  - The townsfolk level stays what the other addon asked for, or Questie's 2016.
+  - Switched off, Map marks asks for the other addon's request again, or clears the call when
+    no other addon used it.
+  - A request that is already in force is not made again: applying again, the map opening with
+    the arrow where it was, and the like cost nothing.
+- Nothing saved, no part, no surroundings, no new revision, as before: this piece writes no
+  saved variable, and the help page line is the same.
+- Limits: an addon that kept its own copy of the function before Map marks' file loaded is not
+  heard; a request another addon made before Questie was ready is not kept (it changed nothing
+  either).
+- Tested in `MARKS OK` with a Questie that has the call (`questieApi` in the harness).
 
 ## When, and for whom
 

@@ -324,6 +324,38 @@
     `SetDrawOrder` when Questie has it. What that means for Map marks: "Quest icons on top" in
     `map-marks.md`.
 
+### The public call of 12.21.0 (2026-12-20)
+
+- Read at Questie 12.21.0 (github.com/Questie/Questie, tag `bundle/v12.21.0+v1.1.15`, commit
+  0ad55d7, the Forever bundle with QuestieDB 1.1.15), against 12.20.0. Not seen in game.
+- 12.21.0 draws every world map icon on one shared pin of HereBeDragons
+  (`Libs/HereBeDragons/HereBeDragons-Pins-2.0.lua`: one canvas-sized layer, the icons its
+  children). Icons are still `QuestieFrame<n>` and still get a fixed level.
+- New public calls (`Public/WorldMapIcons.lua`, documented in `Public/README.md`):
+  `Questie.API.SetWorldMapZoneTransform`, `SetWorldMapViewport` (and their clears), and
+  `Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel)` with
+  `ClearWorldMapIconBaseFrameLevel()`.
+  - `level`: an integer from 0 to 8992. `manualLevel` (townsfolk and other manual icons): 0 to
+    `level`, `level` when left out. `nil` alone puts both back to 2016.
+  - Questie applies it at once to every registered world map icon, also those off the map, and
+    to every icon it draws later (`QuestieMap.SetWorldMapIconBaseFrameLevel`, which runs
+    `QuestieMap.utils.SetDrawOrder(frame, level, manualLevel)` over them). The minimap is not
+    affected.
+  - The levels from a base B: townsfolk B to B+3, quest icons B+4 to B+7 (by icon type), turn-ins
+    (`data.Type == "complete"`) B+8. The README's own example: 2100 gives quests 2104 to 2107
+    and finishers 2108.
+  - One request for every addon: "The latest call from any addon wins within each scope,
+    including a clear." Before `Questie.API.isReady` it returns false and changes nothing.
+    `isReady` is set right after `Questie.started`.
+- `SetDrawOrder` still exists and is still called through the table, now with the two bases. A
+  call without them (as LittleTurtle's older code made) gives Questie's default levels and drops
+  any base another addon asked for.
+- OpenMap 0.8.19.2 (`OpenMap/Map/QuestieLayer.lua`) uses these calls and no longer touches
+  Questie's icons: on its stitched map it asks for a base over its own icons and a townsfolk
+  level over its art, and clears its request on other maps. Its notes say Questie's makers asked
+  other addons to leave the icons alone.
+- What LittleTurtle does with it: "Quest icons on top" in `map-marks.md`.
+
 ## The tracker
 
 - Read at Questie 12.16.0 and 12.17.0 on 2026-12-01. Nothing was run in game. The first pass is

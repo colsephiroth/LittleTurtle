@@ -191,6 +191,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Questie's quest icons draw over the other marks on the world map, under the player's
     arrow (the owner, 2026-12-01: "on top of everything other than our player icon"). A hook
     on Questie's draw order; nothing saved. See "Quest icons on top" in `map-marks.md`.
+    From Questie 12.21.0 on, its public call `Questie.API.SetWorldMapIconBaseFrameLevel`
+    instead, shared with OpenMap (2026-12-20).
   - Full table and text: `map-marks.md`, `openmap.md`.
 - **The other addons' first-time questions are answered for the player** (the owner,
   2026-12-01: "for the 3rd party addons is there any way we can silence/preselect their intro
@@ -205,6 +207,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
     line: help page, tooltip, README, CurseForge description. The way out is OpenMap's menu >
     More > Sharing.
   - Baganator's welcome is left alone ("for baganator just leave it's popup for now").
+  - Spoken 3.15.0's chat line about a guildmate's newer voice pack is hidden like its
+    invitation (2026-12-20, the owner's yes to the dependency watch's proposal; `spoken.md`).
   - Forever Fishing: "preconfigure it to have the other sounds at like 20%ish rather than
     muted".
   - Questie's tracker stays, with the text sizes of the game's tracker and no play buttons
