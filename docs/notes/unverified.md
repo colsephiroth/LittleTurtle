@@ -456,6 +456,10 @@
       - Not verifiable from source: the game's quest POI badges (taint if re-levelled, left
         alone); what OpenMap's own view does to levels in combat; whether the minimap's arrow
         really sits under every child frame on Forever.
+      - With Questie 12.21.0 and OpenMap 0.8.19.2 (2026-12-20, harness only): unseen, the quest
+        icons staying over OpenMap's art when Map marks goes off; assumed, that OpenMap sets its
+        base before the player first switches Map marks off in a session, and that Questie
+        draws a world map icon (which carries the base) between the two.
 
 ## `Modules/OtherAddons.lua` and the early phase
 

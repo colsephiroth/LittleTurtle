@@ -196,9 +196,11 @@ python3 tests/harness.py .
     later login, a second character, the feature needing something, OpenMap's hook before and
     after ours, Questie starting (and never getting there, and without timers), each missing
     piece, and errors inside the hook and inside Questie's own function.
-    - The mock: `questieMap.utils.SetDrawOrder` (Questie's levels), `questIcon(o)` makes
-      `QuestieFrame<n>`, `arrowAt(level)` puts the arrow's pin on `WorldMapFrame`, which is
-      closed at login; `drawOrders` and `arrowLooks` count.
+    - The mock: `questieMap.utils.SetDrawOrder` (Questie's levels, with 12.21.0's base),
+      `questieSetBase(level, manual)` (12.21.0's `SetWorldMapIconBaseFrameLevel`, as OpenMap
+      0.8.19.2 calls it), `questIcon(o)` makes `QuestieFrame<n>`, `arrowAt(level)` puts the
+      arrow's pin on `WorldMapFrame`, which is closed at login; `drawOrders` and `arrowLooks`
+      count.
   - All of that also asserts that OneForAll's entrance switch (`lmDungeons`) is never touched.
   - Then the same ground again with OpenMap installed: its six targets with their backup (a value
     that already matched not saved, the text "show" saved as a text and surviving the

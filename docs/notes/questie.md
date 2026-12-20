@@ -309,6 +309,20 @@
     (`Modules/FramePool/QuestieFramePool.lua`).
   - `Questie.started` is set true at the end of its third start stage
     (`Modules/QuestieInit.lua`), and false again if its start fails.
+- Read again at 12.21.0 (tag commit 0ad55d7) on 2026-12-20, against 12.20.0:
+  - `SetDrawOrder(frame, baseFrameLevel, manualLevel)`: the level counts from
+    `manualLevel` for a townsfolk pin where given, else `baseFrameLevel`, else 2016. The offsets
+    on top are as before. Still called through the table, still ends with the three calls.
+  - `QuestieMap.SetWorldMapIconBaseFrameLevel(level, manualLevel)`, public as
+    `Questie.API.SetWorldMapIconBaseFrameLevel` (`Public/WorldMapIcons.lua`; level 0 to 8992,
+    nil for Questie's own): kept in two file locals, applied at once to every registered world
+    map icon through `SetDrawOrder`, and handed to it at every later world map draw
+    (`DrawQueuedWorldIcon`). Minimap draws still call `SetDrawOrder(frame)` with no base.
+  - `miniMapIcon`, `isManualIcon`, `data.Type`, the names `QuestieFrame<n>` and
+    `Questie.started` are as before.
+  - OpenMap 0.8.19.2 (`Map/QuestieLayer.lua`) calls the new function and no longer hooks
+    `SetDrawOrder` when Questie has it. What that means for Map marks: "Quest icons on top" in
+    `map-marks.md`.
 
 ## The tracker
 
