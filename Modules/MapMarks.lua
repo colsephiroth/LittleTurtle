@@ -1429,10 +1429,29 @@ end
 -- All of it is Questie's inside: its module, the function and the fields of its icon frames. A
 -- Questie without one of them leaves this piece doing nothing, without an error, and what runs
 -- inside Questie's drawing runs in an error trap.
+--
+-- Questie 12.21.0 and later (2026-12-16) have a public call for this:
+-- Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel), with Questie.API.isReady.
+-- Questie then gives every icon on the world map, the ones it has and the ones it draws later,
+-- levels from that base: its townsfolk pins from manualLevel, its quest icons from level + 4 to
+-- level + 7 and its turn-ins at level + 8 (its Public/README.md). With that call there is no
+-- hook on Questie's function and no frame of Questie's is touched: Map marks asks for a base
+-- whose turn-ins are at the data file's turnIn level (under the arrow as before), and Questie
+-- keeps its own order inside the range. The older way above stays for a Questie without it.
+--
+-- The call holds one request for every addon: the latest wins, and a clear also clears another
+-- addon's. OpenMap 0.8.19 asks through it too, on its own map. So Map marks listens to the call
+-- from the moment this file loads (a hook on Questie.API, which changes nothing) and keeps what
+-- the other addon asked for last. While the icons are raised, Map marks asks again after each
+-- such request, and only where its base is above the other one (only ever up); its townsfolk
+-- level is left as the other addon asked. Switched off, Map marks asks for what the other addon
+-- asked for, or clears the call when no other addon used it.
 
 local ARROW_PINS = "GroupMembersPinTemplate" -- the game's pin with the player's arrow on the world map
 local ICON_FRAMES = "QuestieFrame"           -- Questie names its icon frames QuestieFrame1, 2, ...
 local QUESTIE_WAIT, QUESTIE_TRIES = 2, 30    -- how long, and how often, a Questie that is still starting is waited for
+local BASE_DEFAULT = 2016                    -- Questie.API: Questie's own base, for quest icons and townsfolk alike
+local TURNIN_OVER = 8                        -- Questie.API: its turn-ins this many levels over the base
 
 local watcher = {} -- owns this piece's events
 local order = {
@@ -1445,6 +1464,12 @@ local order = {
     manual = nil,   -- ... and the one for its townsfolk pins
     arrow = false,  -- the arrow's level the icons were last levelled against; false for none
     tries = 0,
+    -- with Questie.API (12.21.0 and later)
+    api = nil,       -- Questie.API, once the icons are raised through it
+    listening = false, -- the hook on its call is there, for the rest of the session
+    theirs = false,  -- what another addon asked that call for last: { level, manualLevel }; false for nothing (Questie's own)
+    asked = false,   -- what was asked of it last, by anyone, the same way
+    asking = false,  -- Map marks' own request is under way
 }
 
 -- The table with Questie's SetDrawOrder, once Questie has finished starting.
@@ -1494,6 +1519,81 @@ local function RaiseQuestIcon(frame)
     frame:SetFixedFrameLevel(true)
 end
 
+-- Questie.API, where its Questie has the call for the draw order and has finished starting.
+-- False where it has the call and is not ready for it yet; nil for a Questie without it.
+local function QuestieApi()
+    if type(Questie) ~= "table" or Questie.started ~= true then return nil end
+    local api = Questie.API
+    if type(api) ~= "table" or type(api.SetWorldMapIconBaseFrameLevel) ~= "function" then return nil end
+    if api.isReady ~= true then return false end
+    return api
+end
+
+-- The base levels to ask Questie.API for now: { level, manualLevel }, or false for Questie's own.
+-- (Called in an error trap only.)
+local function WantedLevels()
+    local theirs = order.theirs
+    if not order.on then return theirs end
+    local top = ns.mapMarks.questIcons.turnIn
+    local ok, arrow = pcall(ArrowLevel)
+    arrow = ok and type(arrow) == "number" and arrow or nil
+    order.arrow = arrow or false
+    if arrow and arrow <= top then top = arrow - 1 end
+    local level = top - TURNIN_OVER
+    -- only ever up: not under what the other addon asked for, nor under Questie's own
+    if level <= (theirs and theirs[1] or BASE_DEFAULT) then return theirs end
+    -- (the townsfolk pins stay where the other addon, or Questie, has them)
+    return { level, theirs and (theirs[2] or theirs[1]) or BASE_DEFAULT }
+end
+
+local function SameLevels(a, b)
+    if not (a and b) then return not a and not b end
+    return a[1] == b[1] and a[2] == b[2]
+end
+
+-- Asks Questie.API for the levels Map marks wants now, where that is not what was asked last.
+-- (Called in an error trap only.)
+local function RequestLevels()
+    local api = order.api
+    if not api then return end
+    local want = WantedLevels()
+    if SameLevels(want, order.asked) then return end
+    order.asking = true
+    local ok, done
+    if want then
+        ok, done = pcall(api.SetWorldMapIconBaseFrameLevel, want[1], want[2])
+    else
+        ok, done = pcall(api.SetWorldMapIconBaseFrameLevel, nil)
+        done = true -- (false only says there was nothing to clear)
+    end
+    order.asking = false
+    if ok and done then order.asked = want end
+end
+
+-- Another addon asked Questie.API for levels: kept, and Map marks asks again on top of it while
+-- the icons are raised. Requests made before Questie is ready change nothing and are not kept.
+local function HeardRequest(level, manualLevel)
+    if order.asking then return end
+    local api = type(Questie) == "table" and Questie.API
+    if type(api) ~= "table" or api.isReady ~= true then return end
+    local theirs = level ~= nil and { level, manualLevel } or false
+    order.theirs, order.asked = theirs, theirs
+    if order.on then RequestLevels() end
+end
+
+-- Listens to Questie.API's call for the draw order, once per session. True when the hook is there.
+local function ListenToQuestieApi()
+    if order.listening then return true end
+    local api = type(Questie) == "table" and Questie.API
+    if type(api) ~= "table" or type(api.SetWorldMapIconBaseFrameLevel) ~= "function" then return false end
+    -- (in an error trap: a client without hooksecurefunc ends here too)
+    if not pcall(hooksecurefunc, api, "SetWorldMapIconBaseFrameLevel", function(level, manualLevel) pcall(HeardRequest, level, manualLevel) end) then return false end
+    order.listening = true
+    return true
+end
+-- (from the start: OpenMap asks as soon as Questie is ready, which can be before Map marks is applied)
+pcall(ListenToQuestieApi)
+
 -- Notes the base levels Questie drew a world map icon from (12.21.0: what another addon set, or
 -- nothing for Questie's own). A minimap icon's draw never carries one, so it says nothing about
 -- the world map. (Called in an error trap only.)
@@ -1506,7 +1606,9 @@ end
 -- Runs Questie's own function again over every quest icon it has on the world map: each gets
 -- Questie's level, then OpenMap's, then ours while the icons are being raised. That is how they
 -- are raised when Map marks comes on in the middle of a session, and how they go back.
+-- With Questie.API it asks that instead, and Questie levels its icons itself.
 local function LevelQuestIcons()
+    if order.api then return RequestLevels() end
     local utils = order.utils
     if not utils then return end
     local ok, arrow = pcall(ArrowLevel)
@@ -1536,16 +1638,24 @@ local function MapOpened()
     end
 end
 
--- Puts the hook on Questie's function. True when it is there.
+-- Puts the hook on Questie's function, or with Questie.API the hook on its call. True when it is
+-- there.
 local function HookQuestieDrawing()
-    local utils = QuestieDrawing()
-    if not utils then return false end
-    -- (in an error trap: a client without hooksecurefunc ends here too)
-    if not pcall(hooksecurefunc, utils, "SetDrawOrder", function(frame, base, manual)
-        pcall(NoteBase, frame, base, manual)
-        pcall(RaiseQuestIcon, frame)
-    end) then return false end
-    order.hooked, order.utils = true, utils
+    local api = QuestieApi()
+    if api == false then return false end -- (it has the call and is not ready: waited for)
+    if api then
+        if not ListenToQuestieApi() then return false end
+        order.hooked, order.api = true, api
+    else
+        local utils = QuestieDrawing()
+        if not utils then return false end
+        -- (in an error trap: a client without hooksecurefunc ends here too)
+        if not pcall(hooksecurefunc, utils, "SetDrawOrder", function(frame, base, manual)
+            pcall(NoteBase, frame, base, manual)
+            pcall(RaiseQuestIcon, frame)
+        end) then return false end
+        order.hooked, order.utils = true, utils
+    end
     local map = WorldMapFrame
     if type(map) == "table" and type(map.HookScript) == "function" then
         pcall(map.HookScript, map, "OnShow", MapOpened)
@@ -1608,8 +1718,10 @@ function M:FollowQuestie()
         end
     end
     -- Questie is there and has not finished starting: looked at again a little later, for about
-    -- a minute of the session. A Questie that never gets there is left alone.
-    if there and not started and (order.recalc or (order.want and not order.hooked)) and not order.waiting
+    -- a minute of the session. A Questie that never gets there is left alone. (With Questie.API
+    -- also while Questie has started and its API is not ready yet.)
+    local starting = not started or (order.want and not order.hooked and QuestieApi() == false)
+    if there and starting and (order.recalc or (order.want and not order.hooked)) and not order.waiting
         and order.tries < QUESTIE_TRIES and C_Timer and C_Timer.After then
         order.waiting, order.tries = true, order.tries + 1
         C_Timer.After(QUESTIE_WAIT, function()

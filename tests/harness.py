@@ -626,6 +626,7 @@ function newWorld()
   BAGANATOR_CURRENT_PROFILE, Baganator, Baganator_WelcomeFrame, bagsRan, bagsImportError, bagsWelcomeBroken = nil, nil, nil, false, nil, nil
   ofaWelcomeId, ofaNewsId, openMapVersion, spfVersion, ffSchema, questieSlow = "6.0.0", "6.5.0", "v0.8.15", "1.51.2", 6, 5
   questieThemeError, questieResetError, promptsTweak = nil, nil, nil
+  questieApiSetup = nil   -- questieApiSetup(): a Questie with Questie.API's call for the draw order (12.21.0), see questieApi
   trackerError = nil
 end
 
@@ -706,6 +707,7 @@ function login(name, o)
         QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil,
         QuestieTracker = world.prompts and questieTracker or nil })[name] or { private = {} }
     end }
+    if questieApiSetup then Questie.API = questieApiSetup() end
   end
   -- OpenMap, where installed: one table of settings for the account, in which it fills in what
   -- is missing when it loads, and one per character (OpenMapCharDB), which holds what it remembers
@@ -951,6 +953,30 @@ function questieDrawOrder(frame, base, manual)
   local from = (frame.isManualIcon and manual) or base or 2016
   local level = from + ((frame.data and frame.data.Type == "complete") and 40 or (frame.isManualIcon and 0 or 20))
   frame:SetFixedFrameLevel(false); frame:SetFrameLevel(level); frame:SetFixedFrameLevel(true)
+end
+-- Questie.API of Questie 12.21.0 and later (Public/WorldMapIcons.lua): its public call for the
+-- draw order on the world map. One request for every addon, the latest wins; nil clears it.
+-- Invalid levels raise an error, a request before Questie is ready changes nothing and gives
+-- false. api.base is what is in force ({ level, manualLevel }, false for Questie's own 2016),
+-- api.calls every request that got through. o.ready = false: not ready yet; o.explodes: every
+-- request raises an error.
+function questieApi(o)
+  o = o or {}
+  local api = { isReady = o.ready ~= false, calls = {}, base = false }
+  function api.SetWorldMapIconBaseFrameLevel(level, manualLevel)
+    if o.explodes then error(o.explodes) end
+    if not api.isReady then return false end
+    if level ~= nil and (type(level) ~= "number" or level % 1 ~= 0 or level < 0 or level > 8992) then error("level must be an integer from 0 to 8992") end
+    if manualLevel ~= nil and (level == nil or type(manualLevel) ~= "number" or manualLevel % 1 ~= 0 or manualLevel < 0 or manualLevel > level) then error("manualLevel requires level and must be an integer from 0 to level") end
+    api.calls[#api.calls + 1] = { level, manualLevel }
+    local new = level ~= nil and { level, manualLevel or level } or false
+    if (not new and not api.base) or (new and api.base and new[1] == api.base[1] and new[2] == api.base[2]) then return level ~= nil end
+    api.base = new
+    return true
+  end
+  -- (Questie's own clear goes through the table: a hook on the call sees it)
+  function api.ClearWorldMapIconBaseFrameLevel() return Questie.API.SetWorldMapIconBaseFrameLevel(nil) end
+  return api
 end
 -- Questie 12.21.0's Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel), as OpenMap
 -- 0.8.19.2 calls it: kept for every later draw of a world map icon, and each icon Questie has on
@@ -5215,6 +5241,72 @@ do
   marksWorld(); login("Aly"); local some = icons(); questIconNames[#questIconNames + 1] = "QuestieFrame9"; QuestieFrame9 = "not a frame"
   some[9] = questIcon({ kind = "complete" }); assert(some[9]:GetName() == "QuestieFrame10")
   lt("restore mapmarks"); assert(#errors == 0); identical(levels(some), { 2056, 2036, 2036, 2036, 2056, 2016, 1, 2036, 2056 })
+
+  -- Questie 12.21.0 and later: Questie.API.SetWorldMapIconBaseFrameLevel(level, manualLevel).
+  -- Questie then levels every world map icon from that base itself: its quest icons 4 to 7 over
+  -- it, its turn-ins 8 over it, its townsfolk from manualLevel. Map marks asks for a base whose
+  -- turn-ins are at the data file's turnIn, under the arrow as before, and touches no frame of
+  -- Questie's and no function of its insides. The call holds one request for every addon: what
+  -- another addon (OpenMap) asked for is kept, Map marks asks again over it only where that is up,
+  -- leaves its townsfolk level alone, and gives it back when switched off.
+  do
+    local api
+    local function withApi(o) questieApiSetup = function() api = questieApi(o) return api end end
+    local function asked() return api.calls[#api.calls] end
+    -- a first login: nothing before the pass, then one request; no hook on Questie's function,
+    -- and the icons keep the levels Questie gives them
+    marksWorld(); withApi(); login("Aly", { wait = false })
+    local before = icons(); identical(levels(before), own); assert(#api.calls == 0 and not onTop())
+    runTimers()
+    assert(st("mapmarks").status == "applied" and #errors == 0 and not hooked(), "no hook on Questie's function")
+    identical(api.calls, { { 3094, 2016 } }, "one request: turn-ins at 3102, quest icons 3098 to 3101, townsfolk where Questie has them")
+    identical(levels(before), own, "no frame of Questie's is touched"); identical(levels(icons()), own, "nor one drawn later")
+    assert(onTop(), "the help page says so")
+    identical(LittleTurtleDB.account.mapmarks, { shortestpath = store().shortestpath, questie = store().questie, nameplates = store().nameplates, oneforall = store().oneforall }, "and nothing saved")
+    -- applied again, or switched off and on: no request that is already in force is made again
+    lt("mapmarks"); lt("mapmarks"); assert(#api.calls == 1, "asked once")
+    -- under the arrow: the turn-ins just under it, the range below them
+    arrowAt(2770); WorldMapFrame:Show(); runTimers(); identical(asked(), { 2761, 2016 }, "under the arrow of the game's own map")
+    local n = #api.calls; WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); assert(#api.calls == n, "the arrow where it was: nothing asked")
+    arrowAt(8540); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); identical(api.base, { 3094, 2016 }, "OpenMap's arrow is far above")
+    arrowAt(1000); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); assert(api.base == false, "an arrow under Questie's own levels: Questie's own, only ever up")
+    arrowAt(nil); WorldMapFrame:Hide(); WorldMapFrame:Show(); runTimers(); identical(api.base, { 3094, 2016 }, "no arrow")
+    -- switched off: Questie's own again, at once; on again: asked again
+    for _, off in ipairs({ function() tick("LittleTurtle_MapMarks_enabled", false) end, function() lt("restore mapmarks") end, function() lt("disable mapmarks") end }) do
+      marksWorld(); withApi(); login("Aly"); identical(api.base, { 3094, 2016 })
+      off(); assert(api.base == false and not onTop() and #errors == 0, "off: cleared, Questie's own levels")
+      lt("mapmarks"); identical(api.base, { 3094, 2016 }, "on again"); assert(onTop())
+    end
+    -- another addon asks for its own base (OpenMap does, on its map): Map marks asks again over
+    -- it and keeps its townsfolk level; switched off, the other addon's request is in force again
+    marksWorld(); withApi(); login("Aly")
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102, 2081); identical(api.base, { 3094, 2081 }, "asked again over OpenMap's, its townsfolk level kept")
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102); identical(api.base, { 3094, 2102 }, "(a request without a townsfolk level: its townsfolk on its base)")
+    Questie.API.SetWorldMapIconBaseFrameLevel(3500, 2081); identical(api.base, { 3500, 2081 }, "one above Map marks' is left: only ever up")
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102, 2081); identical(api.base, { 3094, 2081 })
+    Questie.API.ClearWorldMapIconBaseFrameLevel(); identical(api.base, { 3094, 2016 }, "another addon's clear: asked again, the townsfolk on Questie's own")
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102, 2081); lt("restore mapmarks"); identical(api.base, { 2102, 2081 }, "off: OpenMap's request again")
+    Questie.API.SetWorldMapIconBaseFrameLevel(nil); assert(api.base == false, "and nothing of Map marks' while it is off")
+    assert(#errors == 0)
+    -- the other addon asked as soon as Questie was ready, before Map marks was applied: heard all the same
+    marksWorld(); withApi(); login("Aly", { wait = false })
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102, 2081); runTimers(); identical(api.base, { 3094, 2081 })
+    lt("restore mapmarks"); identical(api.base, { 2102, 2081 }, "and given back")
+    -- a later login: asked from the start
+    marksWorld(); withApi(); login("Aly"); logout(); login("Aly", { wait = false }); identical(api.base, { 3094, 2016 }, "a character that is set up already")
+    -- Questie has started and its API is not ready yet: waited for, then asked
+    marksWorld(); withApi({ ready = false }); login("Aly")
+    assert(#api.calls == 0 and not onTop() and #timers == 1 and timers[1].delay == 2 and #errors == 0, "waited for")
+    api.isReady = true; runTimers(); identical(api.base, { 3094, 2016 }); assert(onTop() and #timers == 0)
+    -- (a request another addon makes before Questie is ready changes nothing, and is not kept)
+    marksWorld(); withApi({ ready = false }); login("Aly", { wait = false })
+    Questie.API.SetWorldMapIconBaseFrameLevel(2102, 2081); api.isReady = true; runTimers(); runTimers(); identical(api.base, { 3094, 2016 })
+    -- a call that raises an error: nothing comes of it, without an error of LittleTurtle's
+    marksWorld(); withApi({ explodes = "the api exploded" }); login("Aly"); assert(#errors == 0 and st("mapmarks").status == "applied")
+    lt("restore mapmarks"); assert(#errors == 0 and store() == nil)
+    -- Map marks does nothing while Shortest Path is missing, and neither does this
+    marksWorld({ QuestieDB = true, Questie = true }); withApi(); login("Aly"); assert(#api.calls == 0 and not onTop())
+  end
   marksWorld(withOpenMap); login("Aly")
   assert(box("LittleTurtle_MapMarks_enabled").tooltip == ns.modules.MapMarks.desc and ns.modules.MapMarks.desc:find("so nothing shows twice", 1, true) and ns.modules.MapMarks.desc:find("OpenMap then sends the pins you drop to your group and adds theirs", 1, true), "the switch's tooltip: what it does, and what OpenMap then sends")
   -- The game's own coordinates, and Shortest Path's guidance (the owner's list, 2026-12-02) -------
@@ -7736,6 +7828,40 @@ do
   -- (found in place on the character's first run: written down, so that a later hand change is told apart)
   identical(st("addons").ours, { ["spoken.HideFeedback"] = true }, "and what was found in place is written down")
   identical(st("addons").backup, {}, "and nothing saved"); assert(#chat == 1 and chat[1]:find("this character is set up", 1, true), "no line of the feature's")
+
+  -- Spoken 3.15.0 (2026-12-17): a line in chat when someone in the guild or group has a newer
+  -- voice pack, unless profile.Contribute.HidePackUpdates (false in its defaults). Hidden like the
+  -- invitation: per profile, saved first, back with the switch. A Spoken before 3.15.0 (the
+  -- Spoken of every other test here) has no such setting: nothing is written for it, and the page
+  -- does not name it. Spoken updated in a later session: set at the next login, with no command.
+  do
+    local function spoken315(when, c)
+      if when == "late" and c.spoken.Contribute and c.spoken.Contribute.HidePackUpdates == nil then c.spoken.Contribute.HidePackUpdates = false end
+    end
+    local spokenLine = "\n- Spoken: welcome skipped, feedback invitation hidden, voice pack notices hidden\n"
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = spoken315; login("Aly")
+    assert(me.spoken.Contribute.HidePackUpdates == true and me.spoken.Contribute.HideFeedback == true and #errors == 0, "Spoken 3.15.0: the voice pack notices hidden")
+    identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false }, ["spoken.HidePackUpdates"] = { was = false } }, "saved first, in the character's record")
+    identical(st("addons").ours, { ["spoken.HideFeedback"] = true, ["spoken.HidePackUpdates"] = true }, "and written down as LittleTurtle's")
+    assert(helpPage("Other addons' setup"):find(spokenLine, 1, true), "the page says so")
+    -- a second character: its own profile, its own
+    login("Bo"); assert(me.spoken.Contribute.HidePackUpdates == true); identical(st("addons").backup, { ["spoken.HideFeedback"] = { was = false }, ["spoken.HidePackUpdates"] = { was = false } })
+    -- switched off: back as it was
+    lt("disable addons"); assert(me.spoken.Contribute.HidePackUpdates == false and me.spoken.Contribute.HideFeedback == false and #errors == 0, "back with the switch")
+    -- shown again by the player: left, also by the next login; /lt addons sets it again
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = spoken315; login("Aly")
+    me.spoken.Contribute.HidePackUpdates = false; logout(); login("Aly")
+    assert(me.spoken.Contribute.HidePackUpdates == false and st("addons").theirs["spoken.HidePackUpdates"] == true, "the player wants the notices")
+    lt("addons"); assert(me.spoken.Contribute.HidePackUpdates == true and #errors == 0, "/lt addons sets it again")
+    -- a Spoken before 3.15.0, then updated
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = nil; login("Aly")
+    assert(me.spoken.Contribute.HidePackUpdates == nil and st("addons").backup["spoken.HidePackUpdates"] == nil and st("addons").status == "applied", "a Spoken before 3.15.0: nothing written for it")
+    assert(not helpPage("Other addons' setup"):find("voice pack", 1, true), "and the page does not name it")
+    logout(); promptsTweak = spoken315; login("Aly")
+    assert(me.spoken.Contribute.HidePackUpdates == true and #errors == 0, "Spoken updated: hidden at the next login, with no command")
+    identical(st("addons").backup["spoken.HidePackUpdates"], { was = false })
+    promptsTweak = nil
+  end
 
   -- Switched off, the early phase does nothing: no answer, no quiet news, no record
   fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; login("Aly", { wait = false })

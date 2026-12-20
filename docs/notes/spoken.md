@@ -14,6 +14,31 @@
 - **Spoken** was not configured by LittleTurtle until 2026-12-02, except for two flags the Other
   addons feature sets (its welcome marked as seen, its invitation in chat hidden). The owner's
   list of that day answers the open question (item 3): six settings, below.
+- Since 2026-12-20 a third flag: Spoken 3.15.0's voice pack notices, hidden like the
+  invitation ("Voice pack notices (3.15.0)" below).
+
+## Voice pack notices (3.15.0, 2026-12-20)
+
+- Read at Spoken 3.15.0 on GitHub (rusty-key/spoken-wow, tag `spoken/v3.15.0`, commit 9536718),
+  against 3.14.0. Read only, nothing copied or run. Not seen in game.
+- New in 3.15.0: `Spoken/PackUpdates.lua`. At `PLAYER_ENTERING_WORLD` it lists the voice packs
+  installed and sends their versions over the addon channel `SpokenPacks1` to the guild, the
+  party or the raid. When another player's copy of a pack is newer it prints one chat line,
+  "<pack> is out of date. Installed: x. Newest version seen: y." (`VOICE_PACK_UPDATE_FMT`),
+  once per pack and session.
+- The line is printed unless `SpokenEnv.Addon.db.profile.Contribute.HidePackUpdates`, read
+  each time it would print. Default false (`Core.lua`, `Defaults.profile.Contribute`, beside
+  `HideFeedback`). Spoken's own checkbox: "Hide Voice Pack Update Notices" on its Contribute
+  page (`UI/Options.lua`). Per profile, like the invitation.
+- The messages themselves are still sent and answered; only the chat line is hidden. Spoken has
+  no setting for the messages.
+- LittleTurtle: the Other addons prompt `spoken.packUpdates`, thing `spoken.HidePackUpdates`,
+  value `spoken.hidePackUpdates = true` in `Modules/OtherAddonsData.lua`. Built like the
+  invitation: written at PLAYER_LOGIN, saved first in the character's record, back with the
+  switch, a hand change left, `/lt addons` sets it again.
+- A Spoken before 3.15.0 has no such key in its defaults (`HidePackUpdates` reads nil): the
+  prompt counts as absent there, writes nothing and is not named on the help page. The Spoken
+  that gets it later is in the feature's surroundings, so the next login sets it.
 
 ## The first run (2026-12-02)
 

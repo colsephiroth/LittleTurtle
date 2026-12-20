@@ -705,9 +705,14 @@ Quest icons on top:
 
 - On the map, Questie's quest icons are drawn over the other addons' marks and the game's own,
   and under your own arrow. Turn-ins are over available quests, and those over the rest.
-- Questie has no setting for this. LittleTurtle raises each icon right after Questie has drawn
-  it, so nothing is saved and nothing has to be put back. Switching Map marks off gives the icons
-  Questie's own order again at once.
+- Questie has no setting for this. From Questie 12.21.0 on, LittleTurtle asks Questie through
+  its public map functions to draw its quest icons that high, and Questie keeps its own order
+  among them. With an older Questie, LittleTurtle raises each icon right after Questie has drawn
+  it. Either way nothing is saved and nothing has to be put back. Switching Map marks off gives
+  the icons Questie's own order again at once.
+- OpenMap asks Questie for its own levels the same way. LittleTurtle only ever asks for higher
+  ones, leaves Questie's town icons where OpenMap put them, and gives OpenMap's levels back when
+  Map marks is switched off.
 - On the game's own map (without OpenMap) the arrow is lower. The icons then go just under it,
   which leaves OneForAll's landmarks and Shortest Path's journey stops over them.
 - The game's own quest badges on the map are not moved.
@@ -825,6 +830,7 @@ Questie and Baganator:
 | OpenMap | "What's new" in chat and a pulsing button, after an update | Marked as seen |
 | Spoken | "Welcome to Spoken" | Marked as seen |
 | Spoken | An invitation in chat to rate voices, at every login | Hidden |
+| Spoken | A line in chat when someone in your guild or group has a newer voice pack (Spoken 3.15.0 and later) | Hidden |
 | Spoken | Reads a quest's lines again on every character | "Read Quest Lines Once per Account" on |
 | Spoken | A story panel beside the map, and places you found before read out again | "Show Story Beside Map" off, "Include Places Found Before" off |
 | Spoken | Keeps reading a book after you close it | "Stop When Book Closes" on |
@@ -1003,12 +1009,13 @@ Good to know:
 - An answer you change later is yours. LittleTurtle leaves it, and the help window names the addon
   under "Left as you have it".
 - `/lt addons` answers what is still open and sets the settings again, also where you changed
-  them: Forever Fishing's levels, Spoken's invitation and its four settings, Shortest Path's
-  notice, and every value of Questie's profile. Spoken's subtitles stay where you dragged them.
-  A question you answered yourself is never answered again. `/lt defaults` does both.
-- The answers are for the whole account. Spoken's invitation, its story panel, places, books and
-  lock are the exception: Spoken keeps them per profile, so each character gets them at its
-  first login. Which Questie and Baganator profile a character is on is the character's too.
+  them: Forever Fishing's levels, Spoken's invitation, its voice pack notices and its four
+  settings, Shortest Path's notice, and every value of Questie's profile. Spoken's subtitles
+  stay where you dragged them. A question you answered yourself is never answered again.
+  `/lt defaults` does both.
+- The answers are for the whole account. Spoken's invitation, its voice pack notices, its story
+  panel, places, books and lock are the exception: Spoken keeps them per profile, so each
+  character gets them at its first login. Which Questie and Baganator profile a character is on is the character's too.
 - Forever Fishing's levels never make anything louder: a channel you keep below 20% stays at your
   own level. Its boost of the sound effects and the master volume are not touched. A level you
   had chosen in Forever Fishing before the first run is saved and replaced. One you choose later

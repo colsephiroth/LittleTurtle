@@ -698,6 +698,30 @@ local PROMPTS = {
         },
     },
     {
+        -- Spoken 3.15.0 (2026-12-17, PackUpdates.lua): a line in chat when someone in the guild,
+        -- the party or the raid has a newer version of a voice pack, unless
+        -- profile.Contribute.HidePackUpdates ("Hide Voice Pack Update Notices" on its Contribute
+        -- page). Read each time the line would be printed, in the profile in use. A Spoken before
+        -- 3.15.0 has no such line and no such setting (its defaults lack the key): nothing to hide.
+        key = "spoken.packUpdates", addon = "Spoken", label = "Spoken's voice pack notices", said = "voice pack notices hidden",
+        at = "login", shared = false, setting = true,
+        find = function()
+            local db, why = SpokenSaved()
+            if not db then return nil, why end
+            -- (no Contribute table at all is the invitation's "not in this version": said once there)
+            local contribute = db.profile.Contribute
+            if type(contribute) ~= "table" or contribute.HidePackUpdates == nil then return nil, "absent" end
+            return contribute
+        end,
+        things = {
+            { id = "spoken.HidePackUpdates",
+              read = function(contribute) return contribute.HidePackUpdates and true or false end,
+              write = function(contribute, value) contribute.HidePackUpdates = value end,
+              target = function() return Line("spoken", "hidePackUpdates") end,
+              open = function(_, live, claimed) return not claimed and live == false end },
+        },
+    },
+    {
         -- Shortest Path fills in its defaults at its own ADDON_LOADED and decides at its
         -- PLAYER_LOGIN whether to say what is new.
         key = "sp.news", addon = "Shortest Path", label = "Shortest Path's what's new", said = "what's new off",

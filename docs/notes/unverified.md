@@ -456,7 +456,13 @@
       - Not verifiable from source: the game's quest POI badges (taint if re-levelled, left
         alone); what OpenMap's own view does to levels in combat; whether the minimap's arrow
         really sits under every child frame on Forever.
-      - With Questie 12.21.0 and OpenMap 0.8.19.2 (2026-12-20, harness only): unseen, the quest
+      - With Questie 12.21.0 and its public call (2026-12-20, harness only): unseen that the
+        icons go over the other marks through the call, with and without OpenMap 0.8.19.2;
+        that OpenMap's request and Map marks' follow each other as built when the map changes
+        between stitched and plain maps; and that switching Map marks off gives OpenMap's
+        levels back. `/fstack` over a quest icon shows its level.
+      - The hook's base, for a Questie whose `SetDrawOrder` takes one and that has no public call
+        (2026-12-20, harness only; Questie 12.21.0 has the call, see above): unseen, the quest
         icons staying over OpenMap's art when Map marks goes off; assumed, that OpenMap sets its
         base before the player first switches Map marks off in a session, and that Questie
         draws a world map icon (which carries the base) between the two.
@@ -738,6 +744,10 @@
     addon installed.
   - `Settings.SetValue("ShortestPathForever_arrowLabel", "distance")` ("both" until
     2026-12-02), and that the label under the arrow then shows no time.
+- **Spoken's voice pack notices** (3.15.0, 2026-12-20, harness only): unseen that the chat
+  line stays away with `HidePackUpdates` written at PLAYER_LOGIN. Seeing it needs a guildmate
+  or group member with a newer voice pack. `/dump SpokenEnv.Addon.db.profile.Contribute.HidePackUpdates`
+  gives true.
 - **Spoken's settings**
   - That `VoiceOver.Addon.db.global` and the two module tables in the profile are the bound
     tables at LittleTurtle's PLAYER_LOGIN, and that LittleTurtle's comes before Spoken builds

@@ -125,6 +125,9 @@ ns.otherAddons = {
         welcomed = true,
         -- The chat line at every login that invites to rate voices: hidden.
         hideFeedback = true,
+        -- The chat line when someone in the guild or group has a newer voice pack (Spoken
+        -- 3.15.0): hidden, like the invitation.
+        hidePackUpdates = true,
     },
     -- Spoken's settings from the owner's list of 2026-12-02, by Spoken's own names for them:
     spokenPlayback = {

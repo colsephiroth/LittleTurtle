@@ -48,6 +48,7 @@ feature's `apply`, which runs every prompt again.
 | OpenMap what's new | its map setup; a 6 s timer for the chat line | `newsSeen` against its newest notes | `newsSeen = OpenMap.MapChangelog[1].version` | A, every login |
 | Spoken welcome | first `PLAYER_ENTERING_WORLD`, then a 2 s timer | `SpokenEnv.Addon.db.global.Welcomed` | `true` | L |
 | Spoken invitation | 10 s after `PLAYER_ENTERING_WORLD` | `db.profile.Contribute.HideFeedback` | `true` | L |
+| Spoken voice pack notice (3.15.0) | when another player's voice pack is newer | `db.profile.Contribute.HidePackUpdates` | `true` | L |
 | Shortest Path what's new | its `PLAYER_LOGIN` | `ShortestPathForeverDB.whatsNew` | `false` | A |
 | Forever Fishing levels | each time its fishing bar opens | `ForeverFishingDB.soundFocusVolumes[cvar]` | 0.2 or the player's level | P |
 | Questie's tracker (not a window; see `questie.md`, "The tracker") | each time the tracker is drawn, first in stage 3 of its start-up | `Questie.db.profile.trackerFontSize*`, `trackerQuestPadding`, `trackerWidthRatio`, `trackerHeightRatio`, `trackerShowPlayButtons` | 12, 12, 14, 8, 0.16, 0.66, `false` | L |
