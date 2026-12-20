@@ -304,7 +304,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
 
 ## Platform facts (WoW: Forever)
 
-- Client 1.60.1, `## Interface: 16001`, Lua 5.1. Game type "forever" (internal name Camelot).
+- Client 1.60.1, `## Interface: 16001, 16002` (16002 for patch 1.60.2, added 2026-12-20 at
+  the owner's word before 1.60.2 had a live date), Lua 5.1. Game type "forever" (internal name Camelot).
   Install folder `_forever_`.
 - Uses the modern Mainline (Midnight-era, 12.1.5) addon API, not the Classic API. Secret values
   apply: no logic on combat state, no combat log for addons, no addon comms in instances.
