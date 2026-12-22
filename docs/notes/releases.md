@@ -14,6 +14,9 @@
 - `.github/workflows/release.yml`: on a `v*` tag, BigWigsMods/packager builds the zip, replaces
   `@project-version@` in the `.toc`, and uploads to GitHub Releases and CurseForge. Repo secret
   `CF_API_KEY` is set. `## X-Curse-Project-ID: 1841425` is in the `.toc`.
+- Release notes: `CHANGELOG.md`, through `manual-changelog` in `.pkgmeta` (since `v7`, the
+  owner's yes on 2026-12-22). The packager posts the whole file to CurseForge and GitHub. Add
+  the new version's notes at the top before tagging. Up to `v6` they were the commit messages.
 - Versioning (owner's choice, 2026-11-30): stable releases are plain counters, `v1`, `v2`, `v3`, ...
   with no dots.
   - A pre-release, if one is ever wanted, adds a suffix to the next number (`v2-beta1`): the
