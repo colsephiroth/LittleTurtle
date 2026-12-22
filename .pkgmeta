@@ -1,5 +1,10 @@
 package-as: LittleTurtle
 
+# The release notes players see on CurseForge and GitHub.
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
 # Addons the CurseForge app installs automatically alongside LittleTurtle.
 required-dependencies:
   - oneforall-forever
