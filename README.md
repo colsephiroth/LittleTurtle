@@ -824,6 +824,7 @@ Questie and Baganator:
 | OneForAll | Its setup window, a few seconds after login | The window is marked as seen, and nothing in it is switched on. Its "Recommended settings" button would undo parts of LittleTurtle's setup. `/ofa setup` opens it |
 | OneForAll | "Noteworthy changes", after an update | It does not open by itself. `/ofa news` opens it |
 | Questie | "Welcome to Questie": how to show quest objectives | Marked as answered. The game keeps drawing its objective areas, and Questie draws its objective icons too (Blizzard objectives and Questie's, both) |
+| Questie | A bubble that says its Journey has been rebuilt (Questie 12.22.0 and later) | Marked as seen. The hints inside the Journey still show when you open it |
 | QuestieTrace, which comes with Questie | A question: may it collect gameplay data? | data collection: no. `/qlt consent` asks again |
 | OpenMap | "Choose your map", the first time the map opens | "OpenMap", which changes nothing |
 | OpenMap | "Share where you are", the next time | Yes. See below |

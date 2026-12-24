@@ -42,6 +42,7 @@ feature's `apply`, which runs every prompt again.
 | OneForAll setup window | its `PLAYER_LOGIN`, then a 4 s timer | `OneForAllDB.welcomeSeen ~= "6.0.0"` (account, not in a profile); `OneForAll.WelcomeDue()` | `welcomeSeen = "6.0.0"` | A |
 | OneForAll "Noteworthy changes" | its `PLAYER_LOGIN`, then a 6 s timer | none (`newsSeen` against a file-local id) | nothing saved; see below | A |
 | Questie chooser | end of its start-up, which begins at `PLAYER_LOGIN` | `Questie.db.global.tutorialObjectiveTypeChosen` | flag, `profile.iconTheme = "blizzard"`, `profile.enableObjectives = false`, CVar `questPOI = "1"` | L |
+| Questie's Journey bubble (12.22.0) | end of its start-up, and each opening of the world map | `Questie.db.global.journeyHintsSeen.entry` | `true` | L |
 | QuestieTrace consent | its `PLAYER_LOGIN` | `QuestieTrace.settings.dataCollectionConsent == nil` | `false` | A |
 | OpenMap "Choose your map" | first map opening | `OpenMapDB.worldmap.presetAsked` | `true` | A |
 | OpenMap "Share where you are" | 0.2 s after a map opening | `shareAsked`, `friendsShare` | both `true` | A |
@@ -115,6 +116,29 @@ feature's `apply`, which runs every prompt again.
 - `questPOI` is recorded with the account. Whether the game keeps it per character was not
   checked.
 - Questie also binds `;` to "Toggle My Journey" once per account if the key is free. Not handled.
+
+### Questie's Journey bubble (12.22.0, 2026-12-24)
+
+- Read at Questie 12.22.0 (tag commit 4375f4d) against 12.21.0. Nothing run in game.
+- `Modules/Journey/JourneyHints.lua`: eight hints in a fixed order, one at a time, each with
+  the game's `HelpTip`. A hint is only shown while the frame it points at is visible.
+  - The first, `entry`, is the only one that comes unasked: "The Journey has been rebuilt!". It
+    points at Questie's minimap button, or else at its Journey button on the world map.
+    `JourneyHints.Update()` runs right after `Questie.started = true` (`QuestieInit.lua`) and at
+    each `OnShow` of the world map's button (`WorldMapButton.lua`).
+  - The other seven point at things inside the Journey window.
+- Seen: `Questie.db.global.journeyHintsSeen[key] = true`, one for the account, `{}` in the
+  defaults. "Got it" writes it, and so does opening the Journey (`entry`).
+- With the turtle's bar, Questie's minimap button is on a hidden frame, so the bubble would come
+  at the first opening of the world map.
+- LittleTurtle: the prompt `q.journey`, thing `q.journeyEntry`, `questie.journeyHint` in the
+  data file. Written at L, before Questie's start-up looks. Only `entry`: the tour inside the
+  Journey stays. No `journeyHintsSeen` table (an older Questie): "absent", nothing is written.
+- Written after Questie has started (switched on in mid-session), it first calls
+  `JourneyHints.Acknowledge("entry")` in an error trap, which takes down a bubble that is up.
+  The mark has to come after it: with `entry` already seen, `Acknowledge` returns at once.
+- QuestieTrace 1.16.0, which comes with 12.22.0: the consent's words, moment and saved field
+  are as in 1.15.0, and `schemaVersion` is still 22.
 
 ### QuestieTrace
 

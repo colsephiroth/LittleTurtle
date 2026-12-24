@@ -533,6 +533,39 @@ local PROMPTS = {
         },
     },
     {
+        -- Questie 12.22.0 (2026-12-22, Modules/Journey/JourneyHints.lua): a bubble that says the
+        -- Journey has been rebuilt, at Questie's minimap button at the end of its start-up, or at
+        -- its Journey button when the world map opens (where the minimap button is not on the
+        -- screen: in the turtle's bar, say). It comes back until it is clicked away or the Journey
+        -- was opened: global.journeyHintsSeen.entry, one for the account. Only that first hint is
+        -- marked as seen. The ones after it point at things inside the Journey, and only show
+        -- there. A Questie before 12.22.0 has no such table: nothing to hide.
+        key = "q.journey", addon = "Questie", label = "Questie's Journey bubble", said = "Journey bubble skipped",
+        at = "login", shared = true,
+        find = function()
+            -- (settings that can't be read are the chooser's "not in this version": said once there)
+            local found = QuestieSaved()
+            local seen = found and found.global.journeyHintsSeen
+            if type(seen) ~= "table" then return nil, "absent" end
+            return seen
+        end,
+        open = function(seen) return not seen.entry end,
+        things = {
+            { id = "q.journeyEntry",
+              read = function(seen) return seen.entry and true or false end,
+              write = function(seen, value)
+                  -- (a bubble that is up already: Questie's own way of ending it, which has to come
+                  -- before the mark. Not a public function; without it the bubble stays until clicked)
+                  if value and Questie.started == true then
+                      local hints = QuestieModule("JourneyHints")
+                      if hints and type(hints.Acknowledge) == "function" then pcall(hints.Acknowledge, "entry") end
+                  end
+                  seen.entry = value or nil
+              end,
+              target = function() return Line("questie", "journeyHint") end },
+        },
+    },
+    {
         key = "q.tracker", addon = "Questie", label = "Questie's tracker text", said = "tracker text sized like the game's",
         at = "login", shared = true, setting = true,
         find = LegacyQuestieSaved,

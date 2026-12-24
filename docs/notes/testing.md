@@ -771,6 +771,18 @@ python3 tests/harness.py .
   `S` out of `moveKeys`; `M` in it; only Ctrl looked at; a key the scheme bound cleared; the
   arrow's label "both" again. Ten rules, ten fail.
 
+## Questie's Journey bubble (2026-12-24)
+
+- In `ADDONS OK`, with a mock of Questie 12.22.0's first hint (`questieHintsNew`): the bubble
+  without the feature; a new install, marked before Questie has started; a later login and a
+  second character; the switch off and on, also with the bubble up; Questie's `Acknowledge`
+  missing or raising an error; clicked away by the player first; an older Questie, and one
+  updated since; another kind of value.
+- Broken on purpose in a scratch copy, one at a time; each fails the harness: no line for it;
+  written at the pass; no `Acknowledge`; `Acknowledge` after the mark; no check that the table
+  is one; the mark kept as false, or never given back; the whole tour marked; no error trap;
+  kept per character. Ten rules, ten fail.
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.

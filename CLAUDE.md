@@ -209,6 +209,8 @@ tests/harness.py          stubbed load and behaviour test (eleven blocks, see do
   - Baganator's welcome is left alone ("for baganator just leave it's popup for now").
   - Spoken 3.15.0's chat line about a guildmate's newer voice pack is hidden like its
     invitation (2026-12-20, the owner's yes to the dependency watch's proposal; `spoken.md`).
+  - Questie 12.22.0's bubble about its rebuilt Journey is marked as seen (2026-12-24, the
+    owner's yes); the hints inside the Journey window stay (`first-run-windows.md`).
   - Forever Fishing: "preconfigure it to have the other sounds at like 20%ish rather than
     muted".
   - Questie's tracker stays, with the text sizes of the game's tracker and no play buttons
