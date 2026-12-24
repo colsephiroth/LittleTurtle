@@ -744,6 +744,10 @@
     addon installed.
   - `Settings.SetValue("ShortestPathForever_arrowLabel", "distance")` ("both" until
     2026-12-02), and that the label under the arrow then shows no time.
+- **Questie's Journey bubble** (12.22.0, 2026-12-24, harness only): unseen that no "The Journey
+  has been rebuilt!" comes at login or at the first opening of the world map, on a new install
+  and after Questie's update, and that opening the Journey still starts its own hints.
+  `/dump Questie.db.global.journeyHintsSeen` gives `entry = true`.
 - **Spoken's voice pack notices** (3.15.0, 2026-12-20, harness only): unseen that the chat
   line stays away with `HidePackUpdates` written at PLAYER_LOGIN. Seeing it needs a guildmate
   or group member with a newer voice pack. `/dump SpokenEnv.Addon.db.profile.Contribute.HidePackUpdates`

@@ -34,6 +34,9 @@ ns.otherAddons = {
         iconTheme = "blizzard",
         enableObjectives = false,
         questPOI = "1",
+        -- Its bubble "The Journey has been rebuilt!" (Questie 12.22.0): marked as seen. The
+        -- hints inside the Journey window still come when the player opens it.
+        journeyHint = true,
     },
 
     -- Questie's "LittleTurtle" profile (Modules\OtherAddonsQuestie.lua): the owner's settings,

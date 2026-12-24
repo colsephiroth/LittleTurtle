@@ -704,7 +704,7 @@ function login(name, o)
       assert(self == QuestieLoader, "QuestieLoader:ImportModule(name)")
       return ({ QuestieMenu = questieMenu, QuestieNameplate = questieNameplate, QuestieMap = questieMap, AvailableQuests = questieAvailable,
         MapIconVisibility = questieIcons,
-        QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil,
+        QuestieOptionsUtils = world.prompts and questieUtils or nil, QuestieQuest = world.prompts and questieQuest or nil, JourneyHints = world.prompts and questieHints or nil,
         QuestieTracker = world.prompts and questieTracker or nil })[name] or { private = {} }
     end }
     if questieApiSetup then Questie.API = questieApiSetup() end
@@ -1149,6 +1149,26 @@ questieTracker = { Update = function(self, onlyIfChanged)
   if combat then trackerInCombat = true return end
   trackerDraws()
 end }
+-- Questie 12.22.0's hints to its rebuilt Journey (Modules/Journey/JourneyHints.lua), as far as
+-- the first one goes: the only one that comes unasked. nil: a Questie before 12.22.0, which is
+-- the Questie of every test that does not make one. One table per session: `at` is the step it is
+-- at, `up` whether the bubble is on the screen. A step that was seen is skipped at every call, so
+-- Acknowledge("entry") does nothing once entry is marked as seen.
+questieHints = nil
+function questieHintsNew()
+  local hints = { at = 1, up = false }
+  local steps = { "entry", "zone" }
+  local function skip() while steps[hints.at] and Questie.db.global.journeyHintsSeen[steps[hints.at]] do hints.at = hints.at + 1 end end
+  function hints.Update() skip(); if steps[hints.at] == "entry" and not hints.up then hints.up = true; show("questieJourney") end end
+  function hints.Acknowledge(key)
+    assert(key == "entry", "JourneyHints.Acknowledge(key), not a method")
+    if hints.explodes then error(hints.explodes) end
+    skip(); if steps[hints.at] ~= key then return end
+    Questie.db.global.journeyHintsSeen[key] = true; hints.up = false; hints.at = hints.at + 1
+    hints.Update()
+  end
+  return hints
+end
 -- a click on one of the chooser's three buttons
 function questieChoose(theme) Questie.db.global.tutorialObjectiveTypeChosen = true; questieUtils.ExecuteTheme(nil, theme) end
 -- /ofa news and /ofa setup: OneForAll looks the function up when the command is typed
@@ -1426,6 +1446,7 @@ function promptsLogin(o)
         if C_CVar.GetCVar("questPOI") ~= nil and not Questie.db.global.tutorialObjectiveTypeChosen then show("questieChooser") end
       end)
       Questie.started = true
+      if questieHints then questieHints.Update() end   -- (12.22.0: the Journey's bubble)
     end)
   end
   -- QuestieTrace: its saved variables are made or brought to its format, the consent kept; then
@@ -7861,6 +7882,59 @@ do
     assert(me.spoken.Contribute.HidePackUpdates == true and #errors == 0, "Spoken updated: hidden at the next login, with no command")
     identical(st("addons").backup["spoken.HidePackUpdates"], { was = false })
     promptsTweak = nil
+  end
+
+  -- Questie 12.22.0 (2026-12-22): a bubble at the end of its start-up, and at each opening of the
+  -- world map, that says its Journey has been rebuilt, until global.journeyHintsSeen.entry. Marked
+  -- as seen before Questie looks. The hints inside the Journey are not touched. A Questie before
+  -- 12.22.0 (the Questie of every other test here) has no such table: nothing is written for it.
+  do
+    local function questie1222(when)
+      if when ~= "early" then return end
+      world.questieGlobal.journeyHintsSeen = world.questieGlobal.journeyHintsSeen or {}
+      questieHints = questieHintsNew()
+    end
+    local function seen() return world.questieGlobal.journeyHintsSeen end
+    local bubble = "Journey bubble skipped"
+    -- the mock by itself: what a player without the feature meets, at every login
+    fresh(); LittleTurtleDB = copy(off); promptsTweak = questie1222; login("Aly")
+    assert(shown.questieJourney == 1 and questieHints.up, "Questie's bubble"); logout(); login("Aly"); assert(shown.questieJourney == 1, "and again at the next login")
+    -- a new install: marked before Questie has started, and only the first hint
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = questie1222; login("Aly", { wait = false })
+    assert(Questie.started ~= true, "Questie is still starting"); identical(seen(), { entry = true }, "marked at PLAYER_LOGIN, the hints inside the Journey left")
+    runTimers(); assert(shown.questieJourney == nil and questieHints.up == false and #errors == 0, "no bubble")
+    questieHints.Update(); assert(shown.questieJourney == nil, "nor when the world map opens")
+    identical(account()["q.journeyEntry"], { was = false }, "saved first, for the account"); assert(helpPage("Other addons' setup"):find(bubble, 1, true), "the page says so")
+    -- a later login and a second character: nothing more to do
+    logout(); local before = plain(LittleTurtleDB.account); login("Aly"); identical(plain(LittleTurtleDB.account), before); identical(seen(), { entry = true })
+    login("Bo"); assert(shown.questieJourney == nil and #errors == 0)
+    -- hints the player has seen inside the Journey stay seen, also when the feature goes
+    seen().zone = true; lt("disable addons"); identical(seen(), { zone = true }, "back with the switch, and only LittleTurtle's own")
+    assert(#errors == 0); logout(); login("Aly"); assert(shown.questieJourney == 1, "and the bubble is back")
+    -- switched on with the bubble up: Questie takes it down itself, and it stays away
+    lt("enable addons"); assert(seen().entry == true and questieHints.up == false and #errors == 0, "a bubble that is up is taken down")
+    identical(account()["q.journeyEntry"], { was = false })
+    -- Questie's function missing or raising an error: marked all the same
+    for _, broken in ipairs({ "missing", "error" }) do
+      fresh(); LittleTurtleDB = copy(only); LittleTurtleDB.enabled.OtherAddons = false; promptsTweak = questie1222; login("Aly")
+      if broken == "missing" then questieHints.Acknowledge = nil else questieHints.explodes = "questie changed" end
+      lt("enable addons"); assert(seen().entry == true and #errors == 0, "Questie's function "..broken..": marked as seen")
+    end
+    -- a Questie before 12.22.0; and one updated since, where the player has clicked the bubble away
+    -- before LittleTurtle got to it: not LittleTurtle's, and nothing to give back
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = nil; questieHints = nil; login("Aly")
+    assert(seen() == nil and account()["q.journeyEntry"] == nil and st("addons").status == "applied", "a Questie before 12.22.0: nothing written for it")
+    assert(not helpPage("Other addons' setup"):find("Journey bubble", 1, true), "and the page does not name it")
+    logout(); world.questieGlobal.journeyHintsSeen = { entry = true, zone = true }; promptsTweak = questie1222; login("Aly")
+    assert(account()["q.journeyEntry"] == nil and #errors == 0, "clicked away by the player: nothing saved"); lt("disable addons"); identical(seen(), { entry = true, zone = true }, "and left when the feature goes")
+    -- set up already, then Questie updated: marked at the next login, with no command
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = nil; questieHints = nil; login("Aly"); logout(); promptsTweak = questie1222; login("Aly")
+    identical(seen(), { entry = true }, "Questie updated: marked at the next login"); assert(shown.questieJourney == nil and #errors == 0)
+    -- a later Questie that keeps it another way: nothing written, no error
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = function(when) if when == "early" then world.questieGlobal.journeyHintsSeen = 3 end end; questieHints = nil; login("Aly")
+    assert(seen() == 3 and account()["q.journeyEntry"] == nil and #errors == 0, "another kind of value: left")
+    assert(not helpPage("Other addons' setup"):find("Journey bubble", 1, true), "nor named on the page")
+    promptsTweak, questieHints = nil, nil
   end
 
   -- Switched off, the early phase does nothing: no answer, no quiet news, no record
