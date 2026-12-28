@@ -752,6 +752,12 @@
   line stays away with `HidePackUpdates` written at PLAYER_LOGIN. Seeing it needs a guildmate
   or group member with a newer voice pack. `/dump SpokenEnv.Addon.db.profile.Contribute.HidePackUpdates`
   gives true.
+- **Spoken's greeting question and slow reload warning** (3.17.0, 2026-12-28, harness only):
+  unseen that neither window comes, on a new install and after Spoken's update. The question
+  needs a voice pack with greetings, the warning two reloads in a row of over 5 seconds with
+  20,000 voice files. `/dump SpokenEnv.Addon.db.global.SuggestedOptions` gives `barks = true`,
+  `/dump SpokenEnv.Addon.db.global.SlowReload` has `hide = true`, and NPCs still greet in the
+  game's own voices.
 - **Spoken's settings**
   - That `VoiceOver.Addon.db.global` and the two module tables in the profile are the bound
     tables at LittleTurtle's PLAYER_LOGIN, and that LittleTurtle's comes before Spoken builds

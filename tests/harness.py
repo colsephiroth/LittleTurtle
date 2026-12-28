@@ -7884,6 +7884,69 @@ do
     promptsTweak = nil
   end
 
+  -- Spoken 3.17.0 (2026-12-26): two windows it opens by itself. "NPC Greetings in Spoken's Voices",
+  -- a question asked once an account (global.SuggestedOptions.barks), and a warning after two slow
+  -- reloads in a row (global.SlowReload.hide is its "Don't Show Again"). Both marked before Spoken
+  -- looks. It makes the two tables itself when it needs them, so what tells it from an older Spoken
+  -- (the Spoken of every other test here) is its own parts: nothing is written for that one.
+  do
+    local function spoken317(when)
+      if when ~= "late" then return end
+      local global = SpokenEnv.Addon.db.global
+      SpokenEnv.OptionOffer, SpokenEnv.SlowReload = { byId = {}, order = {} }, { SLOW = 5 }
+      -- (as each of them reads and writes its marks, for a pack with greetings and slow reloads)
+      C_Timer.After(4, function()
+        if global.SuggestedOptions and global.SuggestedOptions.barks == true then return end
+        shown.spokenGreeting = (shown.spokenGreeting or 0) + 1
+        global.SuggestedOptions = global.SuggestedOptions or {}; global.SuggestedOptions.barks = true
+      end)
+      C_Timer.After(5, function()
+        if type(global.SlowReload) ~= "table" then global.SlowReload = {} end
+        global.SlowReload.slow = (global.SlowReload.slow or 0) + 1
+        if global.SlowReload.slow >= 2 and not global.SlowReload.hide then shown.spokenSlowReload = (shown.spokenSlowReload or 0) + 1 end
+      end)
+    end
+    local function marks() return world.spoken.global.SuggestedOptions, world.spoken.global.SlowReload end
+    local function none() return shown.spokenGreeting == nil and shown.spokenSlowReload == nil and #errors == 0 end
+    local pageLine = "\n- Spoken: welcome skipped, feedback invitation hidden, greeting question skipped, slow reload warning hidden\n"
+    -- the mock by itself: what a player without the feature meets
+    fresh(); LittleTurtleDB = copy(off); promptsTweak = spoken317; login("Aly")
+    assert(shown.spokenGreeting == 1 and shown.spokenSlowReload == nil, "the question at the first login"); logout(); login("Aly")
+    assert(shown.spokenGreeting == nil and shown.spokenSlowReload == 1, "and the warning after the second slow reload")
+    -- a new install: both marked at PLAYER_LOGIN, for the account, and nothing else of Spoken's
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = spoken317; login("Aly", { wait = false })
+    local asked, slow = marks(); identical(asked, { barks = true }, "marked as asked"); identical(slow, { hide = true }, "Don't Show Again")
+    identical(account()["spoken.greetingAsked"], {}, "saved first, for the account"); identical(account()["spoken.hideSlowReload"], {})
+    assert(st("addons").backup["spoken.greetingAsked"] == nil and st("addons").backup["spoken.hideSlowReload"] == nil, "not in the character's record")
+    identical(me.spoken, { Contribute = { HideButtons = false, HideFeedback = true } }, "nothing but the invitation in the profile")
+    runTimers(); assert(none(), "neither window"); assert(helpPage("Other addons' setup"):find(pageLine, 1, true), helpPage("Other addons' setup"))
+    lt("help"); pagesFit("Spoken 3.17.0's two windows"); intro().close:Click()
+    -- later logins and a second character: nothing more to do, and Spoken's own count goes on
+    logout(); local before = plain(LittleTurtleDB.account); login("Aly"); assert(none()); identical(plain(LittleTurtleDB.account), before)
+    login("Bo"); assert(none()); identical(({ marks() })[2], { hide = true, slow = 3 })
+    -- switched off: only LittleTurtle's marks go, and both windows are back
+    world.spoken.global.SuggestedOptions.other = true
+    lt("disable addons"); asked, slow = marks(); identical(asked, { other = true }, "another question's mark stays"); identical(slow, { slow = 3 }, "and Spoken's count")
+    logout(); login("Aly"); assert(shown.spokenGreeting == 1 and shown.spokenSlowReload == 1 and #errors == 0, "both are back")
+    -- answered by the player before LittleTurtle got to it: not LittleTurtle's, nothing to give back
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = nil; login("Aly"); logout()
+    world.spoken.global.SuggestedOptions, world.spoken.global.SlowReload = { barks = true }, { hide = true, slow = 2 }
+    promptsTweak = spoken317; login("Aly"); assert(account()["spoken.greetingAsked"] == nil and account()["spoken.hideSlowReload"] == nil and none(), "answered already: nothing saved")
+    lt("disable addons"); asked, slow = marks(); identical(asked, { barks = true }, "and left when the feature goes"); identical(slow, { hide = true, slow = 3 })
+    -- a Spoken before 3.17.0, then updated: marked at the next login, with no command
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = nil; login("Aly"); asked, slow = marks()
+    assert(asked == nil and slow == nil and account()["spoken.greetingAsked"] == nil and account()["spoken.hideSlowReload"] == nil and st("addons").status == "applied", "a Spoken before 3.17.0: nothing written for it")
+    local page = helpPage("Other addons' setup"); assert(not page:find("greeting question", 1, true) and not page:find("slow reload", 1, true), "and the page does not name them")
+    logout(); promptsTweak = spoken317; login("Aly"); asked, slow = marks(); assert(asked.barks == true and slow.hide == true and none(), "Spoken updated: marked at the next login")
+    -- what Spoken has in the two tables already stays there
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = spoken317; world.spoken = { global = { SuggestedOptions = { other = true }, SlowReload = { slow = 1 } } }; login("Aly", { wait = false })
+    asked, slow = marks(); identical(asked, { other = true, barks = true }); identical(slow, { slow = 1, hide = true }); runTimers(); assert(none())
+    -- a later Spoken that keeps them another way: nothing written, no error
+    fresh(); LittleTurtleDB = copy(only); promptsTweak = spoken317; world.spoken = { global = { SuggestedOptions = 3, SlowReload = 4 } }; login("Aly", { wait = false })
+    asked, slow = marks(); assert(st("addons") ~= nil and asked == 3 and slow == 4 and account()["spoken.greetingAsked"] == nil and account()["spoken.hideSlowReload"] == nil and #errors == 0, "another kind of value: left")
+    promptsTweak = nil
+  end
+
   -- Questie 12.22.0 (2026-12-22): a bubble at the end of its start-up, and at each opening of the
   -- world map, that says its Journey has been rebuilt, until global.journeyHintsSeen.entry. Marked
   -- as seen before Questie looks. The hints inside the Journey are not touched. A Questie before
