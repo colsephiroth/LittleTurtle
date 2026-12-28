@@ -832,6 +832,8 @@ Questie and Baganator:
 | Spoken | "Welcome to Spoken" | Marked as seen |
 | Spoken | An invitation in chat to rate voices, at every login | Hidden |
 | Spoken | A line in chat when someone in your guild or group has a newer voice pack (Spoken 3.15.0 and later) | Hidden |
+| Spoken | A question: should NPCs greet you in Spoken's voices? (Spoken 3.17.0 and later, with a voice pack that has greetings) | Marked as asked. NPCs keep the game's own greetings. To change that: Spoken's options > Gossip > "NPC Greetings in Spoken's Voices" |
+| Spoken | A warning after two slow reloads in a row that large voice packs may be the cause (Spoken 3.17.0 and later) | Its own "Don't Show Again" |
 | Spoken | Reads a quest's lines again on every character | "Read Quest Lines Once per Account" on |
 | Spoken | A story panel beside the map, and places you found before read out again | "Show Story Beside Map" off, "Include Places Found Before" off |
 | Spoken | Keeps reading a book after you close it | "Stop When Book Closes" on |

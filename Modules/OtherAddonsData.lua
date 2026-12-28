@@ -131,6 +131,12 @@ ns.otherAddons = {
         -- The chat line when someone in the guild or group has a newer voice pack (Spoken
         -- 3.15.0): hidden, like the invitation.
         hidePackUpdates = true,
+        -- Its question whether NPCs should greet you in Spoken's voices (3.17.0): marked as
+        -- asked. The greetings stay the game's own; Spoken's Gossip page has the switch.
+        greetingAsked = true,
+        -- Its warning that large voice packs slow down reloads (3.17.0): its own "Don't Show
+        -- Again".
+        hideSlowReload = true,
     },
     -- Spoken's settings from the owner's list of 2026-12-02, by Spoken's own names for them:
     spokenPlayback = {

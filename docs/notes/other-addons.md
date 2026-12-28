@@ -33,6 +33,7 @@
 | OpenMap "Choose your map" | "OpenMap" |
 | OpenMap "Share where you are" | On ("openmap should default to sharing location as the preselect if possible"). Must stay disclosed: help page, options tooltip, first chat line, README, CurseForge description |
 | Spoken welcome, and its invitation in chat | Seen with defaults kept; hidden |
+| Spoken 3.17.0's greeting question and slow reload warning | "Hide both" (2026-12-28) |
 | Shortest Path's and OpenMap's "what's new" | Silenced |
 | Baganator welcome | Left alone: "for baganator just leave it's popup for now". No hiding, no pre-seeding, no view chosen, its settings not even read |
 | "A newer version is available" (OneForAll `versionNotice`, OpenMap `updateNotice`) | Left alone |

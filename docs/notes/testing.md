@@ -783,6 +783,17 @@ python3 tests/harness.py .
   is one; the mark kept as false, or never given back; the whole tour marked; no error trap;
   kept per character. Ten rules, ten fail.
 
+## Spoken's greeting question and slow reload warning (2026-12-28)
+
+- In `ADDONS OK`, with a mock of both of Spoken 3.17.0's windows (`spoken317`): both without the
+  feature; a new install; later logins and a second character; the switch; answered by the
+  player first; an older Spoken, and one updated since; what Spoken keeps in the same two
+  tables; another kind of value; the help page's line and its fit.
+- Broken on purpose in a scratch copy, one at a time; each fails the harness: no line for either;
+  written at the pass; kept per character; no check for an older Spoken, or that the table is
+  one; the table replaced; the mark never given back, or the whole table with it; a wrong id or
+  mark; the mark read as false. Twelve rules, twelve fail.
+
 ## CI
 
 - CI: `.github/workflows/tests.yml` runs the harness on every pull request and on pushes to `main`.

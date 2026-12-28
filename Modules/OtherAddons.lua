@@ -312,6 +312,49 @@ local function SpokenSaved()
     return db
 end
 
+-- Two windows Spoken opens by itself since 3.17.0 (2026-12-26), each until a mark in a table of
+-- its own under db.global (the account's: Spoken's move to full character names, also 3.17.0,
+-- copies profiles and leaves global alone).
+--   global.SuggestedOptions.barks   "NPC Greetings in Spoken's Voices", asked once, 4 seconds after
+--                                   login or after a voice pack that has them (UI/Welcome.lua,
+--                                   OptionOffer; Spoken_Quests/Barks.lua). The mark only says that
+--                                   it was asked: the greetings are the profile's Audio.Barks in
+--                                   Spoken Quests, off by default, and are not touched
+--   global.SlowReload.hide          the warning about large voice packs, after two slow reloads in
+--                                   a row (SlowReload.lua). The mark is its "Don't Show Again"
+-- Spoken makes both tables when it first needs them, so a missing one is no sign of an older
+-- Spoken. Its own part (a table in its environment) is: a Spoken before 3.17.0 has none, and
+-- nothing is written for it. The table keeps what else Spoken has in it.
+local function SpokenWindow(prompt, part, group, name, line)
+    local function Marks(global)
+        return type(global[group]) == "table" and global[group] or nil
+    end
+    local function Read(global)
+        local marks = Marks(global)
+        return marks and marks[name] and true or nil
+    end
+    prompt.addon, prompt.at, prompt.shared = "Spoken", "login", true
+    prompt.find = function()
+        -- (settings that can't be read are the welcome's "not in this version": said once there)
+        local db = SpokenSaved()
+        if not db or type(rawget(SpokenEnv, part)) ~= "table" then return nil, "absent" end
+        if db.global[group] ~= nil and not Marks(db.global) then return nil, "absent" end
+        return db.global
+    end
+    prompt.open = function(global) return not Read(global) end
+    prompt.things = {
+        { id = "spoken." .. line,
+          read = Read,
+          write = function(global, value)
+              if value and not Marks(global) then global[group] = {} end
+              local marks = Marks(global)
+              if marks then marks[name] = value end
+          end,
+          target = function() return Line("spoken", line) end },
+    }
+    return prompt
+end
+
 -- Spoken's settings from the owner's list of 2026-12-02 (spokenPlayback in the data file):
 --   quest lines read once per account    Spoken Quests' own settings object (the global
 --                                        VoiceOver, its Addon.db.global): the account's
@@ -754,6 +797,10 @@ local PROMPTS = {
               open = function(_, live, claimed) return not claimed and live == false end },
         },
     },
+    SpokenWindow({ key = "spoken.greeting", label = "Spoken's greeting question", said = "greeting question skipped" },
+        "OptionOffer", "SuggestedOptions", "barks", "greetingAsked"),
+    SpokenWindow({ key = "spoken.slowReload", label = "Spoken's slow reload warning", said = "slow reload warning hidden" },
+        "SlowReload", "SlowReload", "hide", "hideSlowReload"),
     {
         -- Shortest Path fills in its defaults at its own ADDON_LOADED and decides at its
         -- PLAYER_LOGIN whether to say what is new.

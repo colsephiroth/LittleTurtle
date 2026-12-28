@@ -16,6 +16,42 @@
   list of that day answers the open question (item 3): six settings, below.
 - Since 2026-12-20 a third flag: Spoken 3.15.0's voice pack notices, hidden like the
   invitation ("Voice pack notices (3.15.0)" below).
+- Since 2026-12-28 two more, for the two windows of Spoken 3.17.0 (the next section).
+
+## The greeting question and the slow reload warning (3.17.0, 2026-12-28)
+
+- The owner, asked whether to hide just the question or both: "Hide both".
+- Read at Spoken 3.17.1 on GitHub (rusty-key/spoken-wow, tag `spoken/v3.17.1`, commit 4df8e6f),
+  against 3.16.0, which has neither. Read only, nothing copied or run. Not seen in game.
+- **The greeting question**, "NPC Greetings in Spoken's Voices" (`Spoken/UI/Welcome.lua`,
+  `OptionOffer`; offered by `Spoken_Quests/Barks.lua` under the id `barks`).
+  - A window with "Use Spoken's Voices" and "Keep the Game's". It comes 4 seconds after
+    Spoken Quests or a voice pack has loaded, out of combat, when a pack in the voice language
+    has greetings, Gossip is on, they are not on already and
+    `SpokenEnv.Addon.db.global.SuggestedOptions.barks` is not true.
+  - The mark says only that it was asked. The answer is `Audio.Barks` in Spoken Quests' own
+    profile, false by default, and LittleTurtle does not touch it. So **greetings stay the
+    game's own**, as with "Keep the Game's". A player who had said yes keeps Spoken's.
+  - The way to them: Spoken's options > Gossip > the checkbox of the same name (shown only
+    with a pack that has greetings).
+  - Only this id is marked. Another option Spoken offers later is asked.
+- **The slow reload warning** (`Spoken/SlowReload.lua`). After two reloads in a row of more than
+  5 seconds, with 20,000 voice files or more under `AddOns`, once a session, unless
+  `db.global.SlowReload.hide`. That is its "Don't Show Again". Spoken has no switch that
+  brings it back; switching Other addons' setup off does.
+  - The same table holds Spoken's own `leftAt`, `slow` and `told`. They are left.
+- LittleTurtle: the prompts `spoken.greeting` and `spoken.slowReload`, things
+  `spoken.greetingAsked` and `spoken.hideSlowReload`, the lines of the same names in
+  `Modules/OtherAddonsData.lua`. Questions like the welcome, not settings: for the account,
+  written at PLAYER_LOGIN, saved first, back with the switch.
+- Spoken makes both tables only when it needs them, so what tells an older Spoken is its parts
+  `SpokenEnv.OptionOffer` and `SpokenEnv.SlowReload`. Without them the prompt counts as absent:
+  nothing is written, and the help page does not name it.
+- **Full character names** (also 3.17.0, `Spoken/Core.lua`, `KeepFullName`): a character's
+  profile moves from "First - Realm" to "First Surname", its settings copied over once, at
+  Spoken's load or at its PLAYER_LOGIN. `db.global` is not part of it, so these two marks and
+  the welcome's are not affected. The invitation and the voice pack notices are in the profile.
+  What LittleTurtle saved there in earlier sessions is copied with it.
 
 ## Voice pack notices (3.15.0, 2026-12-20)
 
